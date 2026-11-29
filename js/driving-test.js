@@ -601,6 +601,73 @@ function downloadEvaluationPDF(cert) {
 // truck or all of them (none ticked). Rewording or deleting one never changes
 // a test already recorded: each keeps its questions as worded that day.
 
+// ---- the Safety dashboard: which questions are missed most --------------------------------------
+//
+// From every test recorded against the questions (0172) and not turned down:
+// how often each question was asked and not met, at one location or all, over
+// the last year or ever. A question keeps its id when reworded, so it's counted
+// as one, under its wording now. A test counts at the location of the person
+// tested: their account's, or their Training Status location.
+
+let dtaMissedWhere = "all", dtaMissedSpan = "year", dtaMissedAll = false;
+
+function dtaMissedHtml() {
+  const where = new Map();
+  tsPeople.forEach(r => { const e = String(r.email || "").trim().toLowerCase(); if (e && r.store) where.set(e, storeLocation(r.store)); });
+  people.forEach(p => { const e = String(p.email || "").trim().toLowerCase(); if (e && p.location_id) where.set(e, p.location_id); });
+  const since = dtaMissedSpan === "year" ? `${+todayISO().slice(0, 4) - 1}${todayISO().slice(4)}` : "";
+  const tests = certs.filter(c => Array.isArray(c.test_items) && c.approval !== "rejected"
+    && (!since || String(c.evaluation_date || "") >= since)
+    && (dtaMissedWhere === "all" || where.get(String(c.email || "").trim().toLowerCase()) === dtaMissedWhere));
+  const byId = new Map();
+  tests.forEach(t => t.test_items.forEach(i => {
+    const row = byId.get(i.id) || { id: i.id, label: i.label, section: i.section, asked: 0, missed: 0 };
+    row.asked++;
+    if (((t.test_answers || {})[i.id] || {}).status !== "met") row.missed++;
+    byId.set(i.id, row);
+  }));
+  // Under its wording now, where it's still a question.
+  (evalItems || []).forEach(i => { const row = byId.get(i.id); if (row) Object.assign(row, { label: i.label, section: i.section }); });
+  const rows = [...byId.values()].sort((a, b) => b.missed / b.asked - a.missed / a.asked || b.missed - a.missed || a.label.localeCompare(b.label));
+  const missedAny = rows.filter(r => r.missed);
+  const shown = dtaMissedAll ? rows : missedAny.slice(0, 10);
+  const passed = tests.filter(t => t.passed_driving).length;
+  const pct = (n, d) => d ? Math.round(n / d * 100) : 0;
+  const places = allLocations.filter(l => !l.archived_at);
+  return `<div class="card dta-missed">
+    <h2>Missed most</h2>
+    <p class="note">Which questions people don't meet, from every driving test recorded against these questions and not turned down.
+      Where a question is missed often, the training or the demonstration before the test may need work.</p>
+    <div class="row dta-missed-picks">
+      <select id="dtaMissedWhere" aria-label="Location"><option value="all">Every location</option>${places.map(l =>
+        `<option value="${esc(l.id)}"${dtaMissedWhere === l.id ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select>
+      <select id="dtaMissedSpan" aria-label="Period"><option value="year"${dtaMissedSpan === "year" ? " selected" : ""}>The last 12 months</option>
+        <option value="ever"${dtaMissedSpan === "ever" ? " selected" : ""}>Every test</option></select>
+    </div>
+    ${tests.length ? `<p class="dta-missed-sum"><b>${tests.length}</b> ${tests.length === 1 ? "test" : "tests"} ·
+        <b>${passed}</b> passed (${pct(passed, tests.length)}%) · <b>${missedAny.length}</b> of ${rows.length} questions missed at least once</p>
+      ${shown.length ? `<div class="dta-missed-wrap"><table class="dta-missed-table">
+        <thead><tr><th>Question</th><th class="num">Asked</th><th class="num">Not met</th><th>How often</th></tr></thead>
+        <tbody>${shown.map(r => `<tr>
+          <td><b>${esc(r.label)}</b><small>${esc(r.section || "")}</small></td>
+          <td class="num">${r.asked}</td><td class="num">${r.missed}</td>
+          <td><span class="dta-bar${r.missed ? "" : " none"}"><i style="width:${pct(r.missed, r.asked)}%"></i></span><span class="dta-pct">${pct(r.missed, r.asked)}%</span></td>
+        </tr>`).join("")}</tbody></table></div>` : `<p class="note">Every question was met on every one of them.</p>`}
+      ${rows.length > shown.length || dtaMissedAll ? `<button type="button" class="ghost" data-dta-missed-all>${dtaMissedAll
+        ? "Show only the ones missed" : `Show every question (${rows.length})`}</button>` : ""}`
+      : `<p class="note">No driving tests recorded against these questions ${dtaMissedSpan === "year" ? "in the last 12 months" : "yet"}${
+        dtaMissedWhere === "all" ? "" : ` at ${esc(locations[dtaMissedWhere] || "this location")}`}.</p>`}
+  </div>`;
+}
+
+$("admin").addEventListener("change", (event) => {
+  if (event.target.id === "dtaMissedWhere") { dtaMissedWhere = event.target.value; renderDrivingTestAdmin(); }
+  if (event.target.id === "dtaMissedSpan") { dtaMissedSpan = event.target.value; renderDrivingTestAdmin(); }
+});
+$("admin").addEventListener("click", (event) => {
+  if (event.target.closest("[data-dta-missed-all]")) { dtaMissedAll = !dtaMissedAll; renderDrivingTestAdmin(); }
+});
+
 function renderDrivingTestAdmin() {
   const box = $("drivingTestAdmin");
   if (!box) return;
@@ -618,7 +685,7 @@ function renderDrivingTestAdmin() {
     (i.classes || []).includes(k) ? " checked" : ""}> ${esc(c)}</label>`).join("");
   const count = (k) => evalAsked([k]).length;
   const parts = [...new Set(evalItems.map(i => i.section))];
-  box.innerHTML = `<div class="card">
+  box.innerHTML = dtaMissedHtml() + `<div class="card">
     <h2>Forklift driving test</h2>
     <p class="note">The questions the driving test asks, in the Forklift Center on the app and this page. Whoever gives the test marks
       each one <b>Met</b> or <b>Not met</b>, with what to work on; a test is passed only with every one met. Each question sits under a

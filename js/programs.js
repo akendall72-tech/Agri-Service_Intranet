@@ -198,6 +198,18 @@ const PROGRAM_SOURCES = [
     noun: (s, n) => s.what === "lift_plans" ? (n === 1 ? "lift plan" : "lift plans") : (n === 1 ? "inspection" : "inspections")
   },
   {
+    id: "forklift", label: "Forklift", icon: "forklift", places: true,
+    about: "Daily forklift inspections, due every working day for each forklift in service.",
+    measures: ["rate", "count"],
+    settingsHtml: () => `<p class="note">An inspection is due Monday to Friday for each forklift in service, as on the forklift's own page.
+      Each counts at the forklift's location, by its class (<em>Class V · Engine, pneumatic tires</em>).</p>`,
+    readSettings: () => ({}),
+    check: () => "",
+    describe: () => "daily forklift inspections",
+    did: (_s, m) => m === "rate" ? "daily forklift inspections done" : "daily forklift inspections",
+    noun: (_s, n) => n === 1 ? "inspection" : "inspections"
+  },
+  {
     id: "skills", label: "Skills", icon: "level", people: true,
     about: "Skills levels finished, on the service or the parts list.",
     measures: ["people", "count"],
@@ -940,6 +952,28 @@ const PROG_COLLECT = {
         facet: c.name || "Crane", value: 1 }; }) };
   },
 
+  // Daily forklift inspections (0171), worked out as the cranes' are: due Monday
+  // to Friday for each forklift while it's in service.
+  forklift() {
+    const rows = progExtra.get("forklift_inspections") || [], today = todayISO();
+    const from = `${+today.slice(0, 4) - PROG_YEARS_BACK - 2}-01-01`;
+    const dues = [];
+    fiForklifts.forEach(f => {
+      const days = new Map(rows.filter(r => r.forklift_id === f.id).map(r => [r.inspected_on, r]));
+      const start = pgDay(f.created_at) > from ? pgDay(f.created_at) : from, stop = f.retired_at ? pgDay(f.retired_at) : pgAddDays(today, 1);
+      for (let d = start; d < stop && d <= today; d = pgAddDays(d, 1)) {
+        const wd = dateOnly(d).getDay();
+        if (wd === 0 || wd === 6) continue;
+        const hit = days.get(d);
+        dues.push({ at: d, status: hit ? "done" : d === today ? "pending" : "missed", person: null, name: hit ? hit.created_by_name || "" : "",
+          location: f.location_id, what: `${f.name}${hit && !hit.safe ? " · out of service" : ""}`, facet: fiClass(f.truck_class) || f.name });
+      }
+    });
+    return { facet: "Class", dues, records: rows.map(r => { const f = fiForklifts.find(x => x.id === r.forklift_id) || {};
+      return { at: r.inspected_on, person: null, name: r.created_by_name || "", location: r.location_id,
+        what: `${f.name || "Forklift"}${r.safe ? "" : " · out of service"}`, facet: fiClass(f.truck_class) || "Forklift", value: 1 }; }) };
+  },
+
   skills(p, ctx) {
     const s = p.settings || {}, track = s.track || "service", level = Number(s.level) || 1;
     return { facet: "Level", records: levelsDone.filter(x => (x.track || "service") === track && x.level >= level).map(x => {
@@ -1235,6 +1269,8 @@ async function pgLoad(p) {
     .select("id,vehicle_id,checked_on,odometer,created_by_name,answers,items").gte("checked_on", since).order("checked_on").order("id")));
   if (p.source === "crane" && (s.what || "inspections") === "inspections") once("crane_inspections", () => allRows(() => db.from("crane_inspections")
     .select("id,crane_id,location_id,inspected_on,safe,created_by_name").gte("inspected_on", since).order("inspected_on").order("id")));
+  if (p.source === "forklift") once("forklift_inspections", () => allRows(() => db.from("forklift_inspections")
+    .select("id,forklift_id,location_id,inspected_on,safe,created_by_name").gte("inspected_on", since).order("inspected_on").order("id")));
   if (p.source === "crane" && s.what === "lift_plans") once("lift_plans", () => allRows(() => db.from("lift_plans")
     .select("id,lift_date,submitted_at,location_id,created_by_name,job_description,status").gte("submitted_at", since).order("submitted_at").order("id")));
   if (p.source === "support") once("support_tickets", () => allRows(() => db.from("support_tickets")

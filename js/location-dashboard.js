@@ -202,7 +202,24 @@ function lxFigures(loc) {
   const fleetTone = fleetOverdue.length || tiresOut.length || gearOverdue.length || fleetFlagged.length ? "red"
     : fleetSoon.length || tiresWorn.length || fleet.some(x => x.gear.length) ? "amber" : "teal";
 
+  // The daily inspections here (0119, 0171): what's out of service, and what
+  // hasn't had today's inspection yet, on a weekday.
+  const dailyTodo = (kind, list, go) => {
+    const out = list.filter(x => x.state === "problem" || x.state === "out"), due = list.filter(x => x.state === "due");
+    return [
+      out.length && { n: out.length, tone: "red", text: `${kind}${out.length === 1 ? " is" : "s are"} out of service`,
+        items: out.map(x => `${x.name} · ${x.failed.map(i => i.label).join(", ") || "failed its inspection"}`), go },
+      due.length && { n: due.length, tone: "amber", text: `${kind}${due.length === 1 ? " hasn't" : "s haven't"} had today's inspection`,
+        items: due.map(x => x.name), go }];
+  };
+  const liftsHere = fiActive().filter(f => f.location_id === loc)
+    .map(f => ({ name: `${f.name} · ${fiClass(f.truck_class)}`, state: fiState(f), failed: fiFailed(fiLast(f)) }));
+  const cranesHere = ciActive().filter(c => c.location_id === loc)
+    .map(c => ({ name: c.name, state: ciState(c), failed: ciFailed(ciLast(c)) }));
+
   const todo = [
+    ...dailyTodo("forklift", liftsHere, ["forklift", "Forklift Center"]),
+    ...dailyTodo("crane", cranesHere, ["rigging", "Crane Center"]),
     reqNot.length && { n: reqNot.length, tone: "red", text: `required forklift ${reqNot.length === 1 ? "operator isn't" : "operators aren't"} certified`,
       items: reqNot.map(x => `${x.name} · ${x.st.label}${x.r.note ? ` · ${x.r.note}` : ""}`) },
     craneReqNot.length && { n: craneReqNot.length, tone: "red", text: `required crane ${craneReqNot.length === 1 ? "operator isn't" : "operators aren't"} qualified`,

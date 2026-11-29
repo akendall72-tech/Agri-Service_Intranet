@@ -4087,6 +4087,21 @@ p.dt-said { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line
 details.dt-all { margin: 6px 0; }
 details.dt-all summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
 details.dt-all h4 { margin: 10px 0 2px; color: var(--muted); font: 600 11px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+/* Which driving test questions are missed most (Safety dashboard) */
+.dta-missed-picks { gap: 8px; margin: 4px 0 12px; }
+.dta-missed-picks select { width: auto; min-width: 180px; }
+p.dta-missed-sum { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; }
+.dta-missed-wrap { overflow-x: auto; margin: 0 0 10px; }
+table.dta-missed-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.dta-missed-table th { padding: 6px 10px; border-bottom: 1px solid var(--line-strong); color: var(--muted); text-align: left;
+  font: 600 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
+table.dta-missed-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.dta-missed-table td small { display: block; color: var(--muted); font-size: 12px; }
+table.dta-missed-table .num { text-align: right; font-variant-numeric: tabular-nums; width: 70px; }
+.dta-bar { display: inline-block; width: 120px; height: 8px; margin-right: 8px; border-radius: 4px; background: var(--line); overflow: hidden;
+  vertical-align: middle; }
+.dta-bar i { display: block; height: 100%; background: var(--red); }
+.dta-pct { font-variant-numeric: tabular-nums; font-weight: 600; }
 #admin h3.dta-part { margin: 18px 0 6px; color: var(--ink-2); font: 600 12px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
 
 /* My Classes: the classes you're registered for, as slate cards with a

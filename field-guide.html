@@ -915,7 +915,11 @@
       <em>Forklift class completed</em> and its date, from their training record. <em>No online course pass
       on record</em> means the database has no pass of the forklift course for that email.</li>
     <li><strong>Approve</strong> makes the card valid. <strong>Not approved</strong> needs a
-      reason. Either way, whoever recorded the test is told by notification.</li>
+      reason. Either way, whoever recorded the test is told by notification. Approving also tells the person
+      tested: their card and until when, or for a test not passed, what wasn't met and the last day they can be
+      tested again, which their location's admins are told too, so a retest gets booked. Approving a test not
+      passed puts it on record: someone who held a card shows as <em>Not certified</em> until they pass a new
+      test. <strong>Not approved</strong> is for a test that shouldn't count at all; they keep any card they had.</li>
     <li>Someone who already holds a valid card keeps it while a new test waits. Their card
       and the Certification Report say a new test is awaiting approval. Someone with no card
       yet shows as <em>Awaiting approval</em> in the report.</li>
@@ -2118,6 +2122,8 @@
         <tr><td>Someone replies to a support request</td><td>Whoever asked</td></tr>
         <tr><td>A technician finishes a skill level</td><td>That technician, and the owners</td></tr>
         <tr><td>A driving test is recorded, or approved or turned down</td><td>The Training Manager, then whoever recorded it</td></tr>
+        <tr><td>Your driving test is approved</td><td>You: your card and until when, or, if you didn't pass, what wasn't met and the last day you can be tested again (or that you need the course again)</td></tr>
+        <tr><td>A driving test that wasn't passed is approved</td><td>The admins of that person's location, including any covering it: what wasn't met and until when they can be tested again</td></tr>
         <tr><td>A crane fails its daily inspection</td><td>The admins at that location and the Safety Manager. It says which crane and what failed</td></tr>
         <tr><td>A Safety Report is sent</td><td>Every Safety Manager, to approve it, unless they sent it. Tapping it opens Safety Reports, and it adds one to the app icon's number</td></tr>
         <tr><td>Someone @mentions you in a post, a shout-out or a comment</td><td>Whoever's tagged. Tapping it opens the post on the Social tab</td></tr>
@@ -2234,7 +2240,8 @@
     An admin covering other locations switches between them in the sidebar; owners have the button too and
     can look at any location. The app has the same dashboard, under Learning &amp; help on the home page.</p>
   <ul class="plain">
-    <li><strong>To do</strong> — what's waiting, each with a count you can open to see who: required forklift
+    <li><strong>To do</strong> — what's waiting, each with a count you can open to see who: forklifts and cranes out of
+      service (with what failed) and, on a weekday, any that haven't had today's inspection; required forklift
       operators who aren't certified and required crane operators who aren't qualified (first, in red, from the
       Safety Manager's lists), lift plans to
       approve, inspections with the after-class part to finish, technicians without EPA 609, forklift cards
@@ -2370,7 +2377,7 @@
         <tr><td>Required Crane Operators</td><td>The same list for the Crane &amp; Rigging Qualification: the people who must hold it — anyone who runs a crane or rigs a lift. The crane reports start from the course, so someone doing the work without ever taking it shows up only here. <b>Only the Safety Manager</b> changes it, the same way: <b>Every technician</b> and <b>Every parts person</b> under <b>Required by job</b>, kept up to date by themselves, and anyone else by name, with a note on which crane or what they lift. Each person shows their status from the course on their training history: qualified (and until when, if it expires), running out in the next 60 days, expired, removed, or not qualified because they haven't taken it. Requiring someone doesn't qualify them; only the course does. <b>Not qualified</b> lists the ones who can't do the work yet; <b>Email all</b> writes to them in BCC. The menu shows how many aren't qualified, the Overview flags them under Lift plans, and their location's admin sees them first on the Location Dashboard, on the web page and in the app. <b>Remove</b> takes someone off the list; their qualification stays as it is</td></tr>
         <tr><td>Crane Qualifications</td><td>Everyone on All employees and where they stand on the Crane &amp; Rigging Qualification: qualified, expiring in the next 60 days, expired, removed, or not taken, with the date they completed it, when it runs out, and whether they're on the required list. Counts across the top. Click any column to sort by it, again to reverse it; search by name, location or job; narrow it to one location or to technicians; and pick a status (<b>Has taken it</b> to start, or <b>Required, not qualified</b>, <b>Not taken</b>, <b>Everyone</b> and so on). Each person's location is the one their location on the People list answers to, with that name beside it when it differs. <b>Remove</b> and <b>Restore</b> are the Crane Center's. <b>Download spreadsheet</b> saves what's showing as a CSV</td></tr>
         <tr><td>Forklift Inspection</td><td>The daily forklift inspection: add, reword, reorder, hide or delete items, each with how to check it shown under it, and tick the classes of forklift it's for (I to VII; none ticked for all), with how many items each class is asked. Each is answered OK or Problem, and a Problem tags the forklift out of service. Rewording or deleting one never changes an inspection already signed off</td></tr>
-        <tr><td>Driving Test</td><td>The forklift driving test's questions: add, reword, reorder, hide or delete them, each under a part of the test (Before driving, Controls, Traveling…; type a new one to start a part), with what to look for shown under it, and tick the classes of truck it's for (I to VII; none ticked for all), with how many questions each class is asked. Whoever gives the test marks each Met or Not met, and a test is passed only with every one met. Rewording or deleting one never changes a test already recorded</td></tr>
+        <tr><td>Driving Test</td><td><b>Missed most</b> comes first: from every driving test recorded against the questions and not turned down, how many tests and how many passed, then each question with how often it was asked and not met, the most-missed at the top (the ten missed most; <b>Show every question</b> for the rest). Pick a location (where the person tested works) and the last 12 months or every test. Below it, the forklift driving test's questions: add, reword, reorder, hide or delete them, each under a part of the test (Before driving, Controls, Traveling…; type a new one to start a part), with what to look for shown under it, and tick the classes of truck it's for (I to VII; none ticked for all), with how many questions each class is asked. Whoever gives the test marks each Met or Not met, and a test is passed only with every one met. Rewording or deleting one never changes a test already recorded</td></tr>
         <tr><td>Crane Inspection</td><td>The daily crane inspection: add, reword, reorder, hide or delete items, each with how to check it shown under it, and tick the kinds of crane it's for (bridge, service truck; none ticked for both). Each is answered OK or Problem, and a Problem tags the crane out of service. Keep it short: it's done every day. Rewording or deleting one never changes an inspection already signed off</td></tr>
         <tr><td>Safety Data Sheets</td><td>Drop in any number of SDS PDFs at once, check the product names, and upload. A name already in the library replaces that sheet, so new revisions go in the same way. Rename, open, replace or delete sheets in the library</td></tr>
       </tbody>
@@ -2556,6 +2563,7 @@
         <tr><td>Inspections</td><td>The forms</td><td>How many; or done out of due: two-part ones finished after class, missed two weeks after starting without it</td></tr>
         <tr><td>Fleet</td><td>Weekly checks, services logged, items flagged on a check or miles driven; the kinds of vehicle</td><td>Checks done out of due, how many, dollars spent, miles</td></tr>
         <tr><td>Crane</td><td>Daily inspections, due Monday to Friday for each crane in service, or lift plans</td><td>Done out of due, how many</td></tr>
+        <tr><td>Forklift</td><td>Daily inspections, due Monday to Friday for each forklift in service, at its location and by its class</td><td>Done out of due, how many</td></tr>
         <tr><td>Skills</td><td>The service or parts list, and the level</td><td>People who've finished it, levels finished</td></tr>
         <tr><td>Support</td><td>The groups a request went to; closed within so many days</td><td>How many, done out of due</td></tr>
         <tr><td>Events</td><td>A kind of event, or chosen events</td><td>People who came, how many came</td></tr>
