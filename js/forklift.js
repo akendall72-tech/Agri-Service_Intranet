@@ -118,6 +118,13 @@ document.addEventListener("click", async (event) => {
 
 let certReportFilter = "all", certReportQuery = "";
 
+// Of one person's records, the one that counts: the newest by expiry, then by
+// the day of the test, as the app's newest(of:). Someone re-tested has last
+// year's row as well; a failed re-test, once approved, is newer than the card.
+const newestCert = (rows) => rows.reduce((best, r) => !best
+  || [r.expiration_date || "", r.evaluation_date || ""].join("|")
+     > [best.expiration_date || "", best.evaluation_date || ""].join("|") ? r : best, null);
+
 // The row that counts for each person: the newest by expiry, then evaluation.
 // Grouped on the work email, or the name when there isn't one, as the app does.
 function certsPerPerson() {
@@ -128,10 +135,7 @@ function certsPerPerson() {
   [...approved, ...waitingOnly].forEach(r => {
     const email = (r.email || "").trim().toLowerCase();
     const key = email || "name:" + tsNameKey(r.operator_name || "", "");
-    const held = byPerson[key];
-    const newer = !held || [r.expiration_date || "", r.evaluation_date || ""].join("|")
-      > [held.expiration_date || "", held.evaluation_date || ""].join("|");
-    if (newer) byPerson[key] = r;
+    byPerson[key] = newestCert([byPerson[key], r].filter(Boolean));
   });
   return Object.values(byPerson).sort((a, b) =>
     (a.operator_name || "").localeCompare(b.operator_name || "", undefined, { sensitivity: "base" }));
@@ -261,8 +265,9 @@ document.addEventListener("click", async (event) => {
 // the name, as the app does: an account set up by hand may not use the address
 // the CSV carries.
 function myCertification(list = approvedCerts()) {
+  // The newest of them, not whichever loaded first.
   const email = (me.email || "").toLowerCase();
-  const byEmail = list.find(c => (c.email || "").toLowerCase() === email);
+  const byEmail = newestCert(list.filter(c => (c.email || "").toLowerCase() === email));
   if (byEmail) return byEmail;
 
   // A name only for a record with no email (an old spreadsheet row), and only
@@ -274,7 +279,7 @@ function myCertification(list = approvedCerts()) {
   // Every one has to be the same person written differently (a middle initial
   // on one test, not on another); two people means no answer.
   if (!byName.length || !byName.every(c => sameName(c.operator_name || "", byName[0].operator_name || ""))) return null;
-  return byName[0];
+  return newestCert(byName);
 }
 
 // The same person written differently: every word of one name is in the other.
@@ -533,22 +538,19 @@ function renderCerts() {
 
   // Which row the app would show for each person, so a superseded record is
   // obviously superseded rather than looking like a second live certification.
-  const current = new Set();
+  // Only approved tests count: one waiting, or turned down, supersedes nothing.
   const byPerson = {};
-  certs.forEach(r => {
+  approvedCerts().forEach(r => {
     const key = (r.email || r.operator_name || "").trim().toLowerCase();
-    const held = byPerson[key];
-    if (!held || (r.expiration_date || "") > (held.expiration_date || "")) {
-      byPerson[key] = r;
-    }
+    byPerson[key] = newestCert([byPerson[key], r].filter(Boolean));
   });
-  Object.values(byPerson).forEach(r => current.add(r));
+  const current = new Set(Object.values(byPerson));
+  const superseded = (r) => (r.approval || "approved") === "approved" && !current.has(r);
 
   $("certTable").querySelector("tbody").innerHTML = rows.map(r => {
     const [label, cls] = certStatusNow(r);
-    return `<tr${current.has(r) ? "" : ' style="opacity:.55"'}>
-      <td><b>${esc(r.operator_name)}</b>${current.has(r) ? ""
-        : ` <span class="note">· superseded</span>`}</td>
+    return `<tr${superseded(r) ? ' style="opacity:.55"' : ""}>
+      <td><b>${esc(r.operator_name)}</b>${superseded(r) ? ` <span class="note">· superseded</span>` : ""}</td>
       <td>${esc(r.email || "—")}</td>
       <td>${esc((r.truck_classes || []).join(", ") || "—")}</td>
       <td>${fmtDate(r.evaluation_date)}</td>
