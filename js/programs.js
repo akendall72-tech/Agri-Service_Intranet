@@ -1807,9 +1807,16 @@ function pgPdf() {
     text(`${companyCaps()}  -  ${p.name}`, M, 24, { size: 8, style: "bold", color: grey });
     y = 44;
   };
-  const room = (h, again) => { if (y + h > BOTTOM) { doc.addPage(); smallHead(); if (again) again(); } };
-  const section = (title, sub) => {
-    room(60); y += 16;
+  const newPage = () => { doc.addPage(); smallHead(); };
+  const room = (h, again) => { if (y + h > BOTTOM) { newPage(); if (again) again(); } };
+  // Page breaks: a block that fits on a page goes on whole, on the next page when it won't fit here.
+  const FULL = BOTTOM - 44, HEAD = 36;
+  const keep = (h) => { if (y + h > BOTTOM && h <= FULL) newPage(); };
+  // A heading never sits alone at the foot of a page: it goes with all of what follows when that
+  // fits on a page (`need`), or with at least its start (`least`) when it's longer than a page.
+  const section = (title, sub, need = 60, least = 60) => {
+    keep(HEAD + (need <= FULL - HEAD ? need : least));
+    y += 16;
     text(title.toUpperCase(), M, y, { size: 11, style: "bold" });
     if (sub) text(sub, M + doc.getTextWidth(latin(title.toUpperCase())) + 12, y, { size: 9, color: grey });
     doc.setFillColor(...red); doc.rect(M, y + 5, 32, 2, "F");
@@ -1853,9 +1860,9 @@ function pgPdf() {
 
   // The year, period by period, as a chart.
   const series = f.periods.map(pd => pd.future ? null : people || rate ? pd.value : p.goal_span === "period" ? pd.happened : pd.cumulative);
-  section(people ? `At the end of each ${word}` : rate ? `Done, each ${word}` : p.goal_span === "period" ? `Each ${word}` : "The year, adding up", pgYearName(f.start));
   const CH = 130, n = f.periods.length, band = CW / n;
-  room(CH + 30);
+  section(people ? `At the end of each ${word}` : rate ? `Done, each ${word}` : p.goal_span === "period" ? `Each ${word}` : "The year, adding up",
+    pgYearName(f.start), CH + 30);
   const top = y + 6;
   const vals = series.filter(v => v !== null && v !== undefined);
   const max = share ? 1 : Math.max(1, goal || 0, ...vals) * 1.1;
@@ -1890,8 +1897,10 @@ function pgPdf() {
     cols.forEach(([label, w, r], i) => text(label.toUpperCase(), r ? xs[i] + w - 6 : xs[i] + 6, y + 11, { size: 7.5, style: "bold", color: grey, align: r ? "right" : undefined }));
     y += 16;
   };
-  room(40); tableHead();
-  f.periods.filter(pd => !pd.future).forEach((pd, n2) => {
+  const sofar = f.periods.filter(pd => !pd.future);
+  section(`${word[0].toUpperCase()}${word.slice(1)} by ${word}`, pgYearName(f.start), 16 + sofar.length * 15, 16 + 5 * 15);
+  tableHead();
+  sofar.forEach((pd, n2) => {
     room(16, tableHead);
     if (n2 % 2) { doc.setFillColor(250, 249, 248); doc.rect(M, y, CW, 15, "F"); }
     const v = series[pd.i];
@@ -1912,7 +1921,7 @@ function pgPdf() {
     const [by, byName] = tabs[0];
     const { rows, what } = pgBreakdownRows(f, by);
     if (rows.length) {
-      section(byName, what);
+      section(byName, what, rows.length * 15, 5 * 15);
       rows.forEach((r, n2) => {
         room(15);
         if (n2 % 2) { doc.setFillColor(250, 249, 248); doc.rect(M, y, CW, 15, "F"); }
@@ -1923,27 +1932,38 @@ function pgPdf() {
     }
   }
 
-  // Who, by location, in two columns: still to do and done, or what's still due.
+  // Who, by location, in two columns: still to do and done, or what's still due. A location's
+  // names stay together when they fit on a page; a long one runs on with its name again.
   const roster = (title, sub, items) => {
     if (!items.length) return;
-    section(title, sub);
     const colW = (CW - 16) / 2;
-    pgLanes(items).forEach(lane => {
-      room(40);
+    const rowH = (pair) => Math.max(...pair.map(it => 12 + (it.sub || it.note
+      ? lines([it.sub, it.note].filter(Boolean).join(" - "), 8, colW - 6) * 10 : 0))) + 7;
+    const lanes = pgLanes(items).map(lane => {
+      const rows = [];
+      for (let i = 0; i < lane.items.length; i += 2) rows.push(lane.items.slice(i, i + 2));
+      const heights = rows.map(rowH);
+      return { lane, rows, heights, h: 24 + heights.reduce((t, h) => t + h, 0) };
+    });
+    const start = (l) => l.h <= FULL ? l.h : 24 + l.heights.slice(0, 3).reduce((t, h) => t + h, 0);
+    section(title, sub, start(lanes[0]), start(lanes[0]));
+    const laneHead = (lane, more) => {
       y += 8;
-      text(`${lane.name}  (${lane.items.length})`, M, y + 4, { size: 9.5, style: "bold", color: red });
+      text(`${lane.name}  (${lane.items.length})${more ? "  continued" : ""}`, M, y + 4, { size: 9.5, style: "bold", color: red });
       y += 12;
-      for (let i = 0; i < lane.items.length; i += 2) {
-        const pair = lane.items.slice(i, i + 2);
-        const h = Math.max(...pair.map(it => 12 + (it.sub || it.note ? lines([it.sub, it.note].filter(Boolean).join(" - "), 8, colW - 6) * 10 : 0))) + 7;
-        room(h);
+    };
+    lanes.forEach(l => {
+      keep(start(l));
+      laneHead(l.lane, false);
+      l.rows.forEach((pair, i) => {
+        if (y + l.heights[i] > BOTTOM) { newPage(); laneHead(l.lane, true); }
         pair.forEach((it, k) => {
           const x = M + k * (colW + 16);
           text(it.title, x, y + 9, { size: 9, style: "bold" });
           if (it.sub || it.note) text([it.sub, it.note].filter(Boolean).join(" - "), x, y + 20, { size: 8, color: grey, width: colW - 6 });
         });
-        y += h;
-      }
+        y += l.heights[i];
+      });
       y += 4;
     });
   };
