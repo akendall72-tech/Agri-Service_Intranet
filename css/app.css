@@ -153,7 +153,7 @@ p.note { margin: 0 0 12px; max-width: 80ch; }
 
 /* ------------------------------------------------------------------ controls */
 input[type=email], input[type=password], input[type=text], input[type=tel], input:not([type]),
-input[type=date], input[type=datetime-local], input[type=number], select, textarea {
+input[type=date], input[type=datetime-local], input[type=number], input[type=time], input[type=url], select, textarea {
   width: 100%; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
   font: inherit; font-size: 14.5px; color: var(--ink); background: #fff; margin-bottom: 12px;
   transition: border-color .12s ease, box-shadow .12s ease;
@@ -2016,6 +2016,9 @@ button.ms-bar.open { background: var(--c); color: #fff; }
 button.ms-bar.dim { opacity: .3; }
 button.ms-bar.dragging, .ms-chip.dragging { opacity: .45; }
 .ms-bar b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+/* On the Class Schedule: solid, not dragged. Not AGCO credit: striped, as it doesn't count. */
+button.ms-bar.pub { cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
+button.ms-bar.noagco:not(.open) { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 10%, #fff) 0 6px, #fff 6px 12px); }
 .ms-bar span { flex: none; font-weight: 500; font-size: 11.5px; opacity: .8; font-variant-numeric: tabular-nums; }
 
 .ms-tray h3 { margin: 18px 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
@@ -2052,6 +2055,19 @@ button.ms-chip.open { box-shadow: 0 0 0 2px var(--c); }
 .ms-ed-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; margin-top: 14px; }
 @container (max-width: 900px) { .ms-ed-grid { grid-template-columns: minmax(0, 1fr); } }
 .ms-when { margin: 0; font-weight: 600; color: var(--ink-2); }
+/* The class's form (Mock Schedule): the class from the catalog, then what the Open Seat Report needs */
+fieldset.ms-lock { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset.ms-lock[disabled] { opacity: .6; }
+.ms-ed-h { margin: 4px 0 10px; color: var(--ink-2); font: 600 11.5px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+.ms-ed-h + .fields { margin-bottom: 16px; }
+p.ms-ready { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--paper); color: var(--ink-2); font-size: 14px; }
+p.ms-ready svg { flex: none; margin-top: 2px; }
+p.ms-ready.go { background: #EEF4F8; color: #1F4B6B; }
+p.ms-ready.on { background: var(--green-soft); color: #17572B; }
+p.ms-ready.warn { background: var(--caution-soft); color: #7A4C08; }
+p.ms-pubsum { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--ink-2); font-size: 14px; }
+.ms-pubmark { margin-left: 4px; color: var(--green); font-size: 11.5px; font-weight: 600; }
 .ms-roster h3 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
 .ms-people { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .ms-people li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--line); }

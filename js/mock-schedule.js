@@ -5,10 +5,19 @@
 // ---- admin: the Mock Schedule (owners, migration 0078) ----------------------------
 //
 // A year's training planned on a calendar, to see how near it gets the company
-// to AGCO's dealer metric: the share of technicians with 24 or more hours. Every
-// class is made up — its name, level, days and hours are typed in — and so is
-// who's in it. The technicians are Training Status's, and hours they've already
-// earned that year count too. Nothing here reaches the app or anyone's record.
+// to AGCO's dealer metric: the share of technicians with 24 or more hours. Each
+// class is a course from the catalog, which gives its name, level, hours, days
+// and whether it's AGCO credit; only AGCO credit counts toward the metric. Who's
+// in it is planned here too. The technicians are Training Status's, and hours
+// they've already earned that year count too.
+//
+// Each class also carries what the Class Schedule needs (times, where, seats,
+// who can register...), so Publish puts the ready ones on the schedule, the
+// company calendar and the Open Seat Report, and registers the people planned
+// in them (the Training Manager only, as the schedule's rules say). Until then
+// nothing here reaches the app or anyone's record. Once published, a class's
+// day, times and place are changed on the Class Schedule; people added here
+// afterwards are registered when Publish is pressed again.
 //
 // A year's plan is one document, saved whole a moment after each change. A class
 // runs on weekdays: a three-day class dropped on a Thursday runs Thu, Fri, Mon.
@@ -92,12 +101,16 @@ const mockEarned = (p, upTo) => (p.agco_entries || [])
   .filter(e => String(e.earned || "").startsWith(String(mockYear)) && (!upTo || String(e.earned) <= upTo))
   .reduce((t, e) => t + (Number(e.hours) || 0), 0);
 
+// Only AGCO credit counts toward the dealer metric. A class typed in before the
+// catalog (no course) counts, as it always did.
+const mockCounts = (c) => c.agco !== false;
+
 function mockStats(upTo) {
   const row = mockRow(), techs = mockTechs();
   const need = Number(row.required_hours) || 24, goal = (Number(row.goal_percent) || 65) / 100;
   const planned = new Map();
   mockCourses().forEach(c => {
-    if (!mockInYear(c) || (upTo && mockLast(c) > upTo)) return;
+    if (!mockCounts(c) || !mockInYear(c) || (upTo && mockLast(c) > upTo)) return;
     (c.people || []).forEach(k => planned.set(k, (planned.get(k) || 0) + (Number(c.hours) || 0)));
   });
   const people = techs.map(p => {
@@ -134,6 +147,83 @@ function mockWarnings(c, key) {
   return out;
 }
 
+// ---- the catalog, and what the Class Schedule needs ---------------------------------
+
+const mockCatalog = (c) => c.course_id ? allCourses.find(k => k.id === c.course_id) || null : null;
+// "Level 4" in the catalog is 4 here, for the colours; "3 Days" is three days.
+const mockCatalogLevel = (k) => Number((String(k.level || "").match(/\d/) || [0])[0]) || 0;
+const mockCatalogDays = (k) => { const m = String(k.duration || "").match(/(\d+)\s*day/i); return m ? Math.max(1, Math.min(20, Number(m[1]))) : 1; };
+
+// The course picked: its name, level, hours, days and AGCO credit, from the catalog.
+function mockApplyCourse(c, k) {
+  Object.assign(c, { course_id: k.id, title: k.title, level: mockCatalogLevel(k), days: mockCatalogDays(k),
+    hours: k.training_hours == null ? null : Number(k.training_hours), agco: !!k.counts_for_agco });
+}
+
+// Where it's held, in words.
+function mockWhere(c) {
+  if (c.where === "online") return "Online";
+  if (c.where === "venue") return c.venue || "";
+  if (c.where === "location") return [locations[c.location_id], c.venue].filter(Boolean).join(" · ");
+  return c.place || "";
+}
+
+const mockHhmm = (t) => String(t || "").slice(0, 5);
+const mockAnd = (list) => list.length <= 1 ? (list[0] || "") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+const mockClock = (t) => { const [h, m] = mockHhmm(t).split(":").map(Number); return isNaN(h) ? "" : `${(h % 12) || 12}:${pad2(m || 0)} ${h < 12 ? "AM" : "PM"}`; };
+
+// What's been published: the plan keeps each class's scheduled class id.
+const mockPub = (c) => ((mockRow().plan.published || {})[c.id]) || null;
+// Its class on the Class Schedule, while the page has it.
+const mockOnSchedule = (c) => { const p = mockPub(c); return p ? scClasses.find(x => x.id === p.id) || null : null; };
+// "on" (scheduled), "cancelled", "draft", "gone" (deleted from the Class Schedule,
+// so it can be published again), "done" (published, and long over), or "" (not yet).
+function mockPubState(c) {
+  const p = mockPub(c);
+  if (!p) return "";
+  const on = mockOnSchedule(c);
+  if (on) return on.status === "scheduled" ? "on" : on.status;
+  if (scError) return "on";
+  return (mockLast(c) || "") < sinceDay(SC_DAYS) ? "done" : "gone";
+}
+// On the schedule: its day, times and place are the Class Schedule's to change now.
+const mockLocked = (c) => ["on", "cancelled", "draft", "done"].includes(mockPubState(c));
+
+// What a class still needs before it can go on the schedule.
+function mockMissing(c) {
+  const seats = Number(c.seats), start = mockHhmm(c.start_time), end = mockHhmm(c.end_time);
+  return [
+    !mockCatalog(c) && "a course from the catalog",
+    !c.start && "a day on the calendar",
+    c.start && mockDays(c)[0] < todayISO() && "a first day that hasn't passed",
+    (!start || !end) && "the times it starts and ends",
+    start && end && end <= start && "an end time after the start",
+    (c.where || "location") === "location" && !c.location_id && "a location",
+    c.where === "venue" && !String(c.venue || "").trim() && "where it's held",
+    c.where === "online" && c.meeting_url && !/^https?:\/\/.+/i.test(c.meeting_url) && "a meeting link starting https://",
+    !(Number.isInteger(seats) && seats >= 1 && seats <= 500) && "seats",
+    c.register_by && c.start && c.register_by > mockDays(c)[0] && "a register-by date before it starts"
+  ].filter(Boolean);
+}
+
+// The class as the Class Schedule keeps it (scheduled_classes, 0122).
+function mockScheduledRow(c) {
+  const days = mockDays(c), where = c.where || "location", k = mockCatalog(c);
+  return {
+    course_id: k.id, title: k.title, starts_on: days[0], ends_on: days[days.length - 1],
+    start_time: mockHhmm(c.start_time), end_time: mockHhmm(c.end_time),
+    timezone: where === "location" ? scLocationZone(c.location_id) : c.timezone || "America/Boise",
+    location_id: where === "location" ? c.location_id : null,
+    venue: where === "online" ? "" : String(c.venue || "").trim(),
+    address: where === "venue" ? String(c.address || "").trim() : "",
+    is_online: where === "online", meeting_url: where === "online" && c.meeting_url ? c.meeting_url.trim() : null,
+    instructor: String(c.instructor || "").trim(), seats: Number(c.seats), register_by: c.register_by || null,
+    registration: c.registration || "everyone",
+    training_hours: c.hours == null || c.hours === "" ? null : Number(c.hours), counts_for_agco: !!c.agco,
+    details: String(c.details || "").trim(), status: "scheduled"
+  };
+}
+
 // ---- changing the plan: every change can be undone, and saves itself ----------------
 
 function mockSnapshot() {
@@ -160,7 +250,11 @@ function mockUndoStep(back) {
   const from = back ? mockUndo : mockRedo, to = back ? mockRedo : mockUndo;
   if (!from.length) return;
   to.push(mockSnapshot());
+  // What's been published stays published: undo never forgets it, or a class
+  // could go on the schedule twice.
+  const published = mockRow().plan.published;
   Object.assign(mockRow(), JSON.parse(from.pop()));
+  mockRow().plan.published = published || {};
   mockLastGroup = null;
   mockVersion++;
   mockQueueSave();
@@ -266,10 +360,15 @@ function renderMockHead() {
         <button type="button" class="ghost" data-ms-act="redo" ${mockRedo.length ? "" : "disabled"} title="Redo (Ctrl+Shift+Z)">Redo &#8631;</button>
         <button type="button" class="ghost" data-ms-act="startover" ${mockCourses().length ? "" : "disabled"}>Start over</button>
         <button type="button" class="ghost" data-ms-act="pdf" ${s.total ? "" : "disabled"} title="Every technician and class, as a PDF">${icon("doc", 15)}PDF</button>
+        <button type="button" data-ms-act="publish" ${isTrainingManager() ? "" : "disabled"} title="${isTrainingManager()
+          ? "Put the ready classes on the Class Schedule and the Open Seat Report, and register who's in them"
+          : "Only the Training Manager puts classes on the schedule"}">${icon("calendarCheck", 15)}Publish to the Open Seat Report</button>
       </span>
     </div>
-    <p class="note">Only owners see this, and nothing here reaches the app, the Event Center or anyone's training
-      record. The technicians come from Training Status${s.earned
+    <p class="note">Only owners see this. Nothing here reaches the app, the company calendar or anyone's training record
+      until the Training Manager publishes it: then the classes ready to go on are put on the Class Schedule and the Open
+      Seat Report, and the technicians planned in them are registered. Only AGCO credit counts toward the hours.
+      The technicians come from Training Status${s.earned
         ? `, with the ${msNum(s.earned)} hours they've already earned in ${mockYear} counted in`
         : `; hours they earn in ${mockYear} count in here once a ${mockYear} credits report is uploaded`}.</p>
     <div class="ms-score">
@@ -302,8 +401,77 @@ function renderMockHead() {
     }).join("")}</div>` : ""}
     ${focus ? `<p class="ms-focusing">Showing ${esc(mockName(focus))}'s classes on the calendar.
       <button type="button" class="linkish" data-ms-act="clear-focus">Show everyone's</button></p>` : ""}
+    ${mockPubSummary()}
     <p class="ms-flash hidden" id="msFlash" role="status"></p>`;
   renderMockStatus();
+}
+
+// ---- publishing to the Open Seat Report ---------------------------------------------
+
+// What Publish would do: classes ready to go on, those not ready and why, and
+// those already on whose plan has people not registered yet (the database
+// skips anyone already on, so asking again is safe).
+function mockPublishPlan() {
+  const fresh = [], notReady = [], again = [];
+  mockCourses().filter(c => c.start).forEach(c => {
+    const state = mockPubState(c);
+    if (state === "on") { if ((c.people || []).length) again.push(c); return; }
+    if (state && state !== "gone") return;
+    const missing = mockMissing(c);
+    if (missing.length) notReady.push({ c, missing }); else fresh.push(c);
+  });
+  return { fresh, notReady, again };
+}
+
+function mockPubSummary() {
+  const on = mockCourses().filter(c => mockLocked(c)).length, plan = mockPublishPlan();
+  const parts = [plan.fresh.length && `${plan.fresh.length} ready to publish`, on && `${on} on the Class Schedule`,
+    plan.notReady.length && `${plan.notReady.length} ${plan.notReady.length === 1 ? "needs" : "need"} something before ${
+      plan.notReady.length === 1 ? "it" : "they"} can go on`].filter(Boolean);
+  return parts.length ? `<p class="ms-pubsum">${icon("calendarCheck", 15)}${esc(parts.join(" · "))}.${
+    isTrainingManager() ? "" : " Only the Training Manager publishes."}</p>` : "";
+}
+
+async function mockPublish(button) {
+  const { fresh, notReady, again } = mockPublishPlan();
+  const title = (c) => c.title || "A class";
+  const waiting = notReady.length ? `\n\nNot ready, so staying here: ${notReady.map(x => `${title(x.c)} (needs ${mockAnd(x.missing)})`).join("; ")}.` : "";
+  if (!fresh.length && !again.length) return alert(`Nothing to publish.${waiting || " Every class on the calendar is on the Class Schedule already."}`);
+  const people = fresh.reduce((t, c) => t + (c.people || []).length, 0);
+  if (!confirm(`${fresh.length ? `Put ${fresh.length} ${fresh.length === 1 ? "class" : "classes"} on the Class Schedule, the company calendar and the Open Seat Report${
+      people ? `, and register the ${people} ${people === 1 ? "technician" : "technicians"} planned in them` : ""}?` : ""}${
+      again.length ? `${fresh.length ? " " : ""}Anyone added to the ${again.length} ${again.length === 1 ? "class" : "classes"} already published is registered too.` : ""}
+Everyone registered is told on the app. A class that's full puts the rest on its waitlist.${waiting}`)) return;
+
+  button.disabled = true;
+  mockFlash("Publishing…");
+  const done = { classes: 0, registered: 0, waitlisted: 0 }, failed = [];
+  const register = async (c, classId) => {
+    if (!(c.people || []).length) return;
+    const { data, error } = await db.rpc("register_for_class", { target_class: classId, people: c.people });
+    if (error) return failed.push(`${title(c)}: registering, ${error.message}`);
+    done.registered += data.registered || 0; done.waitlisted += data.waitlisted || 0;
+    if (data.registered || data.waitlisted) notify("class_notices", classId);
+  };
+  for (const c of fresh) {
+    const { data, error } = await db.from("scheduled_classes").insert(mockScheduledRow(c)).select("id").single();
+    if (error) { failed.push(`${title(c)}: ${/row-level/i.test(error.message) ? "only the Training Manager schedules classes" : error.message}`); continue; }
+    // Kept with the plan at once, so it's never published twice.
+    const row = mockRow();
+    row.plan.published = { ...(row.plan.published || {}), [c.id]: { id: data.id, at: new Date().toISOString() } };
+    mockVersion++;
+    done.classes++;
+    await register(c, data.id);
+  }
+  for (const c of again) await register(c, mockPub(c).id);
+  await mockSave();
+  await scReload();
+  button.disabled = false;
+  renderMockSchedule();
+  mockFlash([done.classes && `Published ${done.classes} ${done.classes === 1 ? "class" : "classes"}`,
+    done.registered && `${done.registered} registered`, done.waitlisted && `${done.waitlisted} on a waitlist`].filter(Boolean).join(", ")
+    + (done.classes || done.registered || done.waitlisted ? "." : "Nobody new to register.")
+    + (failed.length ? ` Not done: ${failed.join("; ")}.` : ""));
 }
 
 function renderMockStatus() {
@@ -367,11 +535,13 @@ function renderMockCalendar() {
         msWeekday(d) ? "" : " wkend"}${d === today ? " today" : ""}" data-day="${d}"><span>${Number(d.slice(8))}</span></div>`).join("")}</div>
       <div class="ms-bars">${segs.map(s => {
         const people = (s.c.people || []).length, dim = mockFocus && !(s.c.people || []).includes(mockFocus);
-        return `<button type="button" class="ms-bar${s.c.id === mockOpenId ? " open" : ""}${dim ? " dim" : ""}${s.first ? "" : " cont"}"
-            draggable="true" data-ms-course="${esc(s.c.id)}"
+        const locked = mockLocked(s.c), counts = mockCounts(s.c);
+        return `<button type="button" class="ms-bar${s.c.id === mockOpenId ? " open" : ""}${dim ? " dim" : ""}${s.first ? "" : " cont"}${
+            locked ? " pub" : ""}${counts ? "" : " noagco"}"
+            draggable="${locked ? "false" : "true"}" data-ms-course="${esc(s.c.id)}"
             style="grid-column:${s.c0 + 1}/${s.c1 + 2};grid-row:${s.lane + 1};--c:${mockColor(s.c)}"
-            title="${esc(`${s.c.title || "Untitled class"} · ${mockLevelName(s.c.level)} · ${msNum(s.c.hours)} hours · ${people} technicians · ${mockWhen(s.c)}`)}">
-          <b>${esc(s.c.title || "Untitled class")}</b><span>${msNum(s.c.hours)}h · ${people}</span></button>`;
+            title="${esc(`${s.c.title || "Untitled class"} · ${mockLevelName(s.c.level)} · ${msNum(s.c.hours)} hours${counts ? "" : ", not AGCO credit"} · ${people} technicians · ${mockWhen(s.c)}${locked ? " · on the Class Schedule" : ""}`)}">
+          <b>${locked ? "✓ " : ""}${esc(s.c.title || "Untitled class")}</b><span>${counts ? `${msNum(s.c.hours)}h` : "no credit"} · ${people}</span></button>`;
       }).join("")}</div>
     </div>`;
   };
@@ -394,7 +564,8 @@ function renderMockTray() {
   const placed = mockCourses().filter(c => c.start).sort((a, b) => a.start.localeCompare(b.start));
   const chip = (c) => `<button type="button" class="ms-chip${c.id === mockOpenId ? " open" : ""}" draggable="true"
       data-ms-course="${esc(c.id)}" style="--c:${mockColor(c)}">
-    <b>${esc(c.title || "Untitled class")}</b><span>${esc(mockLevelName(c.level))} · ${Number(c.days) || 1}d · ${msNum(c.hours)}h · ${(c.people || []).length} techs</span></button>`;
+    <b>${esc(c.title || "Pick a course")}</b><span>${esc(mockLevelName(c.level))} · ${Number(c.days) || 1}d · ${msNum(c.hours)}h${
+      mockCounts(c) ? "" : ", not AGCO credit"} · ${(c.people || []).length} techs</span></button>`;
   box.innerHTML = `
     <div class="ms-tray-head"><h3>Not on the calendar</h3>
       <button type="button" data-ms-act="new">${icon("plus", 15)}New class</button></div>
@@ -405,7 +576,7 @@ function renderMockTray() {
     <h3>On the calendar <span class="ms-n">${placed.length}</span></h3>
     ${placed.length ? `<ul class="ms-placed">${placed.map(c => `<li><button type="button" class="linkish" data-ms-open="${esc(c.id)}"
         style="--c:${mockColor(c)}"><i></i><span>${esc(msFmt(mockDays(c)[0], { month: "short", day: "numeric" }))}</span>
-        ${esc(c.title || "Untitled class")}</button></li>`).join("")}</ul>`
+        ${esc(c.title || "Pick a course")}${mockLocked(c) ? ` <small class="ms-pubmark" title="On the Class Schedule">✓ published</small>` : ""}</button></li>`).join("")}</ul>`
       : `<p class="note">Nothing yet.</p>`}
     <div class="ms-legend">${[3, 4, 5, 6, 0].map(n => `<span style="--c:${MOCK_COLOR[n]}"><i></i>${mockLevelName(n)}</span>`).join("")}</div>`;
 }
@@ -415,6 +586,9 @@ function renderMockEditor() {
   const c = mockOpenId && mockCourse(mockOpenId);
   if (!c) { box.innerHTML = ""; return; }
   const shops = [...new Set(mockTechs().map(p => p.store).filter(Boolean))];
+  const k = mockCatalog(c), locked = mockLocked(c), where = c.where || "location", need = msNum(mockRow().required_hours);
+  const shown = allCourses.filter(x => x.is_active || x.id === c.course_id);
+  const val = (v) => esc(v ?? "");
   box.innerHTML = `<div class="card ms-editor" id="msEditorCard" style="--c:${mockColor(c)}">
     <div class="ms-ed-top">
       <h2><i class="ms-sw"></i><span id="msEdTitle">${esc(c.title || "New class")}</span></h2>
@@ -424,28 +598,70 @@ function renderMockEditor() {
         <button type="button" data-ms-act="close">Done</button>
       </div>
     </div>
+    <p class="ms-ready" id="msReady"></p>
     <div class="ms-ed-grid">
       <div>
-        <div class="fields">
-          <div class="wide"><label for="msTitle">Class</label>
-            <input id="msTitle" data-ms-field="title" type="text" maxlength="120" autocomplete="off"
-              value="${esc(c.title || "")}" placeholder="Whatever you'd call it"></div>
-          <div><label for="msLevel">Level</label>
-            <select id="msLevel" data-ms-field="level">${[0, 1, 2, 3, 4, 5, 6].map(n =>
-              `<option value="${n}"${(Number(c.level) || 0) === n ? " selected" : ""}>${mockLevelName(n)}</option>`).join("")}</select></div>
-          <div><label for="msHoursIn">Hours</label>
-            <input id="msHoursIn" data-ms-field="hours" type="number" min="0" max="200" step="0.5" value="${c.hours ?? ""}"></div>
-          <div><label for="msDaysIn">Days</label>
-            <input id="msDaysIn" data-ms-field="days" type="number" min="1" max="20" step="1" value="${Number(c.days) || 1}"></div>
-          <div><label for="msStart">Starts</label>
-            <input id="msStart" data-ms-field="start" type="date" min="${mockYear}-01-01" max="${mockYear}-12-31" value="${c.start || ""}"></div>
-          <div><label for="msPlace">Where (optional)</label>
-            <input id="msPlace" data-ms-field="place" type="text" maxlength="80" list="msPlaces" autocomplete="off" value="${esc(c.place || "")}"></div>
-          <div><label for="msSeats">Seats (optional)</label>
-            <input id="msSeats" data-ms-field="seats" type="number" min="1" max="500" step="1" value="${c.seats ?? ""}"></div>
-        </div>
-        <datalist id="msPlaces">${allLocations.map(l => `<option value="${esc(l.name)}">`).join("")}
-          <option value="AGCO facility"><option value="Online"></datalist>
+        <fieldset class="ms-lock"${locked ? " disabled" : ""}>
+          <h3 class="ms-ed-h">The class</h3>
+          <div class="fields">
+            <div class="wide"><label for="msCourse">Course</label>
+              <select id="msCourse" data-ms-field="course"><option value="">Pick a course from the catalog</option>
+                ${!k && c.title ? `<option value="" selected>${esc(c.title)} (typed in, not from the catalog)</option>` : ""}
+                ${groupCourses(shown).map(([cat, list]) => `<optgroup label="${esc(cat)}">${list.map(x =>
+                  `<option value="${esc(x.id)}"${x.id === c.course_id ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</optgroup>`).join("")}
+              </select>
+              <p class="note" id="msCourseNote"></p></div>
+            <div><label for="msStart">First day</label>
+              <input id="msStart" data-ms-field="start" type="date" min="${mockYear}-01-01" max="${mockYear}-12-31" value="${val(c.start)}"></div>
+            <div><label for="msDaysIn">Days</label>
+              <input id="msDaysIn" data-ms-field="days" type="number" min="1" max="20" step="1" value="${Number(c.days) || 1}"></div>
+            <div><label for="msHoursIn">Training hours</label>
+              <input id="msHoursIn" data-ms-field="hours" type="number" min="0" max="200" step="0.5" value="${val(c.hours)}">
+              <p class="note">From the catalog. Change it here for this class only.</p></div>
+            <div><span class="cs-label">AGCO</span>
+              <label class="tc-check" for="msAgco"><input id="msAgco" type="checkbox" data-ms-field="agco"${c.agco !== false ? " checked" : ""}> Counts as AGCO credit</label>
+              <p class="note">Only AGCO credit counts toward the ${need} hours.</p></div>
+          </div>
+          <h3 class="ms-ed-h">For the Open Seat Report</h3>
+          <div class="fields">
+            <div><label for="msTimeStart">Starts</label>
+              <input id="msTimeStart" data-ms-field="start_time" type="time" step="900" value="${val(mockHhmm(c.start_time))}"></div>
+            <div><label for="msTimeEnd">Ends</label>
+              <input id="msTimeEnd" data-ms-field="end_time" type="time" step="900" value="${val(mockHhmm(c.end_time))}">
+              <p class="note">Each day, on the clock where it's held.</p></div>
+            <div class="wide"><span class="cs-label" id="msWhereLabel">Where</span>
+              <div class="seg cs-where" role="radiogroup" aria-labelledby="msWhereLabel">
+                ${[["location", "At a location"], ["venue", "Somewhere else"], ["online", "Online"]].map(([w, label]) =>
+                  `<label><input type="radio" name="msWhere" data-ms-field="where" value="${w}"${w === where ? " checked" : ""}> ${label}</label>`).join("")}
+              </div></div>
+            ${where === "location" ? `<div><label for="msLocation">Location</label>
+                <select id="msLocation" data-ms-field="location_id"><option value="">Pick a location</option>${allLocations
+                  .filter(l => l.is_active !== false || l.id === c.location_id).map(l =>
+                  `<option value="${esc(l.id)}"${l.id === c.location_id ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
+              <div><label for="msRoom">Room (optional)</label>
+                <input id="msRoom" data-ms-field="venue" maxlength="200" placeholder="Training room" value="${val(c.venue)}"></div>` : ""}
+            ${where === "venue" ? `<div><label for="msVenue">Venue</label>
+                <input id="msVenue" data-ms-field="venue" maxlength="200" placeholder="AGCO facility" value="${val(c.venue)}"></div>
+              <div><label for="msAddress">Address (optional)</label>
+                <input id="msAddress" data-ms-field="address" maxlength="300" value="${val(c.address)}"></div>` : ""}
+            ${where === "online" ? `<div class="wide"><label for="msMeeting">Meeting link (optional)</label>
+                <input id="msMeeting" data-ms-field="meeting_url" type="url" maxlength="2000" placeholder="https://teams.microsoft.com/…" value="${val(c.meeting_url)}"></div>` : ""}
+            ${where !== "location" ? `<div><label for="msZone">Time zone</label>
+                <select id="msZone" data-ms-field="timezone">${EVENT_ZONES.map(([z, label]) =>
+                  `<option value="${esc(z)}"${z === (c.timezone || "America/Boise") ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></div>` : ""}
+            <div><label for="msInstructor">Instructor (optional)</label>
+              <input id="msInstructor" data-ms-field="instructor" maxlength="200" value="${val(c.instructor)}"></div>
+            <div><label for="msSeats">Seats</label>
+              <input id="msSeats" data-ms-field="seats" type="number" min="1" max="500" step="1" inputmode="numeric" value="${val(c.seats)}"></div>
+            <div><label for="msRegisterBy">Register by (optional)</label>
+              <input id="msRegisterBy" data-ms-field="register_by" type="date" value="${val(c.register_by)}"></div>
+            <div><label for="msWho">Who can register</label>
+              <select id="msWho" data-ms-field="registration">${SC_WHO.map(([w, label]) =>
+                `<option value="${w}"${w === (c.registration || "everyone") ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></div>
+            <div class="wide"><label for="msDetails">Details (optional)</label>
+              <textarea id="msDetails" data-ms-field="details" rows="2" maxlength="4000" placeholder="What to bring, where to park">${val(c.details)}</textarea></div>
+          </div>
+        </fieldset>
         <p class="ms-when" id="msWhen"></p>
       </div>
       <div class="ms-roster">
@@ -476,8 +692,31 @@ function mockEditorRefresh() {
   if (!c || !$("msEditorCard")) return renderMockEditor();
   $("msEditorCard").style.setProperty("--c", mockColor(c));
   $("msEdTitle").textContent = c.title || "New class";
-  $("msWhen").textContent = mockWhen(c) + (c.start && !mockInYear(c)
-    ? ` — it finishes in ${mockLast(c).slice(0, 4)}, so its hours count for that year` : "");
+  const days = mockDays(c);
+  $("msWhen").textContent = mockWhen(c)
+    + (c.start && c.start_time && c.end_time ? ` · ${mockClock(c.start_time)} to ${mockClock(c.end_time)}` : "")
+    + (c.start && !mockInYear(c) ? ` — it finishes in ${mockLast(c).slice(0, 4)}, so its hours count for that year` : "")
+    + (days.length > 1 && msDow(days[days.length - 1]) < msDow(days[0])
+      ? `. It runs over a weekend: the Class Schedule shows it from ${msFmt(days[0], { weekday: "short", month: "short", day: "numeric" })} to ${
+        msFmt(days[days.length - 1], { weekday: "short", month: "short", day: "numeric" })}.` : "");
+  const k = mockCatalog(c);
+  $("msCourseNote").textContent = k
+    ? [k.category, k.level || "No level", k.duration, k.counts_for_agco ? "AGCO credit" : "Not AGCO credit"].filter(Boolean).join(" · ")
+    : c.title ? "Typed in before classes came from the catalog. Pick its course to publish it." : "";
+  const state = mockPubState(c), on = mockOnSchedule(c), pub = mockPub(c);
+  const ready = $("msReady");
+  const missing = mockMissing(c);
+  ready.className = `ms-ready ${state === "on" || state === "done" ? "on" : state === "cancelled" || state === "gone" ? "warn" : missing.length ? "" : "go"}`;
+  ready.innerHTML = state === "on" || state === "done"
+    ? `${icon("checkCircle", 16)}<span><b>On the Class Schedule</b> since ${esc(new Date(pub.at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}${
+      on && (on.starts_on !== days[0] || on.ends_on !== days[days.length - 1]) ? `, now ${esc(msFmt(on.starts_on, { month: "short", day: "numeric" }))}${
+        on.ends_on !== on.starts_on ? ` – ${esc(msFmt(on.ends_on, { month: "short", day: "numeric" }))}` : ""}` : ""}.
+      Change its day, times or place on the Class Schedule; anyone added here is registered when you publish again.</span>`
+    : state === "cancelled" ? `${icon("warning", 16)}<span><b>Cancelled</b> on the Class Schedule.</span>`
+    : state === "draft" ? `${icon("warning", 16)}<span><b>A draft</b> on the Class Schedule: put it on the schedule there.</span>`
+    : state === "gone" ? `${icon("warning", 16)}<span><b>No longer on the Class Schedule.</b> Publish puts it on again.</span>`
+    : missing.length ? `${icon("info", 16)}<span>Before it can be published, it needs ${esc(mockAnd(missing))}.</span>`
+    : `${icon("calendarCheck", 16)}<span><b>Ready to publish.</b> Publish, at the top, puts it on the schedule and registers who's in it.</span>`;
   renderMockRoster();
 }
 
@@ -494,7 +733,10 @@ function renderMockRoster() {
   $("msRosterNotes").innerHTML = (seats && inClass.length > seats
       ? `<p class="ms-warn">${inClass.length - seats} more than the seats.</p>` : "")
     + (!c.start ? `<p class="note">Not on the calendar, so its hours don't count yet.</p>` : "")
-    + (!hours ? `<p class="note">No hours entered, so it doesn't move anyone toward ${msNum(s.need)}.</p>` : "");
+    + (!mockCounts(c) ? `<p class="note">Not AGCO credit, so it doesn't move anyone toward ${msNum(s.need)}.</p>`
+      : !hours ? `<p class="note">No hours entered, so it doesn't move anyone toward ${msNum(s.need)}.</p>` : "")
+    + (mockLocked(c) ? `<p class="note">On the Class Schedule: anyone added here is registered when you publish again. Taking someone
+        out here doesn't cancel their registration; do that on the Open Seat Report.</p>` : "");
   $("msInClass").innerHTML = inClass.length ? inClass.map(k => {
     const x = by.get(k), warn = mockWarnings(c, k);
     return `<li><span class="ms-who"><b>${x ? esc(mockName(x.p)) : esc(k)}</b>
@@ -512,7 +754,7 @@ function renderMockRoster() {
     && words.every(w => mockName(x.p).toLowerCase().includes(w)));
   $("msCands").innerHTML = cands.length ? cands.slice(0, 80).map(x => `<li>
       <span class="ms-who"><b>${esc(mockName(x.p))}</b><small>${esc(x.p.store || "")}</small></span>
-      <span class="ms-hrs ${x.met ? "ok" : "short"}">${msNum(x.total)}${hours ? ` → ${msNum(x.total + hours)}` : ""} h</span>
+      <span class="ms-hrs ${x.met ? "ok" : "short"}">${msNum(x.total)}${hours && mockCounts(c) ? ` → ${msNum(x.total + hours)}` : ""} h</span>
       <button type="button" data-ms-add="${esc(x.p.person_key)}">Add</button></li>`).join("")
       + (cands.length > 1 ? `<li class="ms-none"><button type="button" class="ghost" data-ms-act="add-all">Add all ${cands.length}</button></li>` : "")
     : `<li class="ms-none">${s.total ? "Nobody else matches." : "No technicians on Training Status yet."}</li>`;
@@ -686,7 +928,7 @@ function mockPdf() {
     const key = x.p.person_key;
     const theirs = all.filter(c => (c.people || []).includes(key));
     doc.setFontSize(9);
-    const lines = theirs.map(c => latin(`${c.start ? day(mockDays(c)[0]) + "  " : "Not placed  "}${c.title || "Untitled class"}  (${msNum(c.hours)}h)`));
+    const lines = theirs.map(c => latin(`${c.start ? day(mockDays(c)[0]) + "  " : "Not placed  "}${c.title || "Untitled class"}  (${msNum(c.hours)}h${mockCounts(c) ? "" : ", not AGCO credit"})`));
     const wrapped = lines.map(l => doc.splitTextToSize(l, cols[5][1] - 22));
     // Room for the "8 short" line under a total that falls short.
     const h = Math.max(x.met ? 1 : 2, wrapped.reduce((t, w) => t + w.length, 0)) * 11.5 + 9;
@@ -741,7 +983,7 @@ function mockPdf() {
     classHead();
     all.forEach((c, n) => {
       doc.setFontSize(9);
-      const title = doc.splitTextToSize(latin(c.title || "Untitled class"), ccols[1][1] - 20);
+      const title = doc.splitTextToSize(latin(`${c.title || "Untitled class"}${mockCounts(c) ? "" : " (not AGCO credit)"}`), ccols[1][1] - 20);
       const h = title.length * 11.5 + 9;
       if (y + h > BOTTOM) newPage(classHead);
       if (n % 2) { doc.setFillColor(250, 249, 248); doc.rect(M, y, CW, h, "F"); }
@@ -756,7 +998,7 @@ function mockPdf() {
       doc.text(mockLevelName(c.level), cxs[2] + 6, top);
       doc.text(msNum(c.hours), cxs[3] + ccols[3][1] - 6, top, { align: "right" });
       doc.text(String((c.people || []).length), cxs[4] + ccols[4][1] - 6, top, { align: "right" });
-      doc.setTextColor(...grey); doc.text(doc.splitTextToSize(latin(c.place || "-"), ccols[5][1] - 10)[0], cxs[5] + 6, top);
+      doc.setTextColor(...grey); doc.text(doc.splitTextToSize(latin(mockWhere(c) || "-"), ccols[5][1] - 10)[0], cxs[5] + 6, top);
       doc.text(c.seats ? String(c.seats) : "-", cxs[6] + ccols[6][1] - 6, top, { align: "right" });
       y += h;
     });
@@ -786,9 +1028,13 @@ function mockOpen(id, { jump = false } = {}) {
 function mockAddClass(start = null) {
   const id = mockNewId();
   mockOpenId = id;
-  mockChange(r => r.plan.courses.push({ id, title: "", level: 0, days: 1, hours: null, start, place: "", seats: null, people: [] }));
-  const title = $("msTitle");
-  if (title) { $("msEditorCard").scrollIntoView({ behavior: "smooth", block: "nearest" }); title.focus(); }
+  // As the Class Schedule's form starts a class: 8 to 4, at your location, 12 seats, open to everyone.
+  mockChange(r => r.plan.courses.push({ id, course_id: null, title: "", level: 0, days: 1, hours: null, agco: true, start,
+    start_time: "08:00", end_time: "16:00", where: "location", location_id: (profile && profile.location_id) || null, venue: "",
+    address: "", meeting_url: "", timezone: "America/Boise", instructor: "", seats: 12, register_by: null, registration: "everyone",
+    details: "", people: [] }));
+  const course = $("msCourse");
+  if (course) { $("msEditorCard").scrollIntoView({ behavior: "smooth", block: "nearest" }); course.focus(); }
 }
 
 async function mockSwitchYear(year) {
@@ -828,7 +1074,15 @@ function msMark(start, other) {
 }
 
 function mockSetField(c, field, value) {
-  if (field === "title" || field === "place") c[field] = value;
+  if (["title", "place", "venue", "address", "meeting_url", "instructor", "details"].includes(field)) c[field] = String(value);
+  else if (["location_id", "timezone", "registration", "start_time", "end_time", "register_by"].includes(field)) c[field] = value || null;
+  else if (field === "where") {
+    // The room at a location and a venue elsewhere share a box: a new place starts empty.
+    c.where = value || "location"; c.venue = "";
+    if (c.where === "location" && !c.location_id) c.location_id = (profile && profile.location_id) || null;
+  }
+  else if (field === "agco") c.agco = !!value;
+  else if (field === "course") { const k = allCourses.find(x => x.id === value); if (k) mockApplyCourse(c, k); }
   else if (field === "level") c.level = Number(value) || 0;
   else if (field === "days") c.days = Math.max(1, Math.min(20, Math.round(Number(value)) || 1));
   else if (field === "hours") c.hours = value === "" ? null : Math.max(0, Math.min(200, Number(value) || 0));
@@ -886,6 +1140,7 @@ function mockSetField(c, field, value) {
         if (mockOpenId && !mockCourse(mockOpenId)) mockOpenId = null;
         return renderMockSchedule();
       case "pdf": return mockPdf();
+      case "publish": return mockPublish(act);
       case "startover":
         if (!confirm(`Take every class off the ${mockYear} plan? Undo brings them back while this page is open.`)) return;
         mockOpenId = null;
@@ -899,7 +1154,8 @@ function mockSetField(c, field, value) {
       }
       case "delete":
         if (!c) return;
-        if ((c.people || []).length && !confirm(`Delete ${c.title || "this class"}? ${c.people.length} technicians come out of it.`)) return;
+        if (mockLocked(c) ? !confirm(`Take ${c.title || "this class"} out of the plan? It stays on the Class Schedule and the Open Seat Report, with whoever's registered; cancel it there if it isn't running.`)
+          : (c.people || []).length && !confirm(`Delete ${c.title || "this class"}? ${c.people.length} technicians come out of it.`)) return;
         mockOpenId = null;
         return mockChange(r => { r.plan.courses = r.plan.courses.filter(x => x.id !== c.id); });
       case "add-all": {
@@ -923,7 +1179,8 @@ function mockSetField(c, field, value) {
     if (t.id === "msAddSearch") { mockAddView.search = t.value; return renderMockRoster(); }
     if (t.id === "msTechSearch") { mockTechView.search = t.value; return renderMockTechRows(); }
     const field = t.dataset.msField;
-    if (!field || ["level", "start"].includes(field) || !mockOpenId) return;
+    // Boxes typed in save as they're typed; pickers save on change, below.
+    if (!["hours", "days", "seats", "venue", "address", "meeting_url", "instructor", "details"].includes(field) || !mockOpenId) return;
     const id = mockOpenId;
     mockChange(() => mockSetField(mockCourse(id), field, t.value), { group: `${field}:${id}`, keepEditor: true });
   });
@@ -952,14 +1209,20 @@ function mockSetField(c, field, value) {
       return mockFlash(`Classes go on the ${mockYear} calendar.`);
     }
     if (field === "start" && t.value) mockMonth = Number(msNextWeekday(t.value).slice(5, 7)) - 1;
-    mockChange(() => mockSetField(mockCourse(id), field, t.value),
-      { group: ["level", "start"].includes(field) ? null : `${field}:${id}`, keepEditor: true });
+    const typed = ["hours", "days", "seats", "venue", "address", "meeting_url", "instructor", "details"].includes(field);
+    // A new course or place redraws the form: its boxes follow.
+    mockChange(() => mockSetField(mockCourse(id), field, t.type === "checkbox" ? t.checked : t.value),
+      { group: typed ? `${field}:${id}` : null, keepEditor: !["course", "where"].includes(field) });
   });
 
   host.addEventListener("dragstart", (event) => {
     const el = event.target.closest && event.target.closest("[data-ms-course]");
     const c = el && mockCourse(el.dataset.msCourse);
     if (!c) return;
+    if (mockLocked(c)) {
+      event.preventDefault();
+      return mockFlash(`${c.title || "That class"} is on the Class Schedule: move it there.`);
+    }
     let offset = 0;
     const week = el.closest(".ms-week");
     if (week && c.start) offset = Math.max(0, mockDays(c).indexOf(msDayAt(week, event.clientX)));
