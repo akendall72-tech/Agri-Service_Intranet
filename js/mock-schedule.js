@@ -31,7 +31,10 @@ let mockUndo = [], mockRedo = [], mockLastGroup = null, mockLastGroupAt = 0;
 let mockVersion = 0, mockSavedVersion = 0, mockSaving = false, mockSaveTimer = null;
 let mockSavedAt = null, mockSaveError = null, mockConflict = false;
 let mockTechView = { filter: "all", shop: "", search: "" };
-let mockAddView = { search: "", shop: "", shortOnly: true };
+// Who the class's add list shows: technicians short of the hours, every technician, or everyone.
+let mockAddView = { search: "", shop: "", who: "short" };
+// Everyone the add list matches, not only the 80 it draws, for Add all.
+let mockCandKeys = [];
 let mockDrag = null, mockMarked = "";
 
 // The level colours, as the AGCO map and Skills use them.
@@ -90,9 +93,12 @@ function mockWhen(c) {
 
 // ---- technicians and the metric ---------------------------------------------------
 
-const mockTechs = () => tsPeople.filter(p => p.is_technician).sort((a, b) =>
-  (a.store || "").localeCompare(b.store || "") || (a.last_name || "").localeCompare(b.last_name || "")
-  || (a.first_name || "").localeCompare(b.first_name || ""));
+// Anyone on Training Status can go in a class, for planning; only technicians
+// count toward the dealer metric.
+const mockByPlace = (a, b) => (a.store || "").localeCompare(b.store || "") || (a.last_name || "").localeCompare(b.last_name || "")
+  || (a.first_name || "").localeCompare(b.first_name || "");
+const mockEveryone = () => tsPeople.slice().sort(mockByPlace);
+const mockTechs = () => tsPeople.filter(p => p.is_technician).sort(mockByPlace);
 const mockName = (p) => `${p.first_name || ""} ${p.last_name || ""}`.trim() || p.email || "Someone";
 
 // Hours already on their record for the plan's year, from Training Status, where
@@ -335,6 +341,7 @@ function renderMockSchedule({ keepEditor = false } = {}) {
       </div>
       <div id="msEditor"></div>
       <div class="card ms-techs" id="msTechs"></div>
+      <div class="card ms-techs" id="msOthers" hidden></div>
     </div>`;
   }
   renderMockHead();
@@ -342,6 +349,7 @@ function renderMockSchedule({ keepEditor = false } = {}) {
   renderMockTray();
   if (keepEditor) mockEditorRefresh(); else renderMockEditor();
   renderMockTechs();
+  renderMockOthers();
 }
 
 function renderMockHead() {
@@ -367,7 +375,8 @@ function renderMockHead() {
     </div>
     <p class="note">Only owners see this. Nothing here reaches the app, the company calendar or anyone's training record
       until the Training Manager publishes it: then the classes ready to go on are put on the Class Schedule and the Open
-      Seat Report, and the technicians planned in them are registered. Only AGCO credit counts toward the hours.
+      Seat Report, and the people planned in them are registered. Anyone on Training Status can go in a class; only
+      technicians, and only AGCO credit, count toward the hours.
       The technicians come from Training Status${s.earned
         ? `, with the ${msNum(s.earned)} hours they've already earned in ${mockYear} counted in`
         : `; hours they earn in ${mockYear} count in here once a ${mockYear} credits report is uploaded`}.</p>
@@ -540,7 +549,7 @@ function renderMockCalendar() {
             locked ? " pub" : ""}${counts ? "" : " noagco"}"
             draggable="${locked ? "false" : "true"}" data-ms-course="${esc(s.c.id)}"
             style="grid-column:${s.c0 + 1}/${s.c1 + 2};grid-row:${s.lane + 1};--c:${mockColor(s.c)}"
-            title="${esc(`${s.c.title || "Untitled class"} · ${mockLevelName(s.c.level)} · ${msNum(s.c.hours)} hours${counts ? "" : ", not AGCO credit"} · ${people} technicians · ${mockWhen(s.c)}${locked ? " · on the Class Schedule" : ""}`)}">
+            title="${esc(`${s.c.title || "Untitled class"} · ${mockLevelName(s.c.level)} · ${msNum(s.c.hours)} hours${counts ? "" : ", not AGCO credit"} · ${people} ${people === 1 ? "person" : "people"} · ${mockWhen(s.c)}${locked ? " · on the Class Schedule" : ""}`)}">
           <b>${locked ? "✓ " : ""}${esc(s.c.title || "Untitled class")}</b><span>${counts ? `${msNum(s.c.hours)}h` : "no credit"} · ${people}</span></button>`;
       }).join("")}</div>
     </div>`;
@@ -565,7 +574,7 @@ function renderMockTray() {
   const chip = (c) => `<button type="button" class="ms-chip${c.id === mockOpenId ? " open" : ""}" draggable="true"
       data-ms-course="${esc(c.id)}" style="--c:${mockColor(c)}">
     <b>${esc(c.title || "Pick a course")}</b><span>${esc(mockLevelName(c.level))} · ${Number(c.days) || 1}d · ${msNum(c.hours)}h${
-      mockCounts(c) ? "" : ", not AGCO credit"} · ${(c.people || []).length} techs</span></button>`;
+      mockCounts(c) ? "" : ", not AGCO credit"} · ${(c.people || []).length} people</span></button>`;
   box.innerHTML = `
     <div class="ms-tray-head"><h3>Not on the calendar</h3>
       <button type="button" data-ms-act="new">${icon("plus", 15)}New class</button></div>
@@ -585,7 +594,7 @@ function renderMockEditor() {
   const box = $("msEditor");
   const c = mockOpenId && mockCourse(mockOpenId);
   if (!c) { box.innerHTML = ""; return; }
-  const shops = [...new Set(mockTechs().map(p => p.store).filter(Boolean))];
+  const shops = [...new Set(mockEveryone().map(p => p.store).filter(Boolean))];
   const k = mockCatalog(c), locked = mockLocked(c), where = c.where || "location", need = msNum(mockRow().required_hours);
   const shown = allCourses.filter(x => x.is_active || x.id === c.course_id);
   const val = (v) => esc(v ?? "");
@@ -665,17 +674,17 @@ function renderMockEditor() {
         <p class="ms-when" id="msWhen"></p>
       </div>
       <div class="ms-roster">
-        <h3>Technicians <span class="ms-n" id="msSeatCount"></span></h3>
+        <h3>People <span class="ms-n" id="msSeatCount"></span></h3>
         <div id="msRosterNotes"></div>
         <ul class="ms-people" id="msInClass"></ul>
         <div class="ms-add">
-          <label for="msAddSearch">Add technicians</label>
+          <label for="msAddSearch">Add people</label>
           <div class="ms-add-bar">
             <input id="msAddSearch" type="search" class="search" placeholder="Search by name" autocomplete="off" value="${esc(mockAddView.search)}">
             <select id="msAddShop" aria-label="Location"><option value="">Every location</option>${shops.map(s =>
               `<option${s === mockAddView.shop ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
-            <label class="check"><input type="checkbox" id="msAddShort"${mockAddView.shortOnly ? " checked" : ""}>
-              Only those short of the hours</label>
+            <select id="msAddWho" aria-label="Who to show">${[["short", "Technicians short of the hours"], ["techs", "Every technician"],
+              ["everyone", "Everyone"]].map(([v, label]) => `<option value="${v}"${mockAddView.who === v ? " selected" : ""}>${label}</option>`).join("")}</select>
           </div>
           <ul class="ms-people ms-cands" id="msCands"></ul>
         </div>
@@ -724,40 +733,45 @@ function renderMockRoster() {
   const c = mockOpenId && mockCourse(mockOpenId);
   if (!c || !$("msInClass")) return;
   const s = mockStats(), by = new Map(s.people.map(x => [x.p.person_key, x]));
-  const inClass = (c.people || []).slice().sort((a, b) => {
-    const pa = by.get(a), pb = by.get(b);
-    return (pa ? mockName(pa.p) : a).localeCompare(pb ? mockName(pb.p) : b);
-  });
+  const all = new Map(mockEveryone().map(p => [p.person_key, p]));
+  const nameOf = (k) => all.has(k) ? mockName(all.get(k)) : k;
+  const inClass = (c.people || []).slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const seats = Number(c.seats) || 0, hours = Number(c.hours) || 0;
+  const others = inClass.filter(k => all.has(k) && !by.has(k)).length;
   $("msSeatCount").textContent = seats ? `${inClass.length} of ${seats} seats` : `${inClass.length}`;
   $("msRosterNotes").innerHTML = (seats && inClass.length > seats
       ? `<p class="ms-warn">${inClass.length - seats} more than the seats.</p>` : "")
     + (!c.start ? `<p class="note">Not on the calendar, so its hours don't count yet.</p>` : "")
     + (!mockCounts(c) ? `<p class="note">Not AGCO credit, so it doesn't move anyone toward ${msNum(s.need)}.</p>`
       : !hours ? `<p class="note">No hours entered, so it doesn't move anyone toward ${msNum(s.need)}.</p>` : "")
+    + (others ? `<p class="note">${others} ${others === 1 ? "isn't a technician" : "aren't technicians"}: in the class, and not counted toward the hours.</p>` : "")
     + (mockLocked(c) ? `<p class="note">On the Class Schedule: anyone added here is registered when you publish again. Taking someone
         out here doesn't cancel their registration; do that on the Open Seat Report.</p>` : "");
   $("msInClass").innerHTML = inClass.length ? inClass.map(k => {
-    const x = by.get(k), warn = mockWarnings(c, k);
-    return `<li><span class="ms-who"><b>${x ? esc(mockName(x.p)) : esc(k)}</b>
-        <small>${x ? esc(x.p.store || "") : "No longer a technician on Training Status"}</small>
+    const x = by.get(k), p = x ? x.p : all.get(k), warn = mockWarnings(c, k);
+    return `<li><span class="ms-who"><b>${esc(nameOf(k))}</b>
+        <small>${p ? esc([p.store, x ? "" : p.job || "Not a technician"].filter(Boolean).join(" · ")) : "No longer on Training Status"}</small>
         ${warn.map(w => `<em class="ms-warn">${esc(w)}</em>`).join("")}</span>
       ${x ? `<span class="ms-hrs ${x.met ? "ok" : "short"}" title="Earned and planned for ${mockYear}">${msNum(x.total)} h</span>` : ""}
       <button type="button" class="pdf" data-ms-remove="${esc(k)}">Remove</button></li>`;
-  }).join("") : `<li class="ms-none">Nobody yet. Add technicians below.</li>`;
+  }).join("") : `<li class="ms-none">Nobody yet. Add people below.</li>`;
 
   const words = mockAddView.search.toLowerCase().split(/\s+/).filter(Boolean);
   const taken = new Set(c.people || []);
-  const cands = s.people.filter(x => !taken.has(x.p.person_key)
+  const pool = mockAddView.who === "everyone" ? mockEveryone().map(p => by.get(p.person_key) || { p, other: true }) : s.people;
+  const cands = pool.filter(x => !taken.has(x.p.person_key)
     && (!mockAddView.shop || x.p.store === mockAddView.shop)
-    && (!mockAddView.shortOnly || !x.met)
+    && (mockAddView.who !== "short" || !x.met)
     && words.every(w => mockName(x.p).toLowerCase().includes(w)));
+  mockCandKeys = cands.map(x => x.p.person_key);
   $("msCands").innerHTML = cands.length ? cands.slice(0, 80).map(x => `<li>
-      <span class="ms-who"><b>${esc(mockName(x.p))}</b><small>${esc(x.p.store || "")}</small></span>
-      <span class="ms-hrs ${x.met ? "ok" : "short"}">${msNum(x.total)}${hours && mockCounts(c) ? ` → ${msNum(x.total + hours)}` : ""} h</span>
+      <span class="ms-who"><b>${esc(mockName(x.p))}</b><small>${esc([x.p.store, x.other ? x.p.job : ""].filter(Boolean).join(" · "))}</small></span>
+      ${x.other ? `<span class="ms-hrs ms-other" title="Not a technician: not counted toward the hours">—</span>`
+        : `<span class="ms-hrs ${x.met ? "ok" : "short"}">${msNum(x.total)}${hours && mockCounts(c) ? ` → ${msNum(x.total + hours)}` : ""} h</span>`}
       <button type="button" data-ms-add="${esc(x.p.person_key)}">Add</button></li>`).join("")
       + (cands.length > 1 ? `<li class="ms-none"><button type="button" class="ghost" data-ms-act="add-all">Add all ${cands.length}</button></li>` : "")
-    : `<li class="ms-none">${s.total ? "Nobody else matches." : "No technicians on Training Status yet."}</li>`;
+    : `<li class="ms-none">${(mockAddView.who === "everyone" ? tsPeople.length : s.total) ? "Nobody else matches."
+      : mockAddView.who === "everyone" ? "Nobody on Training Status yet." : "No technicians on Training Status yet."}</li>`;
 }
 
 function renderMockTechs() {
@@ -824,6 +838,33 @@ function renderMockTechRows(s = mockStats()) {
     foot.innerHTML = rows.length ? `<tr class="ms-avg-row"><td colspan="2">Average of ${rows.length === s.total ? "all" : "these"} ${rows.length}</td>
       <td class="num">${msNum(a.avgEarned)}</td><td class="num">${msNum(a.avgPlan)}</td><td class="num">${msNum(a.avg)}</td><td></td></tr>` : "";
   }
+}
+
+// Everyone in a class who isn't a technician: in the plan, not in the metric.
+function mockOthersInClasses() {
+  const techs = new Set(mockTechs().map(p => p.person_key));
+  const keys = new Set(mockCourses().flatMap(c => c.people || []).filter(k => !techs.has(k)));
+  return mockEveryone().filter(p => keys.has(p.person_key));
+}
+
+function renderMockOthers() {
+  const box = $("msOthers");
+  if (!box) return;
+  const people = mockOthersInClasses();
+  box.hidden = !people.length;
+  if (!people.length) { box.innerHTML = ""; return; }
+  const all = mockCourses().slice().sort((a, b) => (a.start || "9999").localeCompare(b.start || "9999"));
+  box.innerHTML = `<h2>Everyone else in classes <span class="ms-n">${people.length}</span></h2>
+    <p class="note">People who aren't technicians, in classes for planning: they're registered when the class is published,
+      and don't count toward the ${msNum(mockRow().required_hours)} hours. Click a name to see their classes on the calendar.</p>
+    <div class="ms-table-wrap"><table class="ms-table"><thead><tr><th>Name</th><th>Location</th><th>Job</th><th>Classes</th></tr></thead>
+      <tbody>${people.map(p => `<tr class="${mockFocus === p.person_key ? "focus" : ""}">
+        <td><button type="button" class="linkish" data-ms-focus="${esc(p.person_key)}">${esc(mockName(p))}</button></td>
+        <td>${esc(p.store || "")}</td><td>${esc(p.job || "")}</td>
+        <td><div class="ms-tclasses">${all.filter(c => (c.people || []).includes(p.person_key)).map(c =>
+          `<button type="button" class="ms-tag" data-ms-open="${esc(c.id)}" style="--c:${mockColor(c)}" title="${esc(mockWhen(c))}">${
+            c.start ? esc(msFmt(mockDays(c)[0], { month: "short", day: "numeric" })) + " · " : ""}${esc(c.title || "Untitled class")}</button>`).join("")}</div></td>
+      </tr>`).join("")}</tbody></table></div>`;
 }
 
 // ---- the plan as a PDF ---------------------------------------------------------------
@@ -967,12 +1008,54 @@ function mockPdf() {
   doc.text(msNum(s.avg), xs[4] + cols[4][1] - 6, y + 14, { align: "right" });
   y += 21;
 
+  // Everyone else in classes: not technicians, so no hours.
+  const others = mockOthersInClasses();
+  if (others.length) {
+    if (y + 80 > BOTTOM) newPage(); else y += 22;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...ink); doc.text("EVERYONE ELSE IN CLASSES", M, y);
+    doc.setFillColor(...red); doc.rect(M, y + 5, 36, 2, "F");
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...grey);
+    doc.text("Not technicians: in the plan, and not counted toward the hours.", M + 190, y);
+    y += 16;
+    const ocols = [["Name", 150], ["Location", 92], ["Job", 150], ["Classes", CW - 150 - 92 - 150]];
+    const oxs = []; ocols.reduce((x, c) => (oxs.push(x), x + c[1]), M);
+    const otherHead = () => {
+      doc.setFillColor(240, 238, 236); doc.rect(M, y, CW, 18, "F");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(...grey);
+      ocols.forEach(([label], i) => doc.text(label.toUpperCase(), oxs[i] + 6, y + 12));
+      y += 18;
+    };
+    otherHead();
+    others.forEach((p, n) => {
+      const theirs = all.filter(c => (c.people || []).includes(p.person_key));
+      doc.setFontSize(9);
+      const wrapped = theirs.map(c => doc.splitTextToSize(latin(`${c.start ? day(mockDays(c)[0]) + "  " : "Not placed  "}${c.title || "Untitled class"}`), ocols[3][1] - 22));
+      const h = Math.max(1, wrapped.reduce((t, w) => t + w.length, 0)) * 11.5 + 9;
+      if (y + h > BOTTOM) newPage(otherHead);
+      if (n % 2) { doc.setFillColor(250, 249, 248); doc.rect(M, y, CW, h, "F"); }
+      doc.setDrawColor(230, 228, 226); doc.line(M, y + h, M + CW, y + h);
+      const top = y + 13;
+      doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(...ink);
+      doc.text(doc.splitTextToSize(latin(mockName(p)), ocols[0][1] - 10)[0], oxs[0] + 6, top);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...grey);
+      doc.text(doc.splitTextToSize(latin(p.store || ""), ocols[1][1] - 10)[0] || "", oxs[1] + 6, top);
+      doc.text(doc.splitTextToSize(latin(p.job || ""), ocols[2][1] - 10)[0] || "", oxs[2] + 6, top);
+      let ly = top;
+      theirs.forEach((c, i) => {
+        doc.setFillColor(...rgb(mockColor(c))); doc.rect(oxs[3] + 6, ly - 7, 7, 7, "F");
+        doc.setTextColor(...ink);
+        wrapped[i].forEach(line => { doc.text(line, oxs[3] + 18, ly); ly += 11.5; });
+      });
+      y += h;
+    });
+  }
+
   // The classes, by date.
   if (all.length) {
     if (y + 80 > BOTTOM) newPage(); else y += 22;
     doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...ink); doc.text("THE CLASSES", M, y);
     doc.setFillColor(...red); doc.rect(M, y + 5, 36, 2, "F"); y += 16;
-    const ccols = [["When", 170], ["Class", CW - 170 - 70 - 50 - 80 - 120 - 60], ["Level", 70], ["Hours", 50, "r"], ["Technicians", 80, "r"], ["Where", 120], ["Seats", 60, "r"]];
+    const ccols = [["When", 170], ["Class", CW - 170 - 70 - 50 - 80 - 120 - 60], ["Level", 70], ["Hours", 50, "r"], ["People", 80, "r"], ["Where", 120], ["Seats", 60, "r"]];
     const cxs = []; ccols.reduce((x, c) => (cxs.push(x), x + c[1]), M);
     const classHead = () => {
       doc.setFillColor(240, 238, 236); doc.rect(M, y, CW, 18, "F");
@@ -1107,7 +1190,7 @@ function mockSetField(c, field, value) {
     const focus = t.closest("[data-ms-focus]");
     if (focus) {
       mockFocus = mockFocus === focus.dataset.msFocus ? null : focus.dataset.msFocus;
-      renderMockHead(); renderMockCalendar(); renderMockTechRows();
+      renderMockHead(); renderMockCalendar(); renderMockTechRows(); renderMockOthers();
       if (mockFocus) $("msCal").scrollIntoView({ behavior: "smooth", block: "nearest" });
       return;
     }
@@ -1160,7 +1243,7 @@ function mockSetField(c, field, value) {
         return mockChange(r => { r.plan.courses = r.plan.courses.filter(x => x.id !== c.id); });
       case "add-all": {
         if (!c) return;
-        const keys = [...$("msCands").querySelectorAll("[data-ms-add]")].map(b => b.dataset.msAdd);
+        const keys = mockCandKeys.slice();
         return mockChange(() => { mockCourse(c.id).people = [...new Set([...(c.people || []), ...keys])]; }, { keepEditor: true });
       }
     }
@@ -1194,7 +1277,7 @@ function mockSetField(c, field, value) {
       return mockChange(r => { r[t.id === "msGoal" ? "goal_percent" : "required_hours"] = n; }, { keepEditor: true });
     }
     if (t.id === "msAddShop") { mockAddView.shop = t.value; return renderMockRoster(); }
-    if (t.id === "msAddShort") { mockAddView.shortOnly = t.checked; return renderMockRoster(); }
+    if (t.id === "msAddWho") { mockAddView.who = t.value; return renderMockRoster(); }
     if (t.id === "msTechShop") { mockTechView.shop = t.value; return renderMockTechRows(); }
     if (t.dataset.msAddto) {
       const key = t.dataset.msAddto, id = t.value;

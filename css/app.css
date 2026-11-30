@@ -2079,7 +2079,7 @@ p.ms-pubsum { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; co
 .ms-warn { display: block; color: #92590A; font-style: normal; font-size: 12.5px; font-weight: 600; }
 p.ms-warn { margin: 0 0 8px; }
 .ms-hrs { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ms-hrs.ok { color: #137026; } .ms-hrs.short { color: var(--red-dark, #B4041E); }
+.ms-hrs.ok { color: #137026; } .ms-hrs.short { color: var(--red-dark, #B4041E); } .ms-hrs.ms-other { color: var(--muted); }
 .ms-people button { flex: none; padding: 4px 10px; font-size: 12.5px; }
 .ms-add { margin-top: 16px; }
 .ms-add > label { font-weight: 600; }
