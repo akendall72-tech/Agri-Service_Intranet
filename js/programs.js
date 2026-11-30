@@ -656,6 +656,8 @@ async function progSave(button) {
 
 // The program open, how many years back, the period picked, the breakdown shown.
 let progOpen = null, progBack = 0, progPick = null, progBy = "location";
+// Still to do, or who's done it: the list under a program counting people.
+let progListView = "todo";
 let progReports = null, progLoadError = null;
 // Rows read when a program opens, kept for the visit: inspections, fleet checks, crane inspections, lift plans,
 // support requests, events and who came.
@@ -1191,7 +1193,8 @@ function pgTakes(f) {
 
 // A chart of the year's periods: bars, a line, last year's line, the goal and the pace to it.
 // `percent` draws the scale as 0-100%; a bar or dot on the wrong side of the goal is marked short.
-function pgChart(f, { bars, line, last, goal, pace, label, percent = false, missed = false }) {
+// `tips` gives each period what shows when the cursor is over it: { head, value, more }.
+function pgChart(f, { bars, line, last, goal, pace, label, percent = false, missed = false, tips = null }) {
   const W = 960, H = 250, L = 50, R = 14, T = 18, B = 28, n = f.periods.length, band = (W - L - R) / n;
   const share = percent, most = f.p.goal_direction === "at_most";
   const short = (v) => typeof goal === "number" && v !== null && v !== undefined && (most ? v > goal : v < goal);
@@ -1209,14 +1212,18 @@ function pgChart(f, { bars, line, last, goal, pace, label, percent = false, miss
   const every = Math.ceil(n / 13);
   const path = (vals) => vals.map((v, i) => v === null || v === undefined ? null : `${cx(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean).join(" ");
   const pick = progPick;
-  return `<svg class="pg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+  // Where the label sits: over the point, or the bar's top.
+  const tipY = (i) => line && line[i] !== null && line[i] !== undefined ? y(line[i])
+    : bars && bars[i] !== null && bars[i] !== undefined ? y(Math.max(0, bars[i])) : T;
+  const tipAttrs = (i) => { const t = tips && tips[i]; return t ? ` data-pg-tip-head="${esc(t.head)}" data-pg-tip-value="${esc(t.value)}"${
+    t.more ? ` data-pg-tip-more="${esc(t.more)}"` : ""} data-pg-tip-y="${tipY(i).toFixed(1)}"` : ""; };
+  return `<div class="pg-chart-wrap"><svg class="pg-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
     ${ticks.map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="tick" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}
-    ${f.periods.map((pd, i) => `<g class="pg-hit${pick === i ? " on" : ""}${pd.future ? " future" : ""}" data-pg-period="${i}">
+    ${f.periods.map((pd, i) => `<g class="pg-hit${pick === i ? " on" : ""}${pd.future ? " future" : ""}" data-pg-period="${i}"${tipAttrs(i)}>
       <rect class="hit" x="${L + band * i}" y="${T}" width="${band}" height="${H - T - B}"/>
       ${bars && bars[i] !== null && bars[i] !== undefined ? `<rect class="bar${missed ? " missed" : short(bars[i]) ? " short" : ""}"
         x="${(L + band * i + band * .18).toFixed(1)}" y="${y(Math.max(0, bars[i])).toFixed(1)}" width="${(band * .64).toFixed(1)}"
         height="${Math.max(bars[i] > 0 ? 1.5 : 0, y(0) - y(Math.max(0, bars[i]))).toFixed(1)}" rx="2"/>` : ""}
-      <title>${esc(pd.label)}${bars && bars[i] !== null && bars[i] !== undefined ? `: ${fmt(bars[i])}` : line && line[i] !== null && line[i] !== undefined ? `: ${fmt(line[i])}` : ""}</title>
       ${i % every === 0 ? `<text class="tick x" x="${cx(i)}" y="${H - 8}" text-anchor="middle">${esc(pd.short)}</text>` : ""}</g>`).join("")}
     ${typeof pace === "number" ? `<line class="pace" x1="${L}" y1="${y(0)}" x2="${W - R}" y2="${y(pace)}"/>` : ""}
     ${typeof goal === "number" ? `<line class="goal" x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}"/>
@@ -1224,7 +1231,7 @@ function pgChart(f, { bars, line, last, goal, pace, label, percent = false, miss
     ${last && last.some(v => v !== null && v !== undefined) ? `<polyline class="last" points="${path(last)}"/>` : ""}
     ${line ? `<polyline class="line" points="${path(line)}"/>${line.map((v, i) => v === null || v === undefined ? ""
       : `<circle class="dot${short(v) ? " short" : ""}" cx="${cx(i)}" cy="${y(v)}" r="${pick === i ? 5 : 3.5}"/>`).join("")}` : ""}
-  </svg>`;
+  </svg><div class="pg-tip" role="status" hidden></div></div>`;
 }
 const pgKey = (items) => `<div class="pg-key">${items.filter(Boolean).map(([cls, text]) => `<span><i class="${cls}"></i>${esc(text)}</span>`).join("")}</div>`;
 
@@ -1297,7 +1304,7 @@ async function pgLoad(p) {
 async function progOpenDashboard(id) {
   const p = progList.find(x => x.id === id);
   if (!p) return;
-  progOpen = id; progBack = 0; progPick = null; progBy = "location";
+  progOpen = id; progBack = 0; progPick = null; progBy = "location"; progListView = "todo";
   progShow("dashboard");
   await pgLoad(p);
   progRedraw();
@@ -1316,12 +1323,11 @@ function progDashboardHtml() {
   const f = pgFigures(p, progBack, ctx), last = pgFigures(p, progBack + 1, ctx);
   const goal = pgGoal(p), pace = pgPace(f), takes = pgTakes(f), source = f.source;
   if (progPick === null || !f.periods[progPick] || f.periods[progPick].future) progPick = f.current.i;
-  const pd = f.periods[progPick], word = PROG_PERIOD[p.tracked];
+  const pd = f.periods[progPick];
   const people = p.measure === "people", years = Array.from({ length: PROG_YEARS_BACK + 1 }, (_, i) => i);
-  const sameDay = last.periods[f.current.i] || null;
-  const lastAtThisPoint = sameDay ? (p.measure === "people" || p.goal_span === "period" ? sameDay.value : sameDay.cumulative) : null;
+  const lastAtThisPoint = pgLastAtThisPoint(f, last);
   const rate = p.measure === "rate";
-  const unit = pgUnit(p), meets = pgMeets(p, f.stands);
+  const meets = pgMeets(p, f.stands);
 
   // The gauge: where it stands across the scale, the goal marked, and where the pace says it should be.
   const scaleMax = pgIsShare(p) ? 1 : Math.max(goal || 0, f.stands || 0, 1) * 1.15;
@@ -1329,13 +1335,7 @@ function progDashboardHtml() {
   const paceMark = pace && goal !== null && p.goal_span === "year" && !f.over && p.goal_direction === "at_least"
     && !(people && (p.counts_when !== "year" || f.spans)) ? goal * f.frac : null;
 
-  const doneWord = (f.source && f.source.doneWord) || "done";
-  const standsWords = p.measure === "rate" && f.rate
-    ? `${f.rate.done.toLocaleString()} of ${(f.rate.done + f.rate.missed).toLocaleString()} ${pgUnit(p)} ${doneWord}${f.rate.pending ? `, ${f.rate.pending} still in time` : ""}${
-      p.goal_span === "period" ? ` · ${f.current.label}` : ""}`
-    : people
-    ? `${f.people.done.length.toLocaleString()} of ${f.people.of.toLocaleString()} ${f.people.of === 1 ? pgUnit(p, 1) : unit}${pgIsShare(p) ? "" : ` (${f.people.of ? Math.round(f.people.done.length / f.people.of * 100) : 0}%)`}`
-    : p.goal_span === "period" ? `${f.current.label}${f.current.now ? ", so far" : ""}` : `${f.over ? "The year" : "The year so far"}, ${unit || "in total"}`;
+  const standsWords = pgStandsWords(f);
 
   return `
     <div class="pg-top">
@@ -1343,6 +1343,7 @@ function progDashboardHtml() {
       <div class="pg-top-do">
         <select id="pgYearPick" aria-label="Year">${years.map(b => `<option value="${b}"${b === progBack ? " selected" : ""}>${
           esc(b === 0 ? `This year: ${pgYearName(pgYearStart(p, 0))}` : pgYearName(pgYearStart(p, b)))}</option>`).join("")}</select>
+        <button type="button" class="cab-back" data-pg-pdf>${icon("doc", 15)}PDF</button>
         ${progAt() || !isOwner() ? "" : `<button type="button" class="cab-back" data-pg-edit="${esc(p.id)}">${icon("pencil", 15)}Change the program</button>`}
       </div>
     </div>
@@ -1366,9 +1367,7 @@ function progDashboardHtml() {
           ? `<b class="pg-gauge-pace" style="left:${at(paceMark)}%"><span>Pace</span></b>` : ""}</div>` : ""}
       </div>
       <dl class="pg-facts">
-        <div><dt>Goal</dt><dd>${goal === null ? "None: just tracking" : `${pgIsShare(p) && goal >= 1 && p.goal_direction === "at_least" ? "All:"
-          : p.goal_direction === "at_most" ? "At most" : "At least"} ${esc(pgFmt(p, goal))}${
-          pgIsShare(p) || !unit ? "" : ` ${esc(unit)}`}${p.goal_span === "period" ? ` every ${word}` : " for the year"}`}</dd></div>
+        <div><dt>Goal</dt><dd>${esc(pgGoalWords(p))}</dd></div>
         ${takes ? `<div><dt>What it takes</dt><dd>${esc(takes)}</dd></div>` : ""}
         ${pace ? `<div><dt>${f.over ? "Result" : "On pace?"}</dt><dd><span class="pg-tone" style="${lit(pace.tone)}">${esc(pace.title)}</span> ${esc(pace.text)}</dd></div>` : ""}
         <div><dt>Last year at this point</dt><dd>${lastAtThisPoint === null || lastAtThisPoint === undefined ? "—" : esc(pgFmt(p, lastAtThisPoint))}${
@@ -1381,6 +1380,31 @@ function progDashboardHtml() {
     ${pgPeriodHtml(f, pd)}
     ${pgBreakdownHtml(f)}
     ${people ? pgToDoHtml(f) : rate ? pgDueNowHtml(f) : ""}`;
+}
+
+// "At least 90% every month", "None: just tracking".
+function pgGoalWords(p) {
+  const goal = pgGoal(p), unit = pgUnit(p);
+  return goal === null ? "None: just tracking" : `${pgIsShare(p) && goal >= 1 && p.goal_direction === "at_least" ? "All:"
+    : p.goal_direction === "at_most" ? "At most" : "At least"} ${pgFmt(p, goal)}${pgIsShare(p) || !unit ? "" : ` ${unit}`}${
+    p.goal_span === "period" ? ` every ${PROG_PERIOD[p.tracked]}` : " for the year"}`;
+}
+
+// Where last year stood at the same point in the year.
+function pgLastAtThisPoint(f, last) {
+  const p = f.p, sameDay = last.periods[f.current.i] || null;
+  return sameDay ? (p.measure === "people" || p.goal_span === "period" ? sameDay.value : sameDay.cumulative) : null;
+}
+
+// What "where it stands" is made of: "31 of 50 technicians", "120 of 130 inspections done".
+function pgStandsWords(f) {
+  const p = f.p, unit = pgUnit(p), doneWord = (f.source && f.source.doneWord) || "done";
+  return p.measure === "rate" && f.rate
+    ? `${f.rate.done.toLocaleString()} of ${(f.rate.done + f.rate.missed).toLocaleString()} ${pgUnit(p)} ${doneWord}${f.rate.pending ? `, ${f.rate.pending} still in time` : ""}${
+      p.goal_span === "period" ? ` · ${f.current.label}` : ""}`
+    : p.measure === "people"
+    ? `${f.people.done.length.toLocaleString()} of ${f.people.of.toLocaleString()} ${f.people.of === 1 ? pgUnit(p, 1) : unit}${pgIsShare(p) ? "" : ` (${f.people.of ? Math.round(f.people.done.length / f.people.of * 100) : 0}%)`}`
+    : p.goal_span === "period" ? `${f.current.label}${f.current.now ? ", so far" : ""}` : `${f.over ? "The year" : "The year so far"}, ${unit || "in total"}`;
 }
 
 // Who sent each Safety Report is kept to the Safety Manager (0082, 0169). A program that
@@ -1420,13 +1444,28 @@ function pgChartsHtml(f, last) {
   const rate = p.measure === "rate";
   const lastSeries = last.periods.map(pd => pd.value === null ? null : people || rate || p.goal_span === "period" ? pd.value : pd.cumulative);
   const cumulative = !people && !rate && p.goal_span !== "period";
+  // What each period shows under the cursor: its figure, what it's made of, and last year's.
+  const shareText = (v) => v === null || v === undefined ? "—" : pgFmt(p, v);
+  const lastText = (i) => lastSeries[i] === null || lastSeries[i] === undefined ? "" : `Last year: ${shareText(lastSeries[i])}`;
+  const doneWord = (f.source && f.source.doneWord) || "done";
+  const lineTips = f.periods.map((pd, i) => pd.future ? null : {
+    head: `${people ? `End of ${pd.label}` : pd.label}${pd.now ? " (so far)" : ""}`,
+    value: shareText(people || rate ? pd.value : pd.cumulative) + (rate && pd.value !== null && pd.value !== undefined ? ` ${doneWord}` : ""),
+    more: [people ? `${(pd.done || 0).toLocaleString()} of ${(pd.of || 0).toLocaleString()} ${pd.of === 1 ? pgUnit(p, 1) : pgUnit(p)}`
+      : rate ? `${pd.done || 0} of ${(pd.done || 0) + (pd.missed || 0)}${pd.pending ? `, ${pd.pending} still in time` : ""}` : "the year so far",
+      lastText(i)].filter(Boolean).join(" · ") });
+  const barTips = f.periods.map((pd) => pd.future ? null : {
+    head: `${pd.label}${pd.now ? " (so far)" : ""}`,
+    value: people ? `${(pd.happened || 0).toLocaleString()} did it` : rate ? `${(pd.missed || 0).toLocaleString()} missed`
+      : `${pgFmt(p, pd.happened)} ${pgUnit(p, pd.happened === 1 ? 1 : 2)}`.trim(),
+    more: rate ? `${pd.done || 0} done${pd.pending ? `, ${pd.pending} still in time` : ""}` : "" });
   const lineChart = people || rate || cumulative ? `
     <section class="sx-panel" style="${lit("violet")}">
       <header><h3>${people ? `At the end of each ${word}` : rate ? `Done, each ${word}` : "The year, adding up"}</h3><span>${esc(pgYearName(f.start))}</span></header>
       ${pgChart(f, { line: f.periods.map(pd => pd.future ? null : people || rate ? pd.value : pd.cumulative), last: lastSeries,
         goal: goal !== null && (people || rate || p.goal_span === "period") ? goal : null,
         pace: goal !== null && cumulative && p.goal_span === "year" ? goal : null,
-        percent: (people || rate) && pgIsShare(p), label: `${p.name}, ${people ? `at the end of each ${word}` : "adding up over the year"}` })}
+        percent: (people || rate) && pgIsShare(p), tips: lineTips, label: `${p.name}, ${people ? `at the end of each ${word}` : "adding up over the year"}` })}
       ${pgKey([["k-line", pgYearName(f.start)], ["k-last", `Last year (${pgYearName(last.start)})`],
         goal !== null && (people || rate || p.goal_span === "period") ? ["k-goal", "Goal"] : null,
         goal !== null && cumulative && p.goal_span === "year" ? ["k-pace", "Pace to the goal"] : null])}
@@ -1436,7 +1475,7 @@ function pgChartsHtml(f, last) {
     <section class="sx-panel" style="${lit("teal")}">
       <header><h3>${people ? `Done each ${word}` : rate ? `Missed, each ${word}` : `Each ${word}`}</h3><span>${people ? `${pgUnit(p)} who did it in that ${word}`
         : rate ? `${esc(pgUnit(p))} missed` : esc(pgUnit(p) || "in total")}</span></header>
-      ${pgChart(f, { bars, missed: rate,
+      ${pgChart(f, { bars, missed: rate, tips: barTips,
         goal: goal !== null && !people && !rate && p.goal_span === "period" ? goal : null, label: `${p.name}, ${rate ? "missed " : ""}each ${word}` })}
       <p class="note pg-chart-note">Pick a ${word} to see what's behind it.</p>
     </section>`;
@@ -1487,31 +1526,33 @@ function pgPeriodHtml(f, pd) {
     </section>`;
 }
 
-// The year so far by location, by job, and by what was done.
-function pgBreakdownHtml(f) {
-  const p = f.p, people = p.measure === "people", goal = pgGoal(p);
-  const facetName = p.source === "manual" ? null : f.facet;
-  const tabs = [...(progAt() ? [] : [["location", "By location"]]), ...(f.source && f.source.people ? [["job", "By job"]] : []),
+// The year so far by location, by job, and by what was done: the ways it can be split here.
+function pgBreakdownTabs(f) {
+  const facetName = f.p.source === "manual" ? null : f.facet;
+  return [...(progAt() ? [] : [["location", "By location"]]), ...(f.source && f.source.people ? [["job", "By job"]] : []),
     ...(facetName ? [["facet", `By ${facetName.toLowerCase()}`]] : [])];
-  if (!tabs.length) return "";
-  if (!tabs.some(([id]) => id === progBy)) progBy = tabs[0][0];
+}
+
+// Its rows, split one way: a label, a value to draw, and the words beside it.
+function pgBreakdownRows(f, by) {
+  const p = f.p, people = p.measure === "people";
   const locName = (id) => id ? locations[id] || id : "No location";
   const kindName = (k) => k ? (JOB_KINDS.find(j => j.id === k) || { plural: k }).plural : "Not on the People list";
   const group = (list, keyOf) => { const m = new Map(); list.forEach(x => { const k = keyOf(x); m.set(k, (m.get(k) || []).concat([x])); }); return m; };
   let rows = [];
-  if (people && progBy !== "facet") {
-    const keyOf = progBy === "job" ? (x) => x.kind : (x) => x.location || "";
+  if (people && by !== "facet") {
+    const keyOf = by === "job" ? (x) => x.kind : (x) => x.location || "";
     const doneSet = new Set(f.people.done.map(d => d.x));
     rows = [...group(f.people.scope, keyOf)].map(([k, list]) => {
       const done = list.filter(x => doneSet.has(x)).length;
-      return { label: progBy === "job" ? kindName(k) : locName(k), value: pgIsShare(p) ? done / list.length : done, of: list.length,
+      return { label: by === "job" ? kindName(k) : locName(k), value: pgIsShare(p) ? done / list.length : done, of: list.length,
         text: `${done} of ${list.length}${pgIsShare(p) ? ` · ${Math.round(done / list.length * 100)}%` : ""}` };
     }).sort((a, b) => a.value - b.value || a.label.localeCompare(b.label));
   } else if (p.measure === "rate") {
     const list = p.goal_span === "period" ? f.current.records || [] : f.yearRecords;
-    rows = [...group(list, progBy === "facet" ? (d) => d.facet || "Other" : (d) => d.location || "")].map(([k, ds]) => {
+    rows = [...group(list, by === "facet" ? (d) => d.facet || "Other" : (d) => d.location || "")].map(([k, ds]) => {
       const done = ds.filter(d => d.status === "done").length, due = ds.filter(d => d.status !== "pending").length;
-      return { label: progBy === "location" ? locName(k) : k, value: due ? done / due : 0, text: due ? `${done} of ${due} · ${Math.round(done / due * 100)}%` : "not due yet" };
+      return { label: by === "location" ? locName(k) : k, value: due ? done / due : 0, text: due ? `${done} of ${due} · ${Math.round(done / due * 100)}%` : "not due yet" };
     }).sort((a, b) => a.value - b.value || a.label.localeCompare(b.label));
   } else if (people) {
     const counts = new Map();
@@ -1519,20 +1560,28 @@ function pgBreakdownHtml(f) {
     rows = [...counts].map(([k, n]) => ({ label: k, value: n, text: `${n} ${n === 1 ? pgUnit(p, 1) : pgUnit(p)}` })).sort((a, b) => b.value - a.value);
   } else {
     const list = p.goal_span === "period" ? f.current.records || [] : f.yearRecords;
-    const keyOf = progBy === "job" ? (r) => r.person ? r.person.kind : "" : progBy === "facet" ? (r) => r.facet || "Other" : (r) => r.location || "";
+    const keyOf = by === "job" ? (r) => r.person ? r.person.kind : "" : by === "facet" ? (r) => r.facet || "Other" : (r) => r.location || "";
     rows = [...group(list, keyOf)].map(([k, rs]) => {
       const v = rs.reduce((n, r) => n + (p.measure === "total" ? r.value : 1), 0);
-      return { label: progBy === "job" ? kindName(k) : progBy === "location" ? locName(k) : k, value: v, text: pgFmt(p, v) };
+      return { label: by === "job" ? kindName(k) : by === "location" ? locName(k) : k, value: v, text: pgFmt(p, v) };
     }).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
   }
-  const shareBars = (people && pgIsShare(p) && progBy !== "facet") || p.measure === "rate";
-  const what = people ? (progBy === "facet" ? `what each ${pgUnit(p, 1)} counted for did` : `as of ${pgShort(f.asOf)}`)
+  const share = (people && pgIsShare(p) && by !== "facet") || p.measure === "rate";
+  const what = people ? (by === "facet" ? `what each ${pgUnit(p, 1)} counted for did` : `as of ${pgShort(f.asOf)}`)
     : p.goal_span === "period" ? f.current.label : f.over ? "the year" : "the year so far";
+  return { rows, share, what };
+}
+
+function pgBreakdownHtml(f) {
+  const tabs = pgBreakdownTabs(f), goal = pgGoal(f.p);
+  if (!tabs.length) return "";
+  if (!tabs.some(([id]) => id === progBy)) progBy = tabs[0][0];
+  const { rows, share, what } = pgBreakdownRows(f, progBy);
   return `
     <section class="sx-panel" style="${lit("amber")}">
       <header><h3>Breakdown</h3><span>${esc(what)}</span>
         <span class="pg-tabs">${tabs.map(([id, t]) => `<button type="button" class="chip${progBy === id ? " on" : ""}" data-pg-by="${id}">${esc(t)}</button>`).join("")}</span></header>
-      ${pgBarsHtml(rows, { share: shareBars, goal: shareBars ? goal : null })}
+      ${pgBarsHtml(rows, { share, goal: share ? goal : null })}
     </section>`;
 }
 
@@ -1607,14 +1656,37 @@ function pgLanesWire(box) {
   });
 }
 
+// Who's done it, as of the day it stands: each with what counted them and when.
+function pgDone(f) {
+  return f.people.done.map(d => ({ x: d.x, note: `${d.proof.what || ""}${d.proof.until ? ` · until ${pgShort(d.proof.until)}`
+    : d.proof.at ? ` · ${pgShort(d.proof.at)}` : ""}`.replace(/^ · /, "") }))
+    .sort((a, b) => (locations[a.x.location] || "~").localeCompare(locations[b.x.location] || "~") || a.x.name.localeCompare(b.x.name));
+}
+
+// Still to do, or Done: everyone who counts, by location. A year that's over has only Done.
 function pgToDoHtml(f) {
-  if (f.over) return "";
-  const list = pgToDo(f), booked = list.filter(t => t.note).length;
-  const lanes = pgLanes(list.map(t => ({ location: t.x.location, title: t.x.name, sub: t.x.job, note: t.note, booked: !!t.note })));
+  const left = f.over ? [] : pgToDo(f), done = pgDone(f);
+  const view = f.over ? "done" : progListView;
+  const p = f.p, many = (n) => n === 1 ? pgUnit(p, 1) : pgUnit(p);
+  const chips = f.over ? "" : `<span class="pg-tabs">
+      <button type="button" class="chip${view === "todo" ? " on" : ""}" data-pg-list="todo">Still to do · ${left.length.toLocaleString()}</button>
+      <button type="button" class="chip${view === "done" ? " on" : ""}" data-pg-list="done">Done · ${done.length.toLocaleString()}</button></span>`;
+  if (view === "done") {
+    const lanes = pgLanes(done.map(t => ({ location: t.x.location, title: t.x.name, sub: t.x.job, note: t.note, booked: false })));
+    return `
+    <section class="sx-panel" style="${lit("green")}">
+      <header><h3>Done</h3><span>${done.length.toLocaleString()} ${many(done.length)} ${f.over ? "at the end of the year" : `as of ${esc(pgShort(f.asOf))}`}</span>${chips}</header>
+      ${done.length ? `${pgLanesHtml(lanes, "done")}
+      <div class="row pg-csv"><button type="button" class="pdf" data-pg-csv="done">${icon("arrowOut", 15)}Download the list (CSV)</button></div>`
+      : `<p class="sx-empty">Nobody yet.</p>`}
+    </section>`;
+  }
+  const booked = left.filter(t => t.note).length;
+  const lanes = pgLanes(left.map(t => ({ location: t.x.location, title: t.x.name, sub: t.x.job, note: t.note, booked: !!t.note })));
   return `
     <section class="sx-panel" style="${lit("red")}">
-      <header><h3>Still to do</h3><span>${list.length.toLocaleString()} ${list.length === 1 ? pgUnit(f.p, 1) : pgUnit(f.p)}${booked ? ` · ${booked} booked on a class` : ""}</span></header>
-      ${list.length ? `${pgLanesHtml(lanes, "to do")}
+      <header><h3>Still to do</h3><span>${left.length.toLocaleString()} ${many(left.length)}${booked ? ` · ${booked} booked on a class` : ""}</span>${chips}</header>
+      ${left.length ? `${pgLanesHtml(lanes, "to do")}
       <div class="row pg-csv"><button type="button" class="pdf" data-pg-csv="todo">${icon("arrowOut", 15)}Download the list (CSV)</button></div>`
       : `<p class="sx-empty">Nobody: everyone who counts has done it.</p>`}
     </section>`;
@@ -1695,6 +1767,10 @@ function pgCsv(which) {
     return downloadCSV(`${slug}-still-to-do.csv`, [["Name", "Job", "Location", "Employee number", "Email", "Note"],
       ...pgToDo(f).map(t => [t.x.name, t.x.job, where(t.x.location), t.x.number, t.x.email, t.note])]);
   }
+  if (which === "done") {
+    return downloadCSV(`${slug}-done.csv`, [["Name", "Job", "Location", "Employee number", "Email", "What counted them"],
+      ...pgDone(f).map(t => [t.x.name, t.x.job, where(t.x.location), t.x.number, t.x.email, t.note])]);
+  }
   const pd = f.periods[progPick] || f.current;
   if (p.measure === "rate") {
     return downloadCSV(`${slug}-${pd.start}.csv`, [["Due", "What", "Location", "Who", "How it went"],
@@ -1704,9 +1780,194 @@ function pgCsv(which) {
     ...(pd.records || []).map(r => [r.at || "", r.name, r.person ? r.person.job : "", r.what, where(r.location), p.measure === "total" ? r.value : 1])]);
 }
 
+// The program as a PDF: where it stands, the year by period with each figure, the
+// breakdown, and who's still to do and who's done (or what's still due), to print or send.
+function pgPdf() {
+  const p = progList.find(x => x.id === progOpen);
+  if (!p) return;
+  const ctx = pgContext(pgEveryone());
+  const f = pgFigures(p, progBack, ctx), last = pgFigures(p, progBack + 1, ctx);
+  const goal = pgGoal(p), pace = pgPace(f), takes = pgTakes(f), people = p.measure === "people", rate = p.measure === "rate";
+  const word = PROG_PERIOD[p.tracked], share = (people || rate) && pgIsShare(p), at = progAt();
+  const latin = (t) => String(t ?? "").replace(/[–—]/g, "-").replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"').replace(/…/g, "...").replace(/·/g, "-").replace(/[^\x00-\xFF]/g, "").trim();
+  const doc = new jspdf.jsPDF({ unit: "pt", format: "letter" });
+  const W = 612, H = 792, M = 40, CW = W - M * 2, BOTTOM = H - M - 18;
+  const red = [204, 0, 51], ink = [30, 30, 30], grey = [110, 110, 110], green = [23, 112, 47], amber = [196, 120, 10], white = [255, 255, 255];
+  let y = 0;
+  const text = (str, x, top, { size = 10, style = "normal", color = ink, width, align } = {}) => {
+    doc.setFont("helvetica", style); doc.setFontSize(size); doc.setTextColor(...color);
+    const lines = width ? doc.splitTextToSize(latin(str), width) : [latin(str)];
+    doc.text(lines, x, top, align ? { align } : {});
+    return lines.length * size * 1.22;
+  };
+  const lines = (str, size, width) => { doc.setFontSize(size); return doc.splitTextToSize(latin(str), width).length; };
+  const smallHead = () => {
+    doc.setFillColor(...red); doc.rect(0, 0, W, 6, "F");
+    text(`${companyCaps()}  -  ${p.name}`, M, 24, { size: 8, style: "bold", color: grey });
+    y = 44;
+  };
+  const room = (h, again) => { if (y + h > BOTTOM) { doc.addPage(); smallHead(); if (again) again(); } };
+  const section = (title, sub) => {
+    room(60); y += 16;
+    text(title.toUpperCase(), M, y, { size: 11, style: "bold" });
+    if (sub) text(sub, M + doc.getTextWidth(latin(title.toUpperCase())) + 12, y, { size: 9, color: grey });
+    doc.setFillColor(...red); doc.rect(M, y + 5, 32, 2, "F");
+    y += 20;
+  };
+
+  // The band, the name and the sentence.
+  doc.setFillColor(...red); doc.rect(0, 0, W, 62, "F");
+  text(companyCaps(), M, 28, { size: 16, style: "bold", color: white });
+  text("PROGRAM", M, 44, { size: 9, style: "bold", color: white });
+  text(`Printed ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`, W - M, 28, { size: 9, color: white, align: "right" });
+  text([at ? lxName(at) : "", f.source ? f.source.label : p.source, progTrackedText(p), pgYearName(f.start)].filter(Boolean).join("  -  "),
+    W - M, 44, { size: 9, color: white, align: "right" });
+  y = 90;
+  y += text(p.name, M, y, { size: 20, style: "bold", width: CW });
+  y += 2;
+  y += text(`${progSentence(p)}.`, M, y, { size: 10.5, color: grey, width: CW });
+  if (p.description) y += text(p.description, M, y, { size: 10, color: grey, width: CW });
+
+  // Where it stands, and the facts beside it.
+  y += 12;
+  const meets = pgMeets(p, f.stands), tone = meets === null ? ink : meets ? green : amber;
+  const lastAt = pgLastAtThisPoint(f, last);
+  const facts = [["Goal", pgGoalWords(p)], takes && ["What it takes", takes],
+    pace && [f.over ? "Result" : "On pace?", `${pace.title}. ${pace.text}`],
+    ["Last year at this point", lastAt === null || lastAt === undefined ? "-" : `${pgFmt(p, lastAt)}${f.stands !== null ? ` (${pgChangeWords(p, f.stands, lastAt)})` : ""}`]].filter(Boolean);
+  const factW = CW - 200 - 24;
+  const boxH = Math.max(86, 16 + facts.reduce((t, [, v]) => t + 11 + lines(v, 9.5, factW) * 11.6 + 6, 0));
+  doc.setFillColor(246, 244, 242); doc.roundedRect(M, y, CW, boxH, 6, 6, "F");
+  doc.setFillColor(...tone); doc.rect(M, y, 4, boxH, "F");
+  text(f.over ? "WHERE IT FINISHED" : "WHERE IT STANDS", M + 16, y + 20, { size: 8, style: "bold", color: grey });
+  text(pgFmt(p, f.stands), M + 16, y + 52, { size: 30, style: "bold", color: tone });
+  text(pgStandsWords(f), M + 16, y + 68, { size: 9, color: grey, width: 180 });
+  let fy = y + 20;
+  facts.forEach(([k, v]) => {
+    text(k.toUpperCase(), M + 224, fy, { size: 7.5, style: "bold", color: grey });
+    fy += 11;
+    fy += text(v, M + 224, fy, { size: 9.5, width: factW }) + 6;
+  });
+  y += boxH;
+
+  // The year, period by period, as a chart.
+  const series = f.periods.map(pd => pd.future ? null : people || rate ? pd.value : p.goal_span === "period" ? pd.happened : pd.cumulative);
+  section(people ? `At the end of each ${word}` : rate ? `Done, each ${word}` : p.goal_span === "period" ? `Each ${word}` : "The year, adding up", pgYearName(f.start));
+  const CH = 130, n = f.periods.length, band = CW / n;
+  room(CH + 30);
+  const top = y + 6;
+  const vals = series.filter(v => v !== null && v !== undefined);
+  const max = share ? 1 : Math.max(1, goal || 0, ...vals) * 1.1;
+  const yAt = (v) => top + CH * (1 - Math.max(0, v) / max);
+  doc.setDrawColor(225, 222, 219); doc.setLineWidth(0.5);
+  [0, 0.5, 1].forEach(t => { doc.line(M, top + CH * (1 - t), M + CW, top + CH * (1 - t)); });
+  text(share ? "100%" : Number(max).toLocaleString("en-US", { maximumFractionDigits: 0 }), M - 4, top + 3, { size: 7, color: grey, align: "right" });
+  text(share ? "50%" : Number(max / 2).toLocaleString("en-US", { maximumFractionDigits: 0 }), M - 4, top + CH / 2 + 3, { size: 7, color: grey, align: "right" });
+  const every = Math.ceil(n / 13);
+  series.forEach((v, i) => {
+    const pd = f.periods[i], x = M + band * i;
+    if (v !== null && v !== undefined) {
+      const ok = pgMeets(p, v);
+      doc.setFillColor(...(ok === null ? [120, 130, 140] : ok ? green : amber));
+      doc.rect(x + band * 0.16, yAt(v), band * 0.68, Math.max(0.8, top + CH - yAt(v)), "F");
+      if (n <= 13) text(share ? `${Math.round(v * 100)}%` : pgFmt(p, v), x + band / 2, yAt(v) - 3, { size: 7, style: "bold", align: "center" });
+    }
+    if (i % every === 0) text(pd.short, x + band / 2, top + CH + 11, { size: 7, color: grey, align: "center" });
+  });
+  if (goal !== null && (people || rate || p.goal_span === "period")) {
+    doc.setDrawColor(...ink); doc.setLineDashPattern([3, 2], 0); doc.line(M, yAt(goal), M + CW, yAt(goal)); doc.setLineDashPattern([], 0);
+    text(`Goal ${pgFmt(p, goal)}`, M + CW, yAt(goal) - 3, { size: 7, style: "bold", align: "right" });
+  }
+  y = top + CH + 20;
+
+  // The same, as a table, with what each is made of and last year's.
+  const lastSeries = last.periods.map(pd => pd.value === null ? null : people || rate || p.goal_span === "period" ? pd.value : pd.cumulative);
+  const cols = [[PROG_TRACKED[p.tracked].replace(/ly$/, ""), 150], ["Figure", 90, "r"], ["Behind it", CW - 150 - 90 - 90], ["Last year", 90, "r"]];
+  const xs = []; cols.reduce((x, c) => (xs.push(x), x + c[1]), M);
+  const tableHead = () => {
+    doc.setFillColor(240, 238, 236); doc.rect(M, y, CW, 16, "F");
+    cols.forEach(([label, w, r], i) => text(label.toUpperCase(), r ? xs[i] + w - 6 : xs[i] + 6, y + 11, { size: 7.5, style: "bold", color: grey, align: r ? "right" : undefined }));
+    y += 16;
+  };
+  room(40); tableHead();
+  f.periods.filter(pd => !pd.future).forEach((pd, n2) => {
+    room(16, tableHead);
+    if (n2 % 2) { doc.setFillColor(250, 249, 248); doc.rect(M, y, CW, 15, "F"); }
+    const v = series[pd.i];
+    const behind = people ? `${(pd.done || 0).toLocaleString()} of ${(pd.of || 0).toLocaleString()} ${pgUnit(p)}; ${(pd.happened || 0).toLocaleString()} did it in the ${word}`
+      : rate ? `${pd.done || 0} of ${(pd.done || 0) + (pd.missed || 0)} done${pd.pending ? `, ${pd.pending} still in time` : ""}`
+      : p.goal_span === "period" ? `${pgUnit(p) || "in total"}` : `${pgFmt(p, pd.happened)} in the ${word}`;
+    const ok = pgMeets(p, v);
+    text(`${pd.label}${pd.now ? " (so far)" : ""}`, xs[0] + 6, y + 11, { size: 9 });
+    text(v === null || v === undefined ? "-" : pgFmt(p, v), xs[1] + cols[1][1] - 6, y + 11, { size: 9, style: "bold", color: ok === null ? ink : ok ? green : amber, align: "right" });
+    text(doc.splitTextToSize(latin(behind), cols[2][1] - 12)[0] || "", xs[2] + 6, y + 11, { size: 8.5, color: grey });
+    text(lastSeries[pd.i] === null || lastSeries[pd.i] === undefined ? "-" : pgFmt(p, lastSeries[pd.i]), xs[3] + cols[3][1] - 6, y + 11, { size: 9, color: grey, align: "right" });
+    y += 15;
+  });
+
+  // The breakdown.
+  const tabs = pgBreakdownTabs(f);
+  if (tabs.length) {
+    const [by, byName] = tabs[0];
+    const { rows, what } = pgBreakdownRows(f, by);
+    if (rows.length) {
+      section(byName, what);
+      rows.forEach((r, n2) => {
+        room(15);
+        if (n2 % 2) { doc.setFillColor(250, 249, 248); doc.rect(M, y, CW, 15, "F"); }
+        text(r.label, M + 6, y + 11, { size: 9.5 });
+        text(r.text, M + CW - 6, y + 11, { size: 9.5, style: "bold", align: "right" });
+        y += 15;
+      });
+    }
+  }
+
+  // Who, by location, in two columns: still to do and done, or what's still due.
+  const roster = (title, sub, items) => {
+    if (!items.length) return;
+    section(title, sub);
+    const colW = (CW - 16) / 2;
+    pgLanes(items).forEach(lane => {
+      room(40);
+      y += 8;
+      text(`${lane.name}  (${lane.items.length})`, M, y + 4, { size: 9.5, style: "bold", color: red });
+      y += 12;
+      for (let i = 0; i < lane.items.length; i += 2) {
+        const pair = lane.items.slice(i, i + 2);
+        const h = Math.max(...pair.map(it => 12 + (it.sub || it.note ? lines([it.sub, it.note].filter(Boolean).join(" - "), 8, colW - 6) * 10 : 0))) + 7;
+        room(h);
+        pair.forEach((it, k) => {
+          const x = M + k * (colW + 16);
+          text(it.title, x, y + 9, { size: 9, style: "bold" });
+          if (it.sub || it.note) text([it.sub, it.note].filter(Boolean).join(" - "), x, y + 20, { size: 8, color: grey, width: colW - 6 });
+        });
+        y += h;
+      }
+      y += 4;
+    });
+  };
+  if (people) {
+    if (!f.over) roster("Still to do", `${pgToDo(f).length} ${pgUnit(p)}`, pgToDo(f).map(t => ({ location: t.x.location, title: t.x.name, sub: t.x.job, note: t.note, booked: !!t.note })));
+    const done = pgDone(f);
+    roster("Done", `${done.length} ${pgUnit(p)}`, done.map(t => ({ location: t.x.location, title: t.x.name, sub: t.x.job, note: t.note, booked: false })));
+  } else if (rate && !f.over) {
+    const due = (f.dues || []).filter(d => d.status === "pending");
+    roster("Still due", `${due.length} not done yet, still in time`, due.map(d => ({ location: d.location, title: d.what, sub: `Due ${pgShort(d.at)}`, booked: false })));
+  }
+
+  const pages = doc.getNumberOfPages();
+  for (let pg = 1; pg <= pages; pg++) {
+    doc.setPage(pg); doc.setDrawColor(220); doc.setLineWidth(0.5); doc.line(M, H - M + 2, M + CW, H - M + 2);
+    text(`${companyLegal()}  -  ${p.name}  -  ${pgYearName(f.start)}`, M, H - M + 14, { size: 8, color: grey });
+    text(`Page ${pg} of ${pages}`, W - M, H - M + 14, { size: 8, style: "bold", color: grey, align: "right" });
+  }
+  doc.save(`${latin(p.name).replace(/[\\/:*?"<>|]+/g, "-")} ${pgYearName(f.start)}${at ? ` - ${latin(lxName(at))}` : ""}.pdf`);
+}
+
 $("admin").addEventListener("click", async (event) => {
   const b = event.target.closest("[data-pg-new], [data-pg-edit], [data-pg-back], [data-pg-archive], [data-pg-archived], [data-pg-save], [data-pg-delete], "
-    + "[data-pg-open], [data-pg-period], [data-pg-by], [data-pg-lane], [data-pg-lanes], [data-pg-csv]");
+    + "[data-pg-open], [data-pg-period], [data-pg-by], [data-pg-lane], [data-pg-lanes], [data-pg-csv], [data-pg-list], [data-pg-pdf]");
   const inside = b && b.closest("#programsAdmin, #locationProgramsBox");
   if (!inside) return;
   progEnter(inside.id === "locationProgramsBox" ? "location" : "admin");
@@ -1733,6 +1994,8 @@ $("admin").addEventListener("click", async (event) => {
     return;
   }
   if (d.pgCsv) return pgCsv(d.pgCsv);
+  if (d.pgList) { progListView = d.pgList; return progRedraw(); }
+  if (d.pgPdf !== undefined) return pgPdf();
   if (d.pgEdit) {
     const p = progList.find(x => x.id === d.pgEdit);
     if (!p) return;
@@ -1767,6 +2030,26 @@ $("admin").addEventListener("click", async (event) => {
     progDraft = null; progOpen = null; progFrom = "list";
     return progShow("list");
   }
+});
+
+// A chart's label for the period under the cursor, over its point.
+$("admin").addEventListener("mouseover", (event) => {
+  const wrap = event.target.closest && event.target.closest(".pg-chart-wrap");
+  if (!wrap) return;
+  const tip = wrap.querySelector(".pg-tip"), hit = event.target.closest(".pg-hit");
+  if (!hit || !hit.dataset.pgTipValue) { tip.hidden = true; return; }
+  const d = hit.dataset;
+  tip.innerHTML = `<span>${esc(d.pgTipHead)}</span><b>${esc(d.pgTipValue)}</b>${d.pgTipMore ? `<small>${esc(d.pgTipMore)}</small>` : ""}`;
+  tip.hidden = false;
+  const box = wrap.getBoundingClientRect(), svg = wrap.querySelector("svg").getBoundingClientRect();
+  const col = hit.querySelector(".hit").getBoundingClientRect(), scale = svg.height / wrap.querySelector("svg").viewBox.baseVal.height;
+  const x = col.left + col.width / 2 - box.left, half = tip.offsetWidth / 2;
+  tip.style.left = `${Math.max(half, Math.min(box.width - half, x))}px`;
+  tip.style.top = `${svg.top - box.top + Number(d.pgTipY) * scale}px`;
+});
+$("admin").addEventListener("mouseout", (event) => {
+  const wrap = event.target.closest && event.target.closest(".pg-chart-wrap");
+  if (wrap && !wrap.contains(event.relatedTarget)) wrap.querySelector(".pg-tip").hidden = true;
 });
 
 // Choices that change what's shown redraw the screen; words just retell the sentence.

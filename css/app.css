@@ -3870,6 +3870,16 @@ p.insp-help { margin: -2px 0 8px; font-size: 13px; }
 /* One chart to a row, so its words stay readable. */
 .pg-charts { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .pg-chart { display: block; width: 100%; height: auto; overflow: visible; }
+/* The label for the period under the cursor, over its point; the lines let the cursor through to it. */
+.pg-chart-wrap { position: relative; }
+.pg-chart .line, .pg-chart .dot, .pg-chart .last, .pg-chart .goal, .pg-chart .goal-label, .pg-chart .pace { pointer-events: none; }
+.pg-tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 12px)); display: flex; flex-direction: column; align-items: center;
+  gap: 1px; min-width: 110px; max-width: 260px; padding: 7px 11px; border: 1px solid rgba(255,255,255,.14); border-radius: 8px;
+  background: rgba(14,18,21,.94); box-shadow: 0 8px 24px rgba(0,0,0,.35); color: #fff; text-align: center; pointer-events: none; }
+.pg-tip[hidden] { display: none; }
+.pg-tip span { color: var(--cab-sub); font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.pg-tip b { font: 700 20px/1.1 var(--font-cab); letter-spacing: .02em; }
+.pg-tip small { color: var(--cab-sub); font-size: 12px; }
 .pg-chart .grid { stroke: rgba(255,255,255,.1); stroke-width: 1; }
 .pg-chart .tick { fill: var(--cab-sub); font: 500 11px var(--font-mono); }
 .pg-chart .hit { fill: transparent; cursor: pointer; }
