@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-01.3ba3325">
+<meta name="app-version" content="2026-12-01.4d3841e">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=fbcd587724">
+<link rel="stylesheet" href="css/app.css?v=715db7040d">
 </head>
 <body>
 
@@ -656,27 +656,32 @@
       </div>
     </section>
 
-    <!-- Skills: the competency list -->
+    <!-- Skills: the company's Skill Stacks and their skills (0175) -->
     <section id="tab-skillsadmin" class="hidden">
+      <div class="card">
+        <h2>Skill Stacks</h2>
+        <p class="note">Your company's own paths for growing in a job, each with up to six levels of skills. Location
+          admins add people to a stack at the level they're working on and sign them off in the Training Center, admins
+          for their own location and owners for anyone. Finishing every skill in a level moves someone up.</p>
+        <div class="chips" id="skillsAdminStacks" style="margin:10px 0 14px"></div>
+        <div id="skillsStackBox"></div>
+      </div>
       <div class="card" id="techAdd">
-        <h2>Skills competencies</h2>
-        <p class="note">The lists people are signed off against, level by level: one for service technicians and
-          one for Parts. Sign-offs happen in the Training Center — admins for their own location, owners for anyone.
-          Retire a competency rather than removing it: it comes off everyone's list and past sign-offs are kept.
+        <h2 id="skillsAdminTitle">Skills</h2>
+        <p class="note">Retire a skill rather than removing it: it comes off everyone's list and past sign-offs are kept.
           Adding one to a level never moves someone who already finished that level back down.</p>
-        <div class="chips" id="skillsAdminTracks" style="margin:10px 0 4px"></div>
         <div id="skillsAdminStats" style="margin:10px 0 14px"></div>
         <div class="fields">
-          <div class="wide"><label>New competency</label>
-            <input type="text" data-ca="name" placeholder="e.g. Perform a hydraulic flow test"></div>
-          <div><label>Category</label>
-            <input type="text" data-ca="category" list="skillCategories" placeholder="Hydraulics">
+          <div class="wide"><label for="skillNew">New skill</label>
+            <input type="text" id="skillNew" data-ca="name" placeholder="e.g. Perform a hydraulic flow test"></div>
+          <div><label for="skillNewCategory">Category</label>
+            <input type="text" id="skillNewCategory" data-ca="category" list="skillCategories" placeholder="e.g. Hydraulics">
             <datalist id="skillCategories"></datalist></div>
-          <div><label>Level</label>
-            <select data-ca="level"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+          <div><label for="skillNewLevel">Level</label>
+            <select id="skillNewLevel" data-ca="level"><option>1</option></select></div>
         </div>
         <div class="row">
-          <button data-comp-add>Add competency</button>
+          <button data-comp-add>Add skill</button>
           <span class="msg" id="skillsAdminMsg"></span>
         </div>
       </div>
@@ -1289,7 +1294,7 @@
 <script src="js/fleet.js?v=6c03b542c7"></script>
 <script src="js/fleet-map.js?v=32dba9aef7"></script>
 <script src="js/safety-reports.js?v=6b5af13f7a"></script>
-<script src="js/training-dashboard.js?v=67b678b891"></script>
+<script src="js/training-dashboard.js?v=fafed5d74f"></script>
 <script src="js/safety-dashboard.js?v=85813c9fc6"></script>
 <script src="js/safety-desk.js?v=b731cdcf03"></script>
 <script src="js/mock-schedule.js?v=a97d785441"></script>
@@ -1306,7 +1311,7 @@
 <script src="js/epa-609.js?v=9dfa343f6a"></script>
 <script src="js/safety-data-sheets.js?v=2d8ed6ca78"></script>
 <script src="js/shared-logins.js?v=7d349137ec"></script>
-<script src="js/skills.js?v=ed6ab1b8f0"></script>
+<script src="js/skills.js?v=52b16ee179"></script>
 <script src="js/training-articles.js?v=2eb9234aaf"></script>
 <script src="js/news.js?v=7666f3dcf1"></script>
 <script src="js/agco-map.js?v=6346d1735d"></script>
@@ -1317,10 +1322,10 @@
 <script src="js/imports.js?v=45c227366a"></script>
 <script src="js/company.js?v=790a502a32"></script>
 <script src="js/people-list.js?v=bf5402fed6"></script>
-<script src="js/jobs.js?v=6634800fbc"></script>
+<script src="js/jobs.js?v=60b856d3e1"></script>
 <script src="js/join.js?v=9500ee286f"></script>
 <script src="js/platform.js?v=f8a375373e"></script>
-<script src="js/programs.js?v=8c8a648c82"></script>
+<script src="js/programs.js?v=6ebe850b49"></script>
 <script src="js/boot.js?v=a6a254fead"></script>
 </body>
 </html>

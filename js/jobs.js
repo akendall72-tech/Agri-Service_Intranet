@@ -134,7 +134,7 @@ function renderJobs() {
         <div><dt>Parts and sales</dt><dd>Recorded now, for the pages that will count them later. Nothing counts them yet.</dd></div>
         <div><dt>A new title</dt><dd>Arrives with the next All employees upload or Microsoft sync, guessed from its words. It shows
           under <b>Not set yet</b> until someone sets it.</dd></div>
-        <div><dt>Skills</dt><dd>Keeps its own list of who's in its program, added by location admins. This page doesn't change it.</dd></div>
+        <div><dt>Skills</dt><dd>Keeps its own list of who's on each Skill Stack, added by location admins. This page doesn't change it.</dd></div>
       </dl>
     </section>
   </div>`;

@@ -51,6 +51,10 @@ const progPicked = (box, list) => [...box.querySelectorAll(`[data-pg-list="${lis
 const progChoose = (setting, items, value, redraw = false) => `<div class="pg-ticks">${items.map(([v, t]) =>
   `<label class="pg-tick"><input type="radio" name="pgSet-${setting}" data-pg-setting="${setting}" value="${esc(v)}"${
     String(value) === String(v) ? " checked" : ""}${redraw ? " data-pg-redraw" : ""}> ${esc(t)}</label>`).join("")}</div>`;
+// A Skills program's stack (0175). One made before then names a list, the
+// technicians' ("service") or Parts: the stack carried over from it.
+const progSkillStack = (s) => stackById(s.stack)
+  || (s.stack ? null : skillStacks.find(x => x.legacy_track === (s.track || "service")) || null);
 const progChosen = (box, setting, fallback) => (box.querySelector(`[data-pg-setting="${setting}"]:checked`) || {}).value || fallback;
 // A number box: empty is no number; a box not on the screen keeps what was there.
 const progNumberIn = (box, setting, fallback) => { const el = box.querySelector(`[data-pg-setting="${setting}"]`); return !el ? fallback : el.value === "" ? null : Number(el.value); };
@@ -211,14 +215,23 @@ const PROGRAM_SOURCES = [
   },
   {
     id: "skills", label: "Skills", icon: "level", people: true,
-    about: "Skills levels finished, on the service or the parts list.",
+    about: "Levels finished on one of your Skill Stacks.",
     measures: ["people", "count"],
-    settingsHtml: (s) => `<div class="pg-choice"><label>Which list</label>${progChoose("track", SKILL_TRACKS.map(t => [t.id, t.id === "service" ? "Service (technicians)" : "Parts"]), s.track || "service")}</div>
-      <div class="pg-choice"><label>Finished at least</label>${progChoose("level", SKILL_LEVELS.map(l => [l, `Level ${l}`]), s.level || 1)}</div>`,
-    readSettings: (box, s) => ({ track: progChosen(box, "track", s.track || "service"), level: Number(progChosen(box, "level", s.level || 1)) }),
-    check: (s) => s.level ? "" : "Pick a level.",
-    describe: (s) => `Skills level ${s.level || "?"}${s.track === "parts" ? " on the parts list" : ""}`,
-    did: (s, m) => m === "count" ? `Skills levels finished (level ${s.level || "?"} and up${s.track === "parts" ? ", parts" : ""})`
+    settingsHtml: (s) => {
+      const stack = progSkillStack(s), stacks = activeStacks();
+      if (!stacks.length) return `<p class="note">Your company has no Skill Stacks yet. Make one on the Training dashboard → Skills.</p>`;
+      return `<div class="pg-choice"><label>Which Skill Stack</label>${progChoose("stack", stacks.map(t => [t.id, t.name]), stack ? stack.id : "", true)}</div>
+      ${stack && stack.levels > 1 ? `<div class="pg-choice"><label>Finished at least</label>${progChoose("level", stackLevels(stack).map(l => [l, `Level ${l}`]), Math.min(s.level || 1, stack.levels))}</div>` : ""}`;
+    },
+    readSettings: (box, s) => {
+      const stack = stackById(progChosen(box, "stack", "")) || progSkillStack(s);
+      return { stack: stack ? stack.id : null, level: Math.min(Number(progChosen(box, "level", s.level || 1)), stack ? stack.levels : 6) };
+    },
+    check: (s) => !progSkillStack(s) ? "Pick a Skill Stack." : s.level ? "" : "Pick a level.",
+    describe: (s) => { const stack = progSkillStack(s);
+      return stack ? (stack.levels > 1 ? `Level ${s.level || 1} of ${stack.name}` : stack.name) : "a Skill Stack that's gone"; },
+    did: (s, m) => m === "count" ? `levels finished on ${(progSkillStack(s) || { name: "a Skill Stack" }).name}${
+        (progSkillStack(s) || {}).levels > 1 ? ` (Level ${s.level || 1} and up)` : ""}`
       : `have finished ${progSource("skills").describe(s)}`,
     noun: (_s, n) => n === 1 ? "level finished" : "levels finished"
   },
@@ -977,8 +990,8 @@ const PROG_COLLECT = {
   },
 
   skills(p, ctx) {
-    const s = p.settings || {}, track = s.track || "service", level = Number(s.level) || 1;
-    return { facet: "Level", records: levelsDone.filter(x => (x.track || "service") === track && x.level >= level).map(x => {
+    const s = p.settings || {}, stack = progSkillStack(s), level = Number(s.level) || 1;
+    return { facet: "Level", records: levelsDone.filter(x => stack && x.stack_id === stack.id && x.level >= level).map(x => {
       const person = ctx.byProfile(x.technician_id);
       return { at: pgDay(x.completed_at), person, name: person ? person.name : ctx.profileName(x.technician_id),
         location: person ? person.location : ctx.profileLocation(x.technician_id), what: `Level ${x.level}${x.placed ? " (placed)" : ""}`,

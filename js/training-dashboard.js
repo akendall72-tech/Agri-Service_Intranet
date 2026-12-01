@@ -285,9 +285,7 @@ function renderTrainingOverview() {
 
       <section class="sx-panel" style="${lit("slate")}">
         <header><h3>Skills</h3><button type="button" class="sx-link" data-tx-go="skillsadmin">Open &rsaquo;</button></header>
-        ${skillsError ? `<p class="sx-empty">${esc(skillsError)}</p>` : sxRankHtml(SKILL_LEVELS.map(n =>
-          [`Level ${n} · ${competencies.filter(c => c.is_active && c.level === n).length} skills`, levelsDone.filter(x => x.level === n).length]), "")}
-        <p class="sx-sub">Technicians who've finished each level. Sign-offs are in the Training Center; the list of skills is edited here.</p>
+        ${skillsPanelHtml()}
       </section>
     </div>
   </div>`;
@@ -312,9 +310,7 @@ function txPlainOverview(box, uploads) {
       </section>
       <section class="sx-panel" style="${lit("slate")}">
         <header><h3>Skills</h3><button type="button" class="sx-link" data-tx-go="skillsadmin">Open &rsaquo;</button></header>
-        ${skillsError ? `<p class="sx-empty">${esc(skillsError)}</p>` : sxRankHtml(SKILL_LEVELS.map(n =>
-          [`Level ${n} · ${competencies.filter(c => c.is_active && c.level === n).length} skills`, levelsDone.filter(x => x.level === n).length]), "")}
-        <p class="sx-sub">Technicians who've finished each level. Sign-offs are in the Training Center; the list of skills is edited here.</p>
+        ${skillsPanelHtml()}
       </section>
     </div>
   </div>`;

@@ -328,6 +328,12 @@ button.link-card { font-weight: 400; justify-content: flex-start; white-space: n
 /* ------------------------------------------------------------------ skills */
 .skill-level-1 { --tl: #137026; } .skill-level-2 { --tl: #2F5D7C; }
 .skill-level-3 { --tl: #B8760D; } .skill-level-4 { --tl: #CC0033; }
+.skill-level-5 { --tl: #5B4BB7; } .skill-level-6 { --tl: #0F766E; }
+#tab-skillsadmin [hidden] { display: none; }
+button.chip.retired { opacity: .6; font-style: italic; }
+.skill-stack-list { margin: 8px 0 0; padding-left: 18px; }
+.skill-stack-list li { margin: 4px 0; }
+.skill-stack-form .fields { margin-bottom: 10px; }
 .skill-people { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 button.skill-person { display: flex; gap: 14px; align-items: center; padding: 14px 16px; width: 100%;
                    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
