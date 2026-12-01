@@ -51,16 +51,6 @@ function toBool(v) {
   return null;
 }
 
-function toClasses(v) {
-  const s = (v || "").trim();
-  if (!s) return [];
-  try {
-    const parsed = JSON.parse(s);
-    if (Array.isArray(parsed)) return parsed.map(String);
-  } catch (_) { /* fall through to a plain list */ }
-  return s.split(/[;,]/).map(x => x.trim()).filter(Boolean);
-}
-
 // ---------------------------------------------------------------- templates
 //
 // Every importer replaces a whole table, which means the file has to be
@@ -96,10 +86,10 @@ const usDate = (iso) => {
   return m ? `${Number(m[2])}/${Number(m[3])}/${m[1]}` : "";
 };
 
-const CERT_COLUMNS = ["Operator Name", "Email", "Evaluation Date", "Evaluator Name",
-  "Expiration Date", "Truck Type Authorized",
-  "Successful Completion of Driving Evaluation", "Inspection", "Use of Controls",
-  "Maneuvering Skills", "Driving with Load", "Modified By"];
+// The starting list of forklift certifications (0174): one row per card someone
+// holds when their company comes onto Agri-Barn. forklift.js reads it back,
+// and accepts the old export's headings too.
+const CERT_COLUMNS = ["Name", "Employee Number", "Work Email", "Truck Classes", "Evaluated On", "Expires", "Evaluator"];
 
 const DIRECTORY_COLUMNS = ["Topic", "Contact 1", "Phone #", "Contact 2", "Phone #"];
 
@@ -128,10 +118,8 @@ const TEMPLATES = {
   tools: () => toolTemplate(),
   certs: () => [
     CERT_COLUMNS,
-    ["Jordan Miller", "jordan.miller@example.com", "3/4/2026", "Casey Trainer",
-     "3/4/2029", "Class IV; Class V", "Yes", "Yes", "Yes", "Yes", "Yes", "Casey Trainer"],
-    ["Sam Ruiz", "sam.ruiz@example.com", "3/4/2026", "Casey Trainer",
-     "3/4/2029", "Class IV", "Yes", "Yes", "Yes", "Yes", "Yes", "Casey Trainer"]
+    ["Jordan Miller", "004217", "jordan.miller@example.com", "IV, V", "3/4/2025", "", "Casey Trainer"],
+    ["Sam Ruiz", "004388", "", "V", "8/19/2024", "8/19/2027", "Casey Trainer"]
   ],
   directory: () => [
     DIRECTORY_COLUMNS,
@@ -186,11 +174,11 @@ const TEMPLATES = {
 // What's in the database now, in the same columns as the blank sheet.
 const EXPORTS = {
   tools: () => toolExport(),
-  certs: () => [CERT_COLUMNS, ...certs.map(c => [
-    c.operator_name, c.email || "", usDate(c.evaluation_date), c.evaluator_name || "",
-    usDate(c.expiration_date), (c.truck_classes || []).join("; "),
-    yesNo(c.passed_driving), yesNo(c.inspection), yesNo(c.use_of_controls),
-    yesNo(c.maneuvering), yesNo(c.driving_with_load), c.modified_by || ""
+  // The starting list as it was uploaded, to correct and upload again. Cards from driving
+  // tests recorded in Agri-Barn aren't on it: an upload never touches those.
+  certs: () => [CERT_COLUMNS, ...certs.filter(c => c.source === "upload").map(c => [
+    c.operator_name, "", c.email || "", (c.truck_classes || []).map(k => String(k).replace(/^\s*class\s+/i, "")).join(", "),
+    usDate(c.evaluation_date), usDate(c.expiration_date), c.evaluator_name || ""
   ])],
   directory: () => [DIRECTORY_COLUMNS, ...directory.map(d =>
     [d.topic, d.contact1 || "", d.phone1 || "", d.contact2 || "", d.phone2 || ""])],
@@ -204,11 +192,9 @@ const EXPORTS = {
   ]
 };
 
-const yesNo = (v) => v === true ? "Yes" : v === false ? "No" : "";
-
 const TEMPLATE_NAMES = {
   tools: "Special Tools",
-  certs: "Forklift Certifications",
+  certs: "Forklift Certifications starting list",
   directory: "Who Does What",
   payroll: "Payroll Calendar",
   tsEmployees: "All Employees",

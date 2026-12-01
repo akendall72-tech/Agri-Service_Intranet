@@ -559,7 +559,9 @@ function renderCerts() {
       <td><span class="badge ${cls}">${label}</span></td>
       <td><button class="pdf" data-eval-pdf="${esc(r.id)}">PDF</button></td>
     </tr>`;
-  }).join("") || `<tr><td colspan="8" class="note">No certifications yet — record one above or import a CSV.</td></tr>`;
+  }).join("") || `<tr><td colspan="8" class="note">No certifications yet. A company new to Agri-Barn uploads its starting list above;
+    after that, every card comes from a driving test.</td></tr>`;
+  renderCertStart();
 }
 
 // ---- Driving Tests Due (migration 0093) --------------------------------------------
@@ -670,8 +672,56 @@ $("admin").addEventListener("change", (event) => {
   if (event.target.id === "fkWaitingStore") { fkWaitingStore = event.target.value; renderFkWaiting(); }
 });
 
-// A saved template can come back as a spreadsheet as easily as a CSV, so both
-// are read the same way.
+// ---- the starting list (0174) ------------------------------------------------------------
+//
+// When a dealer comes onto Agri-Barn, the forklift cards its people already hold
+// come in once, from a sheet: Download the sheet, fill in a row per card, upload
+// it. The page checks each row first (who it is on the People list, by employee
+// number, work email, then name; the classes; the dates) and shows what it found
+// before anything is saved. From then on everything is done here, new cards and
+// renewals alike, through the driving test. Uploading again replaces the starting
+// list and nothing else: tests recorded in Agri-Barn are never touched. Owners only.
+
+let certStart = null;
+
+// The sheet's headings, and the old export's for the same thing.
+const CERT_HEADINGS = {
+  name: ["name", "operator name", "operator"],
+  number: ["employee number", "employee #", "employee no", "employee no.", "number"],
+  email: ["work email", "email"],
+  classes: ["truck classes", "truck type authorized", "truck types", "classes"],
+  evaluated: ["evaluated on", "evaluation date", "evaluated"],
+  expires: ["expires", "expiration date", "expires on"],
+  evaluator: ["evaluator", "evaluator name"],
+  passed: ["successful completion of driving evaluation", "passed"]
+};
+const CERT_ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+
+// "IV, V", "Class IV; Class V" or "4/5": Class IV and Class V. Anything else is named.
+function certStartClasses(text) {
+  const found = new Set(), bad = [];
+  String(text || "").split(/[;,/&+]|\band\b/i).map(t => t.replace(/class/i, "").trim().toUpperCase()).filter(Boolean).forEach(t => {
+    const k = /^[1-7]$/.test(t) ? CERT_ROMAN[Number(t) - 1] : t;
+    if (CERT_ROMAN.includes(k)) found.add(k); else bad.push(t);
+  });
+  return { classes: CERT_ROMAN.filter(k => found.has(k)).map(k => `Class ${k}`), bad };
+}
+
+// Who a row is on the People list: by employee number, then work email, then a name only one person has.
+function certStartPerson(name, number, email) {
+  const here = plRows.filter(e => !e.left_off_at);
+  const num = number ? tsEmployeeNumber(number) : "", mail = String(email || "").trim().toLowerCase();
+  if (num) { const e = here.find(x => x.employee_number && tsEmployeeNumber(x.employee_number) === num); if (e) return { e, by: "number" }; }
+  if (mail) { const e = here.find(x => (x.email || "").toLowerCase() === mail); if (e) return { e, by: "email" }; }
+  const key = tsNameKey(name || "", "");
+  const named = key ? here.filter(x => tsNameKey(`${x.first_name || ""} ${x.last_name || ""}`, "") === key) : [];
+  return named.length === 1 ? { e: named[0], by: "name" } : null;
+}
+
+const certAddYears = (iso, n) => { const [y, m, d] = iso.split("-").map(Number); const t = new Date(Date.UTC(y + n, m - 1, d));
+  if (t.getUTCMonth() !== m - 1) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
+
+// A saved sheet can come back as a spreadsheet as easily as a CSV, so both are read the same way.
 async function importCertifications(file) {
   let rows;
   try { rows = await rowsFromFile(file); }
@@ -679,71 +729,104 @@ async function importCertifications(file) {
     $("importResult").innerHTML = `<p class="error">Couldn't read that file: ${esc(e.message)}</p>`;
     return;
   }
-  return importCertRows(rows);
+  return importCertRows(rows, file.name);
 }
 
-async function importCertRows(rows) {
-  if (rows.length < 2) {
-    $("importResult").innerHTML = `<p class="error">That file has no data rows.</p>`;
-    return;
-  }
-
+// Reads the sheet and shows what it found; nothing is saved until Upload is pressed.
+function importCertRows(rows, fileName = "") {
   const header = (rows[0] || []).map(h => String(h ?? "").trim().toLowerCase());
-  const col = (name) => header.indexOf(name.toLowerCase());
-  const need = ["operator name", "expiration date"];
-  const missing = need.filter(n => col(n) === -1);
-  if (missing.length) {
-    $("importResult").innerHTML =
-      `<p class="error">This doesn't look like the certification export — missing: ${missing.join(", ")}.</p>`;
+  const col = Object.fromEntries(Object.entries(CERT_HEADINGS).map(([k, names]) => [k, header.findIndex(h => names.includes(h))]));
+  if (col.name === -1 || col.evaluated === -1) {
+    certStart = null;
+    $("importResult").innerHTML = `<p class="error">That isn't the starting list sheet: it needs a Name column and an Evaluated On column.
+      Download the sheet above and fill that in.</p>`;
     return;
   }
-
-  // A spreadsheet hands dates back as serial numbers and everything else as
-  // whatever type the cell held, so read both shapes rather than assuming text.
-  const at = (row, name) => cell(row, col(name));
-  const dateAt = (row, name) => {
-    const raw = (row || [])[col(name)];
-    return excelDate(raw) || toISODate(cell(row, col(name)));
-  };
-
-  const records = rows.slice(1).map(r => ({
-    operator_name:     at(r, "Operator Name"),
-    email:             at(r, "Email") || null,
-    evaluation_date:   dateAt(r, "Evaluation Date"),
-    evaluator_name:    at(r, "Evaluator Name") || null,
-    expiration_date:   dateAt(r, "Expiration Date"),
-    truck_classes:     toClasses(at(r, "Truck Type Authorized")),
-    passed_driving:    toBool(at(r, "Successful Completion of Driving Evaluation")),
-    inspection:        toBool(at(r, "Inspection")),
-    use_of_controls:   toBool(at(r, "Use of Controls")),
-    maneuvering:       toBool(at(r, "Maneuvering Skills")),
-    driving_with_load: toBool(at(r, "Driving with Load")),
-    modified_by:       at(r, "Modified By") || null
-  })).filter(r => r.operator_name);
-
-  // One call that empties the table and refills it inside a single database
-  // transaction. A delete followed by an insert meant one bad date could leave
-  // the table empty, with no backup on the free plan to restore from. See
-  // migration 0022.
-  const { error } = await db.rpc("replace_forklift_certifications", { records });
-
-  if (error) {
-    $("importResult").innerHTML =
-      `<p class="error">Import failed: ${esc(error.message)}</p>
-       <p class="note">Only administrators can import. Check you're signed in as one.</p>`;
-    return;
-  }
-
-  await loadAll();
-  renderCerts();
-
-  // Rows and people are different numbers now that one person can hold several
-  // records, so say both.
-  const people = new Set(records.map(r =>
-    (r.email || r.operator_name || "").trim().toLowerCase())).size;
-  $("importResult").innerHTML =
-    `<p class="ok">Imported ${records.length} record${records.length === 1 ? "" : "s"}
-     for ${people} ${people === 1 ? "person" : "people"}.</p>`;
+  const at = (r, k) => col[k] === -1 ? "" : cell(r, col[k]);
+  const day = (r, k) => col[k] === -1 ? null : excelDate((r || [])[col[k]]) || toISODate(cell(r, col[k]));
+  const today = todayISO();
+  const list = rows.slice(1).filter(r => (r || []).some(v => String(v ?? "").trim())).map((r, i) => {
+    const name = at(r, "name"), number = at(r, "number"), email = at(r, "email").toLowerCase();
+    const evaluated = day(r, "evaluated"), expiresGiven = day(r, "expires");
+    const { classes, bad } = certStartClasses(at(r, "classes"));
+    const found = certStartPerson(name, number, email);
+    const expires = expiresGiven || (evaluated ? certAddYears(evaluated, 3) : null);
+    const problems = [], notes = [];
+    if (!name) problems.push("no name");
+    if (!evaluated) problems.push(at(r, "evaluated") ? `“${at(r, "evaluated")}” isn't a date` : "no evaluation date");
+    if (at(r, "expires") && !expiresGiven) problems.push(`“${at(r, "expires")}” isn't a date`);
+    if (evaluated && expires && expires < evaluated) problems.push("it expires before it was evaluated");
+    if (bad.length) problems.push(`${bad.map(b => `“${b}”`).join(", ")} isn't a truck class (I to VII)`);
+    if (toBool(at(r, "passed")) === false) problems.push("the sheet says they didn't pass");
+    if (evaluated && evaluated > today) problems.push("the evaluation is in the future");
+    if (!classes.length && !bad.length) notes.push("no truck classes");
+    if (!found) notes.push(number ? `employee number ${number} isn't on the People list` : "not on the People list");
+    else if (!email && found.e.email) notes.push("work email from the People list");
+    if (expires && expires < today) notes.push(`expired ${usDate(expires)}: they'll show as needing a new test`);
+    if (!expiresGiven && evaluated) notes.push("expires three years after the evaluation");
+    return { line: i + 2, name, found, problems, notes, record: {
+      operator_name: name, email: email || (found && found.e.email ? found.e.email.toLowerCase() : "") || null,
+      evaluation_date: evaluated, expiration_date: expires, evaluator_name: at(r, "evaluator") || null,
+      truck_classes: classes, passed_driving: true, modified_by: "Starting list" } };
+  });
+  certStart = { list, fileName };
+  renderCertStart();
 }
+
+function renderCertStart() {
+  const box = $("importResult");
+  if (!box) return;
+  const uploaded = certs.filter(c => c.source === "upload");
+  const last = uploaded.map(c => c.imported_at).filter(Boolean).sort().pop();
+  const was = uploaded.length ? `<p class="note cs-was">${icon("checkCircle", 15)} The starting list has <b>${uploaded.length}</b>
+      ${uploaded.length === 1 ? "card" : "cards"}${last ? `, uploaded ${esc(newsDate(String(last).slice(0, 10)))}` : ""}. Uploading again replaces it.</p>` : "";
+  if (!certStart) { box.innerHTML = was; return; }
+  const ok = certStart.list.filter(x => !x.problems.length), skip = certStart.list.filter(x => x.problems.length);
+  const people = new Set(ok.map(x => x.found ? x.found.e.id : (x.record.email || x.name.toLowerCase()))).size;
+  const noted = ok.filter(x => x.notes.some(n => !/^expires three|^work email from/.test(n))).length;
+  box.innerHTML = `${was}<div class="cs-preview">
+    <h3>${esc(certStart.fileName || "The sheet")}</h3>
+    <p class="cs-sum"><span class="badge b-current">${ok.length} ready</span>${noted ? ` <span class="badge b-expiring">${noted} with a note</span>` : ""}${
+      skip.length ? ` <span class="badge b-expired">${skip.length} can't go in</span>` : ""}
+      <span class="note">${ok.length} ${ok.length === 1 ? "card" : "cards"} for ${people} ${people === 1 ? "person" : "people"}. Nothing is saved until you upload.</span></p>
+    <div style="overflow-x:auto"><table class="cs-table">
+      <thead><tr><th>Row</th><th>Name</th><th>On the People list</th><th>Classes</th><th>Evaluated</th><th>Expires</th><th>Notes</th></tr></thead>
+      <tbody>${certStart.list.map(x => `<tr class="${x.problems.length ? "bad" : ""}">
+        <td class="num">${x.line}</td><td><b>${esc(x.name || "—")}</b>${x.record.email ? `<small>${esc(x.record.email)}</small>` : ""}</td>
+        <td>${x.found ? `${esc(plName(x.found.e))}<small>${esc([plPlace(x.found.e), `by ${x.found.by}`].filter(Boolean).join(" · "))}</small>` : "—"}</td>
+        <td>${esc(x.record.truck_classes.map(k => k.replace("Class ", "")).join(", ") || "—")}</td>
+        <td>${x.record.evaluation_date ? esc(usDate(x.record.evaluation_date)) : "—"}</td>
+        <td>${x.record.expiration_date ? esc(usDate(x.record.expiration_date)) : "—"}</td>
+        <td>${x.problems.length ? `<span class="error">Can't go in: ${esc(x.problems.join("; "))}</span>` : esc(x.notes.join("; "))}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" data-cs-upload ${ok.length ? "" : "disabled"}>Upload ${ok.length} ${ok.length === 1 ? "card" : "cards"}</button>
+      <button type="button" class="ghost" data-cs-cancel>Cancel</button>
+      ${skip.length ? `<span class="note">Rows that can't go in are left out: fix them in the sheet and upload it again to add them.</span>` : ""}
+    </div>
+  </div>`;
+}
+
+async function certStartUpload(button) {
+  const ok = certStart.list.filter(x => !x.problems.length).map(x => x.record);
+  const before = certs.filter(c => c.source === "upload").length;
+  if (before && !confirm(`Replace the starting list's ${before} ${before === 1 ? "card" : "cards"} with these ${ok.length}? Cards from driving tests recorded in Agri-Barn stay as they are.`)) return;
+  button.disabled = true;
+  const { error } = await db.rpc("replace_forklift_certifications", { records: ok });
+  button.disabled = false;
+  if (error) return speak(button.closest(".row"), /Only an owner/.test(error.message) ? "Only an owner uploads the starting list." : error.message, true);
+  const fresh = await allRows(() => db.from("forklift_certifications").select("*").order("id"));
+  if (fresh.data) certs = fresh.data;
+  certStart = null;
+  renderCerts();
+  $("importResult").insertAdjacentHTML("afterbegin", `<p class="ok">Uploaded ${ok.length} ${ok.length === 1 ? "card" : "cards"}. From now on,
+    new cards and renewals are recorded here: the online course or a forklift class, then a driving test in the Forklift Center.</p>`);
+}
+
+$("admin").addEventListener("click", (event) => {
+  const up = event.target.closest("[data-cs-upload]");
+  if (up && certStart) return certStartUpload(up);
+  if (event.target.closest("[data-cs-cancel]")) { certStart = null; renderCertStart(); }
+});
 
 $("certSearch").addEventListener("input", renderCerts);

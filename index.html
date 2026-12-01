@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-11-30.05e3e27">
+<meta name="app-version" content="2026-12-01.3ba3325">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=667f26fb56">
+<link rel="stylesheet" href="css/app.css?v=fbcd587724">
 </head>
 <body>
 
@@ -271,27 +271,28 @@
     <!-- Certifications -->
     <section id="tab-certs" class="hidden">
       <div class="card">
-        <h2>Import certifications</h2>
-        <div class="drop" id="drop">
-          Drop the <b>Forklift Certifications.csv</b> here, or
-          <label for="file" style="display:inline;color:var(--red);cursor:pointer;
-                 text-decoration:underline">choose a file</label>
-          <input id="file" type="file" accept=".csv,.xlsx,.xls,text/csv" class="hidden">
-        </div>
-        <p class="note" style="margin-top:12px">
-          People are matched on their work email, or their name when the email is
-          blank. Somebody can appear more than once — a re-evaluation adds a
-          record rather than replacing one — and the app's certification card
-          shows their most recent. <b>An import replaces every imported row</b>, so
-          upload the complete export each time rather than a partial one.
-          Evaluations recorded on this page or in the app are left alone.
-          The two buttons below give you a sheet to work from: a blank one with
-          the right columns, or everything the app has now, to edit and send back.
-        </p>
-        <div class="row" style="margin-top:12px">
-          <button class="pdf" data-template="certs">Download a blank sheet</button>
-          <button class="pdf" data-export="certs">Download what's in the app now</button>
-        </div>
+        <h2>Starting certifications</h2>
+        <p class="note">For a company new to Agri-Barn: the forklift certifications people already hold, so the
+          Forklift Center starts from them. From then on, everything is done here: new cards and renewals come from the
+          online course or a forklift class, then a driving test, approved by the Training Manager.</p>
+        <ol class="cs-steps">
+          <li><b>Download the sheet</b>, or the starting list already uploaded, to correct it.
+            <span class="row" style="margin-top:6px">
+              <button class="pdf" data-template="certs">Download the sheet</button>
+              <button class="pdf" data-export="certs">Download the starting list</button>
+            </span></li>
+          <li><b>Fill in a row for each card</b> someone holds: their name, employee number or work email (either finds them on
+            the People list), the truck classes (I to VII, like <em>IV, V</em>), the day they were evaluated, when it expires
+            (left empty, three years after the evaluation) and who evaluated them.</li>
+          <li><b>Upload it.</b> Each row is checked first, and nothing is saved until you upload what it found.
+            <div class="drop" id="drop" style="margin-top:8px">
+              Drop the sheet here, or
+              <label for="file" style="display:inline;color:var(--red);cursor:pointer;text-decoration:underline">choose a file</label>
+              <input id="file" type="file" accept=".csv,.xlsx,.xls,text/csv" class="hidden">
+            </div></li>
+        </ol>
+        <p class="note">Uploading again replaces the starting list and nothing else: cards from driving tests recorded here are
+          never touched. Owners only.</p>
         <div id="importResult"></div>
       </div>
 
@@ -1271,7 +1272,7 @@
 <script src="js/operator-manuals.js?v=7763432dd3"></script>
 <script src="js/crane-qualifications.js?v=43a7e30c8e"></script>
 <script src="js/training-status.js?v=3fa53931b9"></script>
-<script src="js/forklift.js?v=bb3f628887"></script>
+<script src="js/forklift.js?v=77191e4274"></script>
 <script src="js/crane.js?v=88d6301304"></script>
 <script src="js/lift-plans.js?v=923f07f016"></script>
 <script src="js/crane-inspections.js?v=e5177a4340"></script>
@@ -1313,7 +1314,7 @@
 <script src="js/my-classes.js?v=632c8ac9a0"></script>
 <script src="js/online-courses.js?v=b105357fd5"></script>
 <script src="js/training-reports.js?v=08291b73a5"></script>
-<script src="js/imports.js?v=a87bd44fe7"></script>
+<script src="js/imports.js?v=45c227366a"></script>
 <script src="js/company.js?v=790a502a32"></script>
 <script src="js/people-list.js?v=bf5402fed6"></script>
 <script src="js/jobs.js?v=6634800fbc"></script>
