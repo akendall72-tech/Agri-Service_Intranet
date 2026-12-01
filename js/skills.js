@@ -348,180 +348,393 @@ function skillsPanelHtml() {
 }
 
 // ---- admin: the stacks and their skills (owners) ----------------------------------
+//
+// Training dashboard → Skills, in the cab look. Every stack is a card; open one
+// to see its levels and their skills, add and change skills, or change the stack
+// itself under Edit details. A new stack is a name, who it's for and its levels.
 
-let skillsAdminStack = null;
+let skAdminView = "list", skAdminStack = null, skAdminLevel = 1, skOpenSkill = null;
+let skShowRetired = false, skDetailsOpen = false;
+// Each level's colour, as the Training Center shows it, lit for the cab.
+const SK_LEVEL_LIT = ["green", "slate", "amber", "red", "violet", "teal"];
+const skLit = (level) => lit(SK_LEVEL_LIT[(level - 1) % SK_LEVEL_LIT.length]);
+const skBySortOrder = (a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name);
 
-function renderSkillsAdmin() {
-  const box = $("skillsAdminList");
-  if (!box) return;
-  if (skillsError) {
-    $("skillsAdminStacks").innerHTML = "";
-    $("skillsStackBox").innerHTML = "";
-    $("techAdd").hidden = true;
-    box.innerHTML = `<p class="error">${/does not exist|schema cache/i.test(skillsError)
-      ? "Run migration 0175 in the SQL editor, then reload this page."
-      : esc(skillsError)}</p>`;
-    return;
-  }
-  if (skillsAdminStack !== "new" && !stackById(skillsAdminStack)) {
-    skillsAdminStack = (activeStacks()[0] || skillStacks[0] || { id: "new" }).id;
-  }
-  const stack = stackById(skillsAdminStack);
-  const ordered = [...activeStacks(), ...skillStacks.filter(s => !s.is_active)];
-  $("skillsAdminStacks").innerHTML = ordered.map(s => `<button type="button" class="chip${
-    s.id === skillsAdminStack ? " on" : ""}${s.is_active ? "" : " retired"}" data-skills-stack="${esc(s.id)}">${esc(s.name)} · ${
-    s.is_active ? plural(stackSkills(s.id).length, "skill") : "retired"}</button>`).join("")
-    + `<button type="button" class="chip${skillsAdminStack === "new" ? " on" : ""}" data-skills-stack="new">+ New Skill Stack</button>`;
-  $("skillsStackBox").innerHTML = skillsStackForm(stack);
+// Someone on a stack, of the people still here.
+const skPeopleOn = (stackId) => stackPeople.filter(m => m.stack_id === stackId && techPeople.some(p => p.id === m.person_id));
 
-  $("techAdd").hidden = !stack;
-  if (!stack) { box.innerHTML = ""; box.closest(".card").hidden = true; return; }
-  box.closest(".card").hidden = false;
-
-  const levels = stackLevels(stack);
-  const list = competencies.filter(c => c.stack_id === stack.id);
-  const active = list.filter(c => c.is_active);
-  $("skillsAdminTitle").textContent = `${stack.name}: its skills`;
-  $("skillsAdminStats").innerHTML = levels.map(l =>
-    `<span class="stat"><b>${active.filter(c => c.level === l).length}</b>Level ${l}</span>`).join("")
-    + `<span class="stat"><b>${list.length - active.length}</b>retired</span>`;
-  $("skillCategories").innerHTML = [...new Set(list.map(c => c.category))]
-    .map(c => `<option value="${esc(c)}">`).join("");
-  const addLevel = $("techAdd").querySelector('[data-ca="level"]');
-  const was = Number(addLevel.value) || 1;
-  addLevel.innerHTML = levels.map(l => `<option value="${l}"${l === Math.min(was, levels.length) ? " selected" : ""}>${l}</option>`).join("");
-  addLevel.closest("div").hidden = levels.length === 1;
-
-  if (!list.length) {
-    box.innerHTML = `<p class="note" style="margin:0">No skills on ${esc(stack.name)} yet. Add the first above${
-      levels.length > 1 ? `; they're sorted into Levels 1 to ${levels.length} as you go` : ""}.</p>`;
-    return;
-  }
-  box.innerHTML = levels.map(level => {
-    const rows = list.filter(c => c.level === level);
-    return `<div class="section-title skill-level-${level}" style="margin-top:22px;color:var(--tl)">Level ${level}
-      · ${plural(rows.filter(c => c.is_active).length, "skill")}</div>
-    ${rows.map(c => `<div class="skill-row${c.is_active ? "" : " retired"}" data-comp="${esc(c.id)}">
-      <input type="text" data-cf="name" value="${esc(c.name)}" aria-label="Skill">
-      <div class="skill-row-meta">
-        <input type="text" data-cf="category" list="skillCategories" value="${esc(c.category)}" aria-label="Category">
-        <select data-cf="level" aria-label="Level"${levels.length === 1 ? " hidden" : ""}>${levels.map(l =>
-          `<option value="${l}"${l === c.level ? " selected" : ""}>Level ${l}</option>`).join("")}</select>
-        <input type="text" data-cf="sort_order" value="${esc(c.sort_order)}" aria-label="Order" title="Order in the list">
-        <button class="pdf" data-comp-act="save">Save</button>
-        <button class="ghost" data-comp-act="${c.is_active ? "retire" : "restore"}">${c.is_active ? "Retire" : "Restore"}</button>
-        ${c.is_active ? "" : `<span class="badge b-none">Retired</span>`}
-      </div>
-    </div>`).join("")}`;
-  }).join("");
+function skFacts(s) {
+  const all = competencies.filter(c => c.stack_id === s.id);
+  const people = skPeopleOn(s.id);
+  return {
+    all, skills: all.filter(c => c.is_active), retired: all.filter(c => !c.is_active), people,
+    locations: new Set(people.map(m => (techPeople.find(p => p.id === m.person_id) || {}).location_id).filter(Boolean)).size,
+    finished: new Set(levelsDone.filter(x => x.stack_id === s.id && x.level >= s.levels
+      && people.some(m => m.person_id === x.technician_id)).map(x => x.technician_id)).size,
+    // Anything on it at all: a stack with nothing can be deleted.
+    anything: all.length > 0 || stackPeople.some(m => m.stack_id === s.id)
+      || levelsDone.some(x => x.stack_id === s.id) || levelChanges.some(x => x.stack_id === s.id),
+    // The highest level with a skill or a finished level on it: it can't have fewer.
+    levelsUsed: Math.max(0, ...all.map(c => c.level), ...levelsDone.filter(x => x.stack_id === s.id).map(x => x.level))
+  };
 }
 
-// A stack's name, who it's for and its levels, or a new one's.
-function skillsStackForm(stack) {
-  const levelsUsed = stack ? Math.max(0,
-    ...competencies.filter(c => c.stack_id === stack.id).map(c => c.level),
-    ...levelsDone.filter(x => x.stack_id === stack.id).map(x => x.level)) : 0;
-  const people = stack ? stackPeople.filter(m => m.stack_id === stack.id).length : 0;
-  const anything = stack && (people || competencies.some(c => c.stack_id === stack.id)
-    || levelsDone.some(x => x.stack_id === stack.id) || levelChanges.some(x => x.stack_id === stack.id));
-  const levels = stack ? stack.levels : 4;
-  return `<div class="skill-stack-form" data-stack-form="${stack ? esc(stack.id) : "new"}">
-    ${stack ? `<p class="note" style="margin:0 0 10px">${plural(people, "person", "people")} on it${
-      stack.is_active ? "" : " · retired: off everyone's Skills screen, its record kept"}.</p>`
-      : `<p class="note" style="margin:0 0 10px">A path for growing in a job: its name, who it's for, and how many levels it has.
-        Add its skills next, then location admins can add people to it.</p>`}
-    <div class="fields">
-      <div><label for="stackName">Name</label>
-        <input type="text" id="stackName" data-sf="name" maxlength="60" value="${esc(stack ? stack.name : "")}" placeholder="e.g. Service Technicians"></div>
-      <div class="wide"><label for="stackAbout">Who it's for</label>
-        <input type="text" id="stackAbout" data-sf="about" maxlength="300" value="${esc(stack ? stack.about || "" : "")}"
-          placeholder="e.g. Technicians in the shop and the field, from their first day to diagnostics"></div>
-      <div><label for="stackLevels">Levels</label>
-        <select id="stackLevels" data-sf="levels">${Array.from({ length: SKILL_LEVELS_MOST }, (_, i) => i + 1).map(n =>
-          `<option value="${n}"${n === levels ? " selected" : ""}${n < levelsUsed ? " disabled" : ""}>${n}</option>`).join("")}</select></div>
+function renderSkillsAdmin() {
+  const box = $("skillsAdmin");
+  if (!box) return;
+  if (skillsError) {
+    box.innerHTML = `<div class="card"><p class="error">${/does not exist|schema cache/i.test(skillsError)
+      ? "Run migration 0175 in the SQL editor, then reload this page." : esc(skillsError)}</p></div>`;
+    return;
+  }
+  const stack = stackById(skAdminStack);
+  if (skAdminView === "stack" && !stack) skAdminView = "list";
+  box.innerHTML = `<div class="sx cab-admin sk" style="${lit("amber")}">${
+    skAdminView === "new" ? skNewHtml() : skAdminView === "stack" ? skStackHtml(stack) : skListHtml()}</div>`;
+}
+
+// ---- every stack
+
+function skListHtml() {
+  const current = activeStacks(), retired = skillStacks.filter(s => !s.is_active);
+  const shown = skShowRetired ? retired : current;
+  const onOne = new Set(current.flatMap(s => skPeopleOn(s.id).map(m => m.person_id))).size;
+  const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString();
+  const finishedYear = levelsDone.filter(x => !x.placed && (x.completed_at || "") >= yearAgo
+    && current.some(s => s.id === x.stack_id)).length;
+  return `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">Training · Skills</span>
+        <h2>${esc(companyName())}'s Skill Stacks</h2>
+        <p>Paths for growing in a job, each with up to six levels of skills. Location admins add people to a stack and sign
+          them off in the Training Center once they've seen each skill done. <b>Open</b> a stack to change its skills, its
+          levels or its name.</p>
+      </div>
+      <button type="button" class="pg-new" data-sk-new>${icon("plus", 17)}New Skill Stack</button>
+    </section>
+    <div class="sx-tiles" style="--n:3">
+      ${cabTile("Skill Stacks", sxNum(current.length), retired.length ? `${retired.length} retired` : "In use", { colour: "amber" })}
+      ${cabTile("People on one", sxNum(onOne), "Across every stack", { colour: "slate" })}
+      ${cabTile("Levels finished", sxNum(finishedYear), "In the last 12 months", { colour: "green" })}
     </div>
-    ${levelsUsed > 1 ? `<p class="note" style="margin:0 0 10px">It keeps at least ${levelsUsed} levels while it has skills or finished levels on Level ${levelsUsed}.</p>` : ""}
+    <section class="sx-panel" style="${lit("amber")}">
+      <header><h3>${skShowRetired ? "Retired" : "Skill Stacks"}</h3><span>${shown.length}</span>
+        ${retired.length || skShowRetired ? `<button type="button" class="pdf pg-archived" data-sk-retired>${skShowRetired
+          ? "Skill Stacks in use" : `Retired · ${retired.length}`}</button>` : ""}</header>
+      ${shown.length ? `<div class="sk-stacks">${shown.map(skCardHtml).join("")}</div>`
+        : `<p class="sx-empty">${skShowRetired ? "Nothing retired."
+          : "No Skill Stacks yet. <b>New Skill Stack</b> makes the first: Service Technicians, Parts Counter, Sales."}</p>`}
+    </section>
+    <section class="sx-panel" style="${lit("steel")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Levels</dt><dd>One to six. Finishing every skill in a level moves someone up, and a finished level stays
+          finished, even when a skill is added to it later.</dd></div>
+        <div><dt>People</dt><dd>Location admins add people at their location in the Training Center → Skills, at the level
+          they're working on. Owners can add anyone.</dd></div>
+        <div><dt>Signing off</dt><dd>An admin for their own location, an owner for anyone, and nobody their own. Changes here
+          reach phones the next time Skills opens.</dd></div>
+        <div><dt>Retire</dt><dd>Takes a skill, or a whole stack, off everyone's screen with its sign-offs kept.
+          <b>Restore</b> brings it back.</dd></div>
+      </dl>
+    </section>`;
+}
+
+function skCardHtml(s) {
+  const f = skFacts(s);
+  return `<button type="button" class="cab-card sk-stack${s.is_active ? "" : " off"}" data-sk-open="${esc(s.id)}" style="${lit("amber")}">
+    <span class="sk-stack-head"><b>${esc(s.name)}</b>${s.is_active ? "" : `<span class="cab-tag">Retired</span>`}</span>
+    ${s.about ? `<span class="sk-about">${esc(s.about)}</span>` : ""}
+    <span class="sk-rungs" aria-label="Skills on each level">${stackLevels(s).map(l =>
+      `<span class="sk-rung" style="${skLit(l)}"><i>L${l}</i>${f.skills.filter(c => c.level === l).length}</span>`).join("")}</span>
+    <span class="sk-facts">${plural(f.skills.length, "skill")} · ${plural(f.people.length, "person", "people")}${
+      f.finished ? ` · ${f.finished} finished` : ""}</span>
+    <span class="cab-chev" aria-hidden="true">&rsaquo;</span>
+  </button>`;
+}
+
+// ---- a new stack
+
+function skNewHtml() {
+  return `
+    <button type="button" class="cab-back" data-sk-back>${icon("chevronLeft", 16)}All Skill Stacks</button>
+    <section class="sx-panel" style="${lit("amber")}" data-sk-form="new">
+      <header><h3>New Skill Stack</h3></header>
+      <p class="note">A path for growing in a job. Name it, say who it's for, and choose how many levels it has. Its skills
+        come next, then location admins can add people to it.</p>
+      ${skFieldsHtml(null)}
+      <div class="row">
+        <button type="button" data-sk-stack="create">Make the Skill Stack</button>
+        <span class="msg" id="skStackMsg"></span>
+      </div>
+    </section>`;
+}
+
+function skFieldsHtml(s, f) {
+  const used = f ? f.levelsUsed : 0;
+  return `<div class="fields">
+      <div><label for="skName">Name</label>
+        <input type="text" id="skName" data-sf="name" maxlength="60" value="${esc(s ? s.name : "")}" placeholder="e.g. Service Technicians"></div>
+      <div class="wide"><label for="skAbout">Who it's for</label>
+        <input type="text" id="skAbout" data-sf="about" maxlength="300" value="${esc(s ? s.about || "" : "")}"
+          placeholder="e.g. Technicians in the shop and the field, from their first day to diagnostics"></div>
+      <div><label for="skLevels">Levels</label>
+        <select id="skLevels" data-sf="levels">${Array.from({ length: SKILL_LEVELS_MOST }, (_, i) => i + 1).map(n =>
+          `<option value="${n}"${n === (s ? s.levels : 4) ? " selected" : ""}${n < used ? " disabled" : ""}>${n}</option>`).join("")}</select></div>
+    </div>
+    ${used > 1 ? `<p class="note">It keeps at least ${used} levels while Level ${used} has skills or finished levels on it.</p>` : ""}`;
+}
+
+// ---- one stack
+
+function skStackHtml(s) {
+  const f = skFacts(s);
+  const levels = stackLevels(s);
+  if (!levels.includes(skAdminLevel)) skAdminLevel = 1;
+  const level = skAdminLevel;
+  const rows = f.all.filter(c => c.level === level).sort((a, b) => (b.is_active - a.is_active) || skBySortOrder(a, b));
+  const active = rows.filter(c => c.is_active);
+  const signed = (id) => new Set(compSignoffs.filter(x => x.competency_id === id).map(x => x.technician_id)).size;
+  return `
+    <button type="button" class="cab-back" data-sk-back>${icon("chevronLeft", 16)}All Skill Stacks</button>
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">Skill Stack${s.is_active ? "" : " · retired"}</span>
+        <h2>${esc(s.name)}</h2>
+        <p>${s.about ? esc(s.about) : "No line yet about who it's for. <b>Edit details</b> adds one."}</p>
+      </div>
+      <button type="button" class="pg-new" data-sk-details aria-expanded="${skDetailsOpen}">${icon(skDetailsOpen ? "close" : "pencil", 16)}${
+        skDetailsOpen ? "Close details" : "Edit details"}</button>
+    </section>
+    ${skDetailsOpen ? `<section class="sx-panel" style="${lit("amber")}" data-sk-form="${esc(s.id)}">
+      <header><h3>Details</h3><span>${s.is_active ? "In use" : "Retired"}</span></header>
+      ${skFieldsHtml(s, f)}
+      <div class="row">
+        <button type="button" data-sk-stack="save">Save</button>
+        <button type="button" class="ghost" data-sk-stack="${s.is_active ? "retire" : "restore"}">${s.is_active ? "Retire the stack" : "Restore the stack"}</button>
+        ${f.anything ? "" : `<button type="button" class="ghost" data-sk-stack="delete">Delete it</button>`}
+        <span class="msg" id="skStackMsg"></span>
+      </div>
+    </section>` : ""}
+    <div class="sx-tiles" style="--n:4">
+      ${cabTile("Levels", levels.length, levels.length === 1 ? "One list of skills" : `Level 1 to ${levels.length}`, { colour: "violet" })}
+      ${cabTile("Skills", sxNum(f.skills.length), f.retired.length ? `${f.retired.length} retired` : levels.length > 1 ? "Across its levels" : "On it", { colour: "amber" })}
+      ${cabTile("People on it", sxNum(f.people.length), f.locations ? `At ${plural(f.locations, "location")}` : "Added in the Training Center", { colour: "slate" })}
+      ${cabTile("Finished it", sxNum(f.finished), "Every level signed off", { colour: "green" })}
+    </div>
+    <section class="sx-panel" style="${skLit(level)}">
+      <header><h3>${levels.length > 1 ? `Level ${level}` : "Skills"}</h3><span>${plural(active.length, "skill")}${
+        rows.length > active.length ? `, ${rows.length - active.length} retired` : ""}</span></header>
+      ${levels.length > 1 ? `<div class="sk-levels" role="tablist" aria-label="Levels">${levels.map(l =>
+        `<button type="button" role="tab" class="sk-level${l === level ? " on" : ""}" style="${skLit(l)}" data-sk-level="${l}"
+          aria-selected="${l === level}">Level ${l}<span>${f.skills.filter(c => c.level === l).length}</span></button>`).join("")}</div>` : ""}
+      ${rows.length ? `<div class="lc-scroll grows"><table class="lc-table cab-list sk-skills">
+        <thead><tr><th>#</th><th>Skill</th><th>Category</th><th>Signed off</th><th></th></tr></thead>
+        <tbody>${rows.map(c => {
+          const n = active.indexOf(c), open = skOpenSkill === c.id;
+          return `<tr class="${c.is_active ? "" : "off"}${open ? " open" : ""}">
+            <td>${c.is_active ? n + 1 : ""}</td>
+            <td><b>${esc(c.name)}</b>${c.is_active ? "" : `<small>Retired</small>`}</td>
+            <td>${esc(c.category)}</td>
+            <td>${plural(signed(c.id), "person", "people")}</td>
+            <td><span class="sk-do">
+              ${c.is_active ? `<button type="button" class="ghost cab-arrow" data-sk-move="${esc(c.id)}:up" aria-label="Move ${esc(c.name)} up"${n === 0 ? " disabled" : ""}>&uarr;</button>
+              <button type="button" class="ghost cab-arrow" data-sk-move="${esc(c.id)}:down" aria-label="Move ${esc(c.name)} down"${n === active.length - 1 ? " disabled" : ""}>&darr;</button>` : ""}
+              <button type="button" class="pdf" data-sk-edit="${esc(c.id)}" aria-expanded="${open}">${open ? "Close" : "Edit"}</button></span></td>
+          </tr>
+          ${open ? `<tr class="editor"><td colspan="5">${skSkillEditorHtml(s, c)}</td></tr>` : ""}`;
+        }).join("")}</tbody>
+      </table></div>` : `<p class="sx-empty">No skills on ${levels.length > 1 ? `Level ${level}` : "it"} yet. Add the first below.</p>`}
+      <div class="row cab-add sk-add">
+        <input type="text" id="skNewName" maxlength="300" placeholder="New skill, e.g. Perform a hydraulic flow test" aria-label="New skill">
+        <input type="text" id="skNewCategory" list="skCategories" maxlength="80" placeholder="Category" aria-label="Category">
+        <button type="button" data-sk-add>${levels.length > 1 ? `Add to Level ${level}` : "Add the skill"}</button>
+        <span class="msg" id="skAddMsg"></span>
+      </div>
+      <datalist id="skCategories">${[...new Set(f.all.map(c => c.category))].sort().map(c => `<option value="${esc(c)}">`).join("")}</datalist>
+    </section>
+    <section class="sx-panel" style="${lit("steel")}">
+      <header><h3>Changing skills</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Adding</dt><dd>A skill added to a level never moves someone who already finished that level back down; it
+          shows on their list as added since.</dd></div>
+        <div><dt>Retire</dt><dd>Takes a skill off everyone's list, keeping who signed it off. <b>Restore</b> puts it back.</dd></div>
+        <div><dt>Order</dt><dd>The arrows set the order people see a level's skills in, under their categories.</dd></div>
+      </dl>
+    </section>`;
+}
+
+function skSkillEditorHtml(s, c) {
+  const levels = stackLevels(s);
+  return `<div class="sk-edit" data-sk-skill="${esc(c.id)}">
+    <div class="fields">
+      <div class="wide"><label for="skEditName">Skill</label>
+        <input type="text" id="skEditName" data-cf="name" maxlength="300" value="${esc(c.name)}"></div>
+      <div><label for="skEditCategory">Category</label>
+        <input type="text" id="skEditCategory" data-cf="category" list="skCategories" maxlength="80" value="${esc(c.category)}"></div>
+      ${levels.length > 1 ? `<div><label for="skEditLevel">Level</label>
+        <select id="skEditLevel" data-cf="level">${levels.map(l =>
+          `<option value="${l}"${l === c.level ? " selected" : ""}>Level ${l}</option>`).join("")}</select></div>` : ""}
+    </div>
     <div class="row">
-      ${stack ? `<button data-stack-act="save">Save</button>
-        <button class="ghost" data-stack-act="${stack.is_active ? "retire" : "restore"}">${stack.is_active ? "Retire" : "Restore"}</button>
-        ${anything ? "" : `<button class="ghost" data-stack-act="delete">Delete</button>`}`
-        : `<button data-stack-act="create">Make the Skill Stack</button>`}
-      <span class="msg" id="skillsStackMsg"></span>
+      <button type="button" data-sk-skill-act="save">Save</button>
+      <button type="button" class="ghost" data-sk-skill-act="${c.is_active ? "retire" : "restore"}">${c.is_active ? "Retire" : "Restore"}</button>
+      <span class="msg" id="skSkillMsg"></span>
     </div>
   </div>`;
 }
 
-$("admin").addEventListener("click", async (event) => {
-  const stackBtn = event.target.closest("[data-skills-stack]");
-  if (stackBtn) { skillsAdminStack = stackBtn.dataset.skillsStack; $("skillsAdminMsg").textContent = ""; return renderSkillsAdmin(); }
+// Redraws, keeping the scroll, then says how it went in the message by that id.
+async function skRedraw(msgId, text, bad) {
+  const y = window.scrollY;
+  await loadSkills();
+  renderSkillsAdmin();
+  window.scrollTo(0, y);
+  if (msgId && $(msgId)) speak($(msgId).parentElement, text, bad);
+}
 
-  const stackAct = event.target.closest("[data-stack-act]");
-  if (stackAct) {
-    const form = stackAct.closest("[data-stack-form]");
-    const say = (text, bad) => { const m = $("skillsStackMsg"); m.textContent = text; m.className = "msg " + (bad ? "error" : "ok"); };
+$("admin").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.matches("#skNewName, #skNewCategory")) {
+    event.preventDefault();
+    const add = document.querySelector("[data-sk-add]");
+    if (add) add.click();
+  }
+});
+
+$("admin").addEventListener("click", async (event) => {
+  const t = event.target;
+  if (t.closest("[data-sk-new]")) { skAdminView = "new"; renderSkillsAdmin(); window.scrollTo(0, 0); return $("skName").focus(); }
+  if (t.closest("[data-sk-back]")) {
+    skAdminView = "list"; skOpenSkill = null; skDetailsOpen = false;
+    renderSkillsAdmin(); return window.scrollTo(0, 0);
+  }
+  const openBtn = t.closest("[data-sk-open]");
+  if (openBtn) {
+    skAdminView = "stack"; skAdminStack = openBtn.dataset.skOpen; skAdminLevel = 1; skOpenSkill = null; skDetailsOpen = false;
+    renderSkillsAdmin(); return window.scrollTo(0, 0);
+  }
+  if (t.closest("[data-sk-retired]")) { skShowRetired = !skShowRetired; return renderSkillsAdmin(); }
+  if (t.closest("[data-sk-details]")) { skDetailsOpen = !skDetailsOpen; return renderSkillsAdmin(); }
+  const levelBtn = t.closest("[data-sk-level]");
+  if (levelBtn) { skAdminLevel = Number(levelBtn.dataset.skLevel); skOpenSkill = null; return renderSkillsAdmin(); }
+  const editBtn = t.closest("[data-sk-edit]");
+  if (editBtn) {
+    skOpenSkill = skOpenSkill === editBtn.dataset.skEdit ? null : editBtn.dataset.skEdit;
+    renderSkillsAdmin();
+    if (skOpenSkill && $("skEditName")) $("skEditName").focus();
+    return;
+  }
+
+  // The stack itself: make, save, retire, restore, delete.
+  const stackBtn = t.closest("[data-sk-stack]");
+  if (stackBtn) {
+    const form = stackBtn.closest("[data-sk-form]");
+    const act = stackBtn.dataset.skStack;
+    const stack = stackById(form.dataset.skForm);
     const get = (f) => form.querySelector(`[data-sf="${f}"]`).value.trim();
-    const act = stackAct.dataset.stackAct;
-    const stack = stackById(form.dataset.stackForm);
     const fields = { name: get("name"), about: get("about") || null, levels: Number(get("levels")) };
+    const say = (text, bad) => speak($("skStackMsg").parentElement, text, bad);
     if ((act === "create" || act === "save") && !fields.name) return say("A Skill Stack needs a name.", true);
     if (act === "delete" && !confirm(`Delete ${stack.name}? There's nothing on it yet, so nothing else goes with it.`)) return;
     if (act === "retire" && !confirm(`Retire ${stack.name}?\n\nIt comes off everyone's Skills screen and nobody new can be added. Its people, skills and sign-offs are kept, and Restore brings it all back.`)) return;
-    stackAct.disabled = true;
+    stackBtn.disabled = true;
     const result = act === "create"
       ? await db.from("skill_stacks").insert({ ...fields, is_active: true,
-          sort_order: skillStacks.reduce((m, s) => Math.max(m, s.sort_order || 0), 0) + 10 }).select()
+          sort_order: skillStacks.reduce((m, x) => Math.max(m, x.sort_order || 0), 0) + 10 }).select()
       : act === "delete" ? await db.from("skill_stacks").delete().eq("id", stack.id).select()
       : await db.from("skill_stacks").update(act === "save" ? fields : { is_active: act === "restore" }).eq("id", stack.id).select();
-    stackAct.disabled = false;
+    stackBtn.disabled = false;
     if (result.error) {
       return say(/skill_stacks_name_once|duplicate key/.test(result.error.message)
         ? "There's already a Skill Stack with that name." : result.error.message, true);
     }
     if (!result.data || !result.data.length) return say("Nothing changed — only an owner keeps the Skill Stacks.", true);
-    await loadSkills();
-    skillsAdminStack = act === "create" ? result.data[0].id : act === "delete" ? null : stack.id;
-    renderSkillsAdmin();
-    return say(act === "create" ? "Made. Add its skills below." : act === "delete" ? "Deleted."
-      : act === "retire" ? "Retired. Restore brings it back." : act === "restore" ? "Restored." : "Saved.", false);
+    if (act === "create") {
+      skAdminView = "stack"; skAdminStack = result.data[0].id; skAdminLevel = 1; skDetailsOpen = false;
+      await skRedraw("skAddMsg", "Made. Add its first skills here.", false);
+      return $("skNewName") && $("skNewName").focus();
+    }
+    if (act === "delete") { skAdminView = "list"; skDetailsOpen = false; skShowRetired = false; return skRedraw(null); }
+    if (act === "retire" || act === "restore") skDetailsOpen = false;
+    return skRedraw(act === "save" ? "skStackMsg" : null, "Saved.", false);
   }
 
-  const btn = event.target.closest("[data-comp-act], [data-comp-add]");
-  if (!btn) return;
-  const say = (text, bad) => { $("skillsAdminMsg").textContent = text; $("skillsAdminMsg").className = "msg " + (bad ? "error" : "ok"); };
-  const stack = stackById(skillsAdminStack);
+  const stack = stackById(skAdminStack);
   if (!stack) return;
 
-  if (btn.matches("[data-comp-add]")) {
-    const form = $("techAdd");
-    const get = (f) => form.querySelector(`[data-ca="${f}"]`).value.trim();
-    if (!get("name") || !get("category")) return say("A skill needs a name and a category.", true);
-    const level = Number(get("level")) || 1;
-    const order = competencies.filter(c => c.level === level && c.stack_id === stack.id)
-      .reduce((m, c) => Math.max(m, c.sort_order), 0) + 5;
+  // A new skill on the level showing.
+  if (t.closest("[data-sk-add]")) {
+    const name = $("skNewName").value.trim(), category = $("skNewCategory").value.trim();
+    const say = (text, bad) => speak($("skAddMsg").parentElement, text, bad);
+    if (!name || !category) return say("A skill needs a name and a category.", true);
+    const level = skAdminLevel;
+    const order = competencies.filter(c => c.stack_id === stack.id && c.level === level)
+      .reduce((m, c) => Math.max(m, c.sort_order || 0), 0) + 10;
     const { data, error } = await db.from("competencies")
-      .insert({ name: get("name"), category: get("category"), level, sort_order: order, stack_id: stack.id, is_active: true }).select();
+      .insert({ name, category, level, sort_order: order, stack_id: stack.id, is_active: true }).select();
     if (error) return say(error.message, true);
     if (!data || !data.length) return say("Nothing added — only an owner can change the skills.", true);
-    form.querySelector('[data-ca="name"]').value = "";
-    await loadSkills(); renderSkillsAdmin();
-    return say(`Added to ${stack.levels > 1 ? `Level ${level} of ` : ""}${stack.name}. Anyone who already finished it keeps it.`, false);
+    await skRedraw("skAddMsg", `Added${stack.levels > 1 ? ` to Level ${level}` : ""}.`, false);
+    // Keep the category for the next one, as skills usually come a few at a time.
+    $("skNewCategory").value = category;
+    return $("skNewName").focus();
   }
 
-  const row = btn.closest("[data-comp]");
-  const id = row.dataset.comp;
-  const act = btn.dataset.compAct;
-  const patch = act === "save" ? {
-    name: row.querySelector('[data-cf="name"]').value.trim(),
-    category: row.querySelector('[data-cf="category"]').value.trim(),
-    level: Number(row.querySelector('[data-cf="level"]').value),
-    sort_order: parseInt(row.querySelector('[data-cf="sort_order"]').value, 10) || 0
-  } : { is_active: act === "restore" };
-  if (act === "save" && (!patch.name || !patch.category)) return say("A skill needs a name and a category.", true);
+  // Up or down within its level.
+  const moveBtn = t.closest("[data-sk-move]");
+  if (moveBtn) {
+    const [id, way] = moveBtn.dataset.skMove.split(":");
+    const item = competencies.find(c => c.id === id);
+    const list = competencies.filter(c => c.stack_id === stack.id && c.level === item.level && c.is_active).sort(skBySortOrder);
+    const at = list.indexOf(item), to = way === "up" ? at - 1 : at + 1;
+    if (to < 0 || to >= list.length) return;
+    const other = list[to];
+    // Two different numbers trade places; otherwise the level is numbered afresh in its new order.
+    let changes;
+    if ((item.sort_order || 0) !== (other.sort_order || 0)) {
+      changes = [[item.id, other.sort_order], [other.id, item.sort_order]];
+    } else {
+      [list[at], list[to]] = [list[to], list[at]];
+      changes = list.map((c, i) => [c.id, (i + 1) * 10]).filter(([cid, n]) => competencies.find(c => c.id === cid).sort_order !== n);
+    }
+    moveBtn.disabled = true;
+    const results = await Promise.all(changes.map(([cid, n]) => db.from("competencies").update({ sort_order: n }).eq("id", cid)));
+    const failed = results.find(r => r.error);
+    return skRedraw(failed ? "skAddMsg" : null, failed ? failed.error.message : "", true);
+  }
 
-  const { data, error } = await db.from("competencies").update(patch).eq("id", id).select();
-  if (error) return say(error.message, true);
-  if (!data || !data.length) return say("Nothing changed — only an owner can change the skills.", true);
-  await loadSkills(); renderSkillsAdmin();
-  say(act === "retire" ? "Retired. It's off everyone's list; past sign-offs for it are kept."
-    : act === "restore" ? "Restored." : "Saved.", false);
+  // Save, retire or restore the skill being edited.
+  const skillBtn = t.closest("[data-sk-skill-act]");
+  if (skillBtn) {
+    const box = skillBtn.closest("[data-sk-skill]");
+    const item = competencies.find(c => c.id === box.dataset.skSkill);
+    const act = skillBtn.dataset.skSkillAct;
+    const say = (text, bad) => speak($("skSkillMsg").parentElement, text, bad);
+    let patch = { is_active: act === "restore" };
+    if (act === "save") {
+      const levelBox = box.querySelector('[data-cf="level"]');
+      patch = { name: box.querySelector('[data-cf="name"]').value.trim(),
+        category: box.querySelector('[data-cf="category"]').value.trim(),
+        level: levelBox ? Number(levelBox.value) : item.level };
+      if (!patch.name || !patch.category) return say("A skill needs a name and a category.", true);
+      // Moved to another level: it goes to the end of that level's list.
+      if (patch.level !== item.level) {
+        patch.sort_order = competencies.filter(c => c.stack_id === stack.id && c.level === patch.level)
+          .reduce((m, c) => Math.max(m, c.sort_order || 0), 0) + 10;
+      }
+    }
+    skillBtn.disabled = true;
+    const { data, error } = await db.from("competencies").update(patch).eq("id", item.id).select();
+    skillBtn.disabled = false;
+    if (error) return say(error.message, true);
+    if (!data || !data.length) return say("Nothing changed — only an owner can change the skills.", true);
+    if (act === "save" && patch.level !== item.level) {
+      skOpenSkill = null;
+      return skRedraw("skAddMsg", `Moved to Level ${patch.level}.`, false);
+    }
+    if (act !== "save") skOpenSkill = null;
+    return skRedraw(act === "save" ? "skSkillMsg" : "skAddMsg", act === "retire"
+      ? "Retired. It's off everyone's list; who signed it off is kept." : act === "restore" ? "Restored." : "Saved.", false);
+  }
 });

@@ -329,11 +329,8 @@ button.link-card { font-weight: 400; justify-content: flex-start; white-space: n
 .skill-level-1 { --tl: #137026; } .skill-level-2 { --tl: #2F5D7C; }
 .skill-level-3 { --tl: #B8760D; } .skill-level-4 { --tl: #CC0033; }
 .skill-level-5 { --tl: #5B4BB7; } .skill-level-6 { --tl: #0F766E; }
-#tab-skillsadmin [hidden] { display: none; }
-button.chip.retired { opacity: .6; font-style: italic; }
 .skill-stack-list { margin: 8px 0 0; padding-left: 18px; }
 .skill-stack-list li { margin: 4px 0; }
-.skill-stack-form .fields { margin-bottom: 10px; }
 .skill-people { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 button.skill-person { display: flex; gap: 14px; align-items: center; padding: 14px 16px; width: 100%;
                    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
@@ -370,13 +367,6 @@ button.skill-tab.on { background: var(--tl); color: #fff; }
 .skill-name .note { display: block; margin-top: 2px; }
 .skill-change summary { cursor: pointer; color: var(--red); font-weight: 600; font-size: 14px; }
 .skill-change input, .skill-change select { margin: 0; }
-.skill-row { padding: 12px 0; border-top: 1px solid var(--line); }
-.skill-row.retired { opacity: .55; }
-.skill-row input, .skill-row select { margin: 0; }
-.skill-row-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
-.skill-row-meta [data-cf="category"] { flex: 1 1 180px; max-width: 260px; }
-.skill-row-meta [data-cf="level"] { width: auto; }
-.skill-row-meta [data-cf="sort_order"] { width: 80px; }
 
 /* ------------------------------------------------------------------ articles */
 .article-card .kick { font-size: 11px; font-weight: 700; letter-spacing: .08em;
@@ -3798,10 +3788,10 @@ p.insp-help { margin: -2px 0 8px; font-size: 13px; }
 .cab-admin .badge.b-todo { background: color-mix(in srgb, var(--lit-amber) 18%, transparent); color: var(--lit-amber); }
 
 /* Admin → Programs (programs.js): the list, and the six choices that make one. */
-.pg .pg-new { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 10px 16px; border-radius: 999px;
+.pg .pg-new, .sk .pg-new { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 10px 16px; border-radius: 999px;
   background: var(--accent); color: #1B1430; border: 0; font: 700 14px system-ui, sans-serif; box-shadow: none; }
-.pg .pg-new:hover { filter: brightness(1.08); }
-.pg .pg-archived { margin: 0 0 0 auto; }
+.pg .pg-new:hover, .sk .pg-new:hover { filter: brightness(1.08); }
+.pg .pg-archived, .sk .pg-archived { margin: 0 0 0 auto; }
 .pg .cab-list td:first-child { min-width: 240px; }
 .pg-form { display: flex; flex-direction: column; gap: 16px; }
 .pg-form .sx-panel h4 { margin: 22px 0 10px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.1); color: #fff;
@@ -4434,3 +4424,31 @@ table.cs-table td.num { color: var(--muted); font-variant-numeric: tabular-nums;
 table.cs-table tr.bad td { background: var(--red-soft); }
 table.cs-table td:last-child { min-width: 260px; }
 table.cs-table td:nth-child(5), table.cs-table td:nth-child(6) { white-space: nowrap; }
+
+/* ---- Skills admin: Skill Stacks in the cab look (0175) ---- */
+.sk-stacks { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+button.sk-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 132px;
+  padding: 16px 44px 16px 25px; }
+button.sk-stack.off { opacity: .6; }
+button.sk-stack .cab-chev { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }
+.sk-stack-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sk-stack-head b { font: 600 18px/1.2 var(--font-cab); text-transform: uppercase; letter-spacing: .04em; color: #fff; }
+.sk-about { color: var(--cab-sub); font-size: 13.5px; line-height: 1.4; }
+.sk-rungs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk-rung { padding: 3px 9px; border-radius: 999px; color: var(--accent); font: 600 11.5px var(--font-mono);
+  background: color-mix(in srgb, var(--accent) 13%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.sk-rung i { font-style: normal; opacity: .7; margin-right: 5px; }
+.sk-facts { margin-top: auto; color: var(--cab-detail); font: 500 11.5px var(--font-mono); letter-spacing: .04em; }
+.sk-levels { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.cab-admin button.sk-level { margin: 0; padding: 7px 14px; border-radius: 999px; box-shadow: none; background: transparent;
+  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  font: 600 13.5px var(--font-cab); letter-spacing: .05em; text-transform: uppercase; }
+.cab-admin button.sk-level span { margin-left: 7px; font: 500 11px var(--font-mono); letter-spacing: 0; opacity: .85; }
+.cab-admin button.sk-level:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.cab-admin button.sk-level.on, .cab-admin button.sk-level.on:hover { background: var(--accent); border-color: var(--accent); color: #111; }
+.sk-skills td:first-child { width: 34px; color: var(--cab-detail); font-variant-numeric: tabular-nums; }
+.sk-do { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.sk-do button { margin: 0; }
+.cab-admin .sk-add input#skNewName { flex: 3 1 260px; max-width: none; }
+.cab-admin .sk-add input#skNewCategory { flex: 1 1 150px; max-width: 220px; }
+.sk-edit .fields { margin-bottom: 8px; }

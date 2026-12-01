@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-01.4d3841e">
+<meta name="app-version" content="2026-12-01.2856fcf">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=715db7040d">
+<link rel="stylesheet" href="css/app.css?v=1d0ad13d78">
 </head>
 <body>
 
@@ -656,36 +656,9 @@
       </div>
     </section>
 
-    <!-- Skills: the company's Skill Stacks and their skills (0175) -->
+    <!-- Skills: the company's Skill Stacks and their skills (0175), drawn by renderSkillsAdmin -->
     <section id="tab-skillsadmin" class="hidden">
-      <div class="card">
-        <h2>Skill Stacks</h2>
-        <p class="note">Your company's own paths for growing in a job, each with up to six levels of skills. Location
-          admins add people to a stack at the level they're working on and sign them off in the Training Center, admins
-          for their own location and owners for anyone. Finishing every skill in a level moves someone up.</p>
-        <div class="chips" id="skillsAdminStacks" style="margin:10px 0 14px"></div>
-        <div id="skillsStackBox"></div>
-      </div>
-      <div class="card" id="techAdd">
-        <h2 id="skillsAdminTitle">Skills</h2>
-        <p class="note">Retire a skill rather than removing it: it comes off everyone's list and past sign-offs are kept.
-          Adding one to a level never moves someone who already finished that level back down.</p>
-        <div id="skillsAdminStats" style="margin:10px 0 14px"></div>
-        <div class="fields">
-          <div class="wide"><label for="skillNew">New skill</label>
-            <input type="text" id="skillNew" data-ca="name" placeholder="e.g. Perform a hydraulic flow test"></div>
-          <div><label for="skillNewCategory">Category</label>
-            <input type="text" id="skillNewCategory" data-ca="category" list="skillCategories" placeholder="e.g. Hydraulics">
-            <datalist id="skillCategories"></datalist></div>
-          <div><label for="skillNewLevel">Level</label>
-            <select id="skillNewLevel" data-ca="level"><option>1</option></select></div>
-        </div>
-        <div class="row">
-          <button data-comp-add>Add skill</button>
-          <span class="msg" id="skillsAdminMsg"></span>
-        </div>
-      </div>
-      <div class="card"><div id="skillsAdminList"></div></div>
+      <div id="skillsAdmin"></div>
     </section>
 
     <!-- Training articles -->
@@ -1311,7 +1284,7 @@
 <script src="js/epa-609.js?v=9dfa343f6a"></script>
 <script src="js/safety-data-sheets.js?v=2d8ed6ca78"></script>
 <script src="js/shared-logins.js?v=7d349137ec"></script>
-<script src="js/skills.js?v=52b16ee179"></script>
+<script src="js/skills.js?v=70ef36b134"></script>
 <script src="js/training-articles.js?v=2eb9234aaf"></script>
 <script src="js/news.js?v=7666f3dcf1"></script>
 <script src="js/agco-map.js?v=6346d1735d"></script>
