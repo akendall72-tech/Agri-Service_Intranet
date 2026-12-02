@@ -698,9 +698,11 @@ const CERT_HEADINGS = {
 const CERT_ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
 
 // "IV, V", "Class IV; Class V" or "4/5": Class IV and Class V. Anything else is named.
+// The sheet's classes are numbers, 1 to 7, which are easier to type than I to VII; either is read,
+// with or without "Class", between commas, spaces, slashes or "and".
 function certStartClasses(text) {
   const found = new Set(), bad = [];
-  String(text || "").split(/[;,/&+]|\band\b/i).map(t => t.replace(/class/i, "").trim().toUpperCase()).filter(Boolean).forEach(t => {
+  String(text || "").replace(/class(es)?/gi, " ").split(/[;,/&+\s]+|\band\b/i).map(t => t.trim().toUpperCase()).filter(Boolean).forEach(t => {
     const k = /^[1-7]$/.test(t) ? CERT_ROMAN[Number(t) - 1] : t;
     if (CERT_ROMAN.includes(k)) found.add(k); else bad.push(t);
   });
@@ -756,7 +758,7 @@ function importCertRows(rows, fileName = "") {
     if (!evaluated) problems.push(at(r, "evaluated") ? `“${at(r, "evaluated")}” isn't a date` : "no evaluation date");
     if (at(r, "expires") && !expiresGiven) problems.push(`“${at(r, "expires")}” isn't a date`);
     if (evaluated && expires && expires < evaluated) problems.push("it expires before it was evaluated");
-    if (bad.length) problems.push(`${bad.map(b => `“${b}”`).join(", ")} isn't a truck class (I to VII)`);
+    if (bad.length) problems.push(`${bad.map(b => `“${b}”`).join(", ")} isn't a truck class (1 to 7)`);
     if (toBool(at(r, "passed")) === false) problems.push("the sheet says they didn't pass");
     if (evaluated && evaluated > today) problems.push("the evaluation is in the future");
     if (!classes.length && !bad.length) notes.push("no truck classes");

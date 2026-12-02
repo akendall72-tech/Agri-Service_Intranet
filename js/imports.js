@@ -118,8 +118,8 @@ const TEMPLATES = {
   tools: () => toolTemplate(),
   certs: () => [
     CERT_COLUMNS,
-    ["Jordan Miller", "004217", "jordan.miller@example.com", "IV, V", "3/4/2025", "", "Casey Trainer"],
-    ["Sam Ruiz", "004388", "", "V", "8/19/2024", "8/19/2027", "Casey Trainer"]
+    ["Jordan Miller", "004217", "jordan.miller@example.com", "4, 5", "3/4/2025", "", "Casey Trainer"],
+    ["Sam Ruiz", "004388", "", "5", "8/19/2024", "8/19/2027", "Casey Trainer"]
   ],
   directory: () => [
     DIRECTORY_COLUMNS,
@@ -177,7 +177,9 @@ const EXPORTS = {
   // The starting list as it was uploaded, to correct and upload again. Cards from driving
   // tests recorded in Agri-Barn aren't on it: an upload never touches those.
   certs: () => [CERT_COLUMNS, ...certs.filter(c => c.source === "upload").map(c => [
-    c.operator_name, "", c.email || "", (c.truck_classes || []).map(k => String(k).replace(/^\s*class\s+/i, "")).join(", "),
+    // The classes as numbers, as the sheet is filled in: "Class IV" is 4.
+    c.operator_name, "", c.email || "", (c.truck_classes || []).map(k => CERT_ROMAN.indexOf(String(k).replace(/^\s*class\s+/i, "").trim().toUpperCase()) + 1)
+      .filter(n => n > 0).join(", "),
     usDate(c.evaluation_date), usDate(c.expiration_date), c.evaluator_name || ""
   ])],
   directory: () => [DIRECTORY_COLUMNS, ...directory.map(d =>
