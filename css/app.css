@@ -3788,9 +3788,9 @@ p.insp-help { margin: -2px 0 8px; font-size: 13px; }
 .cab-admin .badge.b-todo { background: color-mix(in srgb, var(--lit-amber) 18%, transparent); color: var(--lit-amber); }
 
 /* Admin → Programs (programs.js): the list, and the six choices that make one. */
-.pg .pg-new, .sk .pg-new { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 10px 16px; border-radius: 999px;
+.pg .pg-new, .sk .pg-new, .csx .pg-new { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 10px 16px; border-radius: 999px;
   background: var(--accent); color: #1B1430; border: 0; font: 700 14px system-ui, sans-serif; box-shadow: none; }
-.pg .pg-new:hover, .sk .pg-new:hover { filter: brightness(1.08); }
+.pg .pg-new:hover, .sk .pg-new:hover, .csx .pg-new:hover { filter: brightness(1.08); }
 .pg .pg-archived, .sk .pg-archived { margin: 0 0 0 auto; }
 .pg .cab-list td:first-child { min-width: 240px; }
 .pg-form { display: flex; flex-direction: column; gap: 16px; }
@@ -4452,3 +4452,70 @@ button.sk-stack .cab-chev { position: absolute; right: 16px; top: 50%; transform
 .cab-admin .sk-add input#skNewName { flex: 3 1 260px; max-width: none; }
 .cab-admin .sk-add input#skNewCategory { flex: 1 1 150px; max-width: 220px; }
 .sk-edit .fields { margin-bottom: 8px; }
+
+/* ---- Class Schedule in the cab look (class-schedule.js) ---- */
+.csx .sx-tile-value small { font-size: .5em; color: var(--cab-sub); font-weight: 500; }
+.csx .cs-flash .msg:empty { display: none; }
+.csx .cs-flash { margin: 0 0 8px; }
+.csx h4.cs-month { margin: 18px 0 8px; color: var(--accent); font: 600 11px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.csx h4.cs-month:first-of-type { margin-top: 4px; }
+.csx .cs-list { display: grid; gap: 10px; }
+.csx .cs-class { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 14px; align-items: start; margin: 0;
+  padding: 14px 16px; border: 1px solid var(--cab-edge); border-radius: 12px; background: rgba(255,255,255,.035); }
+.csx .cs-class:first-of-type { border-top: 1px solid var(--cab-edge); }
+.csx .cs-class.cs-just { animation: cs-just 2.4s ease-out; }
+@keyframes cs-just { from { border-color: var(--lit-green); background: color-mix(in srgb, var(--lit-green) 16%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .csx .cs-class.cs-just { animation: none; border-color: var(--lit-green); } }
+.csx .cs-date { width: 58px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px;
+  background: rgba(0,0,0,.25); text-align: center; overflow: hidden; }
+.csx .cs-date small { display: block; padding: 3px 0; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent);
+  font: 600 10.5px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+.csx .cs-date b { display: block; color: #fff; font: 600 24px/1.25 var(--font-cab); font-variant-numeric: tabular-nums; }
+.csx .cs-date i { display: block; padding-bottom: 4px; color: var(--cab-detail); font: 500 10.5px var(--font-mono); font-style: normal;
+  letter-spacing: .08em; text-transform: uppercase; }
+.csx .cs-draft .cs-date, .csx .cs-cancelled .cs-date { opacity: .55; }
+.csx .cs-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.csx .cs-title { color: #fff; font: 600 17px/1.25 var(--font-cab); letter-spacing: .03em; text-transform: uppercase; }
+.csx .cs-cancelled .cs-title { color: var(--cab-sub); text-decoration: line-through; }
+.csx .cab-tag.cs-tag-draft { --accent: var(--lit-amber); }
+.csx .cab-tag.cs-tag-off { --accent: var(--lit-red); }
+.csx .cab-tag.cs-tag-full { --accent: var(--lit-green); }
+.csx .cs-when { margin-top: 4px; color: #fff; font-size: 14px; }
+.csx .cs-where-line { color: var(--cab-sub); font-size: 13.5px; }
+.csx .cs-facts { margin-top: 2px; color: var(--cab-detail); font-size: 12.5px; }
+.csx .cs-facts:empty { display: none; }
+.csx .cs-seats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; color: var(--cab-sub); font-size: 13px; }
+.csx .cs-seats b { color: #fff; font-weight: 600; }
+.csx .cs-meter { display: inline-block; width: 110px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.csx .cs-meter i { display: block; height: 100%; width: calc(var(--p) * 1%); background: var(--lit-green);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--lit-green) 60%, transparent); }
+.csx .cg-line { margin-top: 6px; color: var(--cab-sub); }
+.csx .cs-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 130px; }
+.csx .cs-actions button { margin: 0; justify-content: center; }
+.csx .cs-roster, .csx .cs-history { margin-top: 8px; }
+.csx .cs-roster summary, .csx .cs-history summary { cursor: pointer; color: var(--lit-slate); font-size: 13px; font-weight: 600; }
+.csx .cs-roster .osr-roster { color: #fff; }
+.csx .cs-roster .osr-roster th { color: var(--cab-detail); border-bottom: 1px solid rgba(255,255,255,.12); background: none; }
+.csx .cs-roster .osr-roster td { border-bottom: 1px solid rgba(255,255,255,.07); }
+.csx .cs-roster .osr-roster a { color: var(--lit-slate); }
+.csx .cs-roster .osr-empty, .csx .cr-sub { color: var(--cab-sub); }
+.csx .cr-head { color: var(--cab-sub); }
+.csx button.tc-match { background: rgba(255,255,255,.05); color: #fff; border-color: var(--cab-edge); }
+.csx button.tc-match:hover { border-color: var(--accent); background: rgba(255,255,255,.08); }
+.csx button.tc-match span { color: var(--cab-sub); }
+.csx .cs-history li small { color: var(--cab-detail); }
+.csx .cs-history ul { color: var(--cab-sub); }
+@container (max-width: 700px) {
+  .csx .cs-class { grid-template-columns: 58px minmax(0, 1fr); }
+  .csx .cs-actions { grid-column: 2; flex-direction: row; flex-wrap: wrap; min-width: 0; }
+}
+/* The form, on its own: sections under small headings, the choices lit. */
+.csx .cs-form h4 { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); color: var(--accent);
+  font: 600 11px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.csx .cs-label { color: var(--cab-sub); }
+.csx .cs-where label { border-color: var(--cab-edge); background: rgba(255,255,255,.04); color: #fff; }
+.csx .cs-where label:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: #fff; }
+.csx label.cs-who-option { border-color: var(--cab-edge); background: rgba(255,255,255,.04); color: #fff; }
+.csx label.cs-who-option:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.csx .cs-who-option small { color: var(--cab-sub); }
+.csx .cs-save { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); }

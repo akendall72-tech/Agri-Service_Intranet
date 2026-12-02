@@ -10,6 +10,10 @@
 let scClasses = [], scError = null, scNotSetUp = false, scOlderLoaded = false;
 // The class open in the form: null for a new one.
 let scEditing = null;
+// "list": every class; "form": scheduling one, or changing scEditing.
+let scView = "list";
+// The class just saved, lit for a moment on the list.
+let scJust = null;
 // Rosters left open, so a redraw doesn't close them.
 const csOpenRosters = new Set();
 document.addEventListener("toggle", (event) => {
@@ -74,15 +78,19 @@ const scLocationZone = (id) => (allLocations.find(l => l.id === id) || {}).timez
 
 // ---- the page --------------------------------------------------------------------------------
 
-function renderClassSchedule() {
+// The page is in the cab look: the classes, and the form on its own behind
+// Schedule a class or Change. Another part of the page redrawing (a grade, a
+// registration) leaves a form being filled in alone; `force` redraws it.
+function renderClassSchedule(force) {
   const box = $("classSchedule");
   if (!box) return;
   if (scNotSetUp) {
     box.innerHTML = `<div class="card"><p class="error">Run migration 0122_class_schedule.sql in the SQL editor, then reload this page.</p></div>`;
     return;
   }
-  box.innerHTML = `${scFormHtml()}${scListHtml()}`;
-  scShowWhere();
+  if (scView === "form" && !force && $("scForm") && $("scForm").dataset.csFor === String(scEditing || "new")) return;
+  box.innerHTML = `<div class="sx cab-admin csx" style="${lit("slate")}">${scView === "form" ? scFormHtml() : scListHtml()}</div>`;
+  if (scView === "form") scShowWhere();
 }
 
 function scFormHtml() {
@@ -101,12 +109,16 @@ function scFormHtml() {
         <button type="button" class="ghost" data-cs-save="draft">Save draft</button>`
     : `<button type="button" data-cs-save="">Save changes</button>`;
 
-  return `<div class="card cs-form" id="scForm">
-      <h2>${c ? `Change ${esc(c.title)}` : "Schedule a class"}</h2>
+  return `<button type="button" class="cab-back" data-cs-back>${icon("chevronLeft", 16)}All classes</button>
+    <section class="sx-panel cs-form" id="scForm" data-cs-for="${esc(c ? c.id : "new")}" style="${lit(c ? "amber" : "slate")}">
+      <header><h3>${c ? `Change ${esc(c.title)}` : "Schedule a class"}</h3><span>${c ? (c.status === "draft" ? "Draft"
+        : c.status === "cancelled" ? "Cancelled" : esc(scDay(c.starts_on))) : "From the Course Catalog"}</span></header>
       <p class="note">${c && c.status === "scheduled"
-        ? "It's on the schedule: a change here moves it on the company calendar and the Open Seat Report too, and goes in its history."
+        ? "It's on the schedule: a change here moves it on the company calendar and the Open Seat Report too, tells the people registered, and goes in its history."
         : "A class on the schedule goes on the company calendar and the Open Seat Report straight away. A draft stays here until you put it on. "
           + "Schedule a class here or in UKG, not both, or it shows twice."}</p>
+
+      <h4>The course</h4>
       <div class="fields">
         <div class="wide"><label for="scCourse">Course</label>
           <select id="scCourse"><option value="">Pick a course from the catalog</option>
@@ -115,14 +127,25 @@ function scFormHtml() {
               `<option value="${esc(k.id)}"${k.id === v.course_id ? " selected" : ""}>${esc(k.title)}</option>`).join("")}</optgroup>`).join("")}
           </select>
           <p class="note" id="scCourseNote"></p></div>
+        <div><label for="scHours">Training hours</label><input id="scHours" type="number" min="0" max="1000" step="0.5" inputmode="decimal"
+          value="${esc(v.training_hours ?? "")}"><p class="note">From the catalog. Change it here for this class only.</p></div>
+        <div data-feature="agco"><span class="cs-label">AGCO</span><label class="tc-check" for="scAgco"><input id="scAgco" type="checkbox"${v.counts_for_agco ? " checked" : ""}> Counts as AGCO credit</label></div>
+        <div><label for="scInstructor">Instructor (optional)</label><input id="scInstructor" maxlength="200" value="${esc(v.instructor)}"></div>
+      </div>
+
+      <h4>When</h4>
+      <div class="fields">
         <div><label for="scFirst">First day</label><input id="scFirst" type="date" value="${esc(v.starts_on)}"></div>
         <div><label for="scLast">Last day</label><input id="scLast" type="date" value="${esc(v.ends_on)}">
           <p class="note">The same as the first day for a one-day class.</p></div>
         <div><label for="scStart">Starts</label><input id="scStart" type="time" step="900" value="${esc(hhmm(v.start_time))}"></div>
         <div><label for="scEnd">Ends</label><input id="scEnd" type="time" step="900" value="${esc(hhmm(v.end_time))}">
           <p class="note">Each day, on the clock where it's held.</p></div>
-        <div class="wide"><span class="cs-label" id="scWhereLabel">Where</span>
-          <div class="seg cs-where" role="radiogroup" aria-labelledby="scWhereLabel">
+      </div>
+
+      <h4>Where</h4>
+      <div class="fields">
+        <div class="wide"><div class="seg cs-where" role="radiogroup" aria-label="Where it's held">
             ${[["location", "At a location"], ["venue", "Somewhere else"], ["online", "Online"]].map(([w, label]) =>
               `<label><input type="radio" name="scWhere" value="${w}"${w === where ? " checked" : ""}> ${label}</label>`).join("")}
           </div></div>
@@ -141,24 +164,27 @@ function scFormHtml() {
           <p class="note">Add it when you have it. The calendar shows the class as online either way.</p></div>
         <div data-cs-where="venue online"><label for="scZone">Time zone</label>
           <select id="scZone">${zoneOptions(v.timezone)}</select></div>
-        <div><label for="scInstructor">Instructor (optional)</label><input id="scInstructor" maxlength="200" value="${esc(v.instructor)}"></div>
+      </div>
+
+      <h4>Seats and registering</h4>
+      <div class="fields">
         <div><label for="scSeats">Seats</label><input id="scSeats" type="number" min="1" max="500" step="1" inputmode="numeric" value="${esc(v.seats)}"></div>
         <div><label for="scRegisterBy">Register by (optional)</label><input id="scRegisterBy" type="date" value="${esc(v.register_by || "")}"></div>
-        <div><label for="scHours">Training hours</label><input id="scHours" type="number" min="0" max="1000" step="0.5" inputmode="decimal"
-          value="${esc(v.training_hours ?? "")}"><p class="note">From the catalog. Change it here for this class only.</p></div>
-        <div data-feature="agco"><span class="cs-label">AGCO</span><label class="tc-check" for="scAgco"><input id="scAgco" type="checkbox"${v.counts_for_agco ? " checked" : ""}> Counts as AGCO credit</label></div>
         <div class="wide"><span class="cs-label" id="scWhoLabel">Who can register</span>
           <div class="cs-who" role="radiogroup" aria-labelledby="scWhoLabel">
             ${SC_WHO.map(([w, label, says]) => `<label class="cs-who-option"><input type="radio" name="scWho" value="${w}"${w === v.registration ? " checked" : ""}>
               <span><b>${label}</b><small>${says}</small></span></label>`).join("")}
-          </div>
-          <p class="note">Registering in the app comes next. The setting is kept with the class until then, and you can change it any time.</p></div>
+          </div></div>
+      </div>
+
+      <h4>Details</h4>
+      <div class="fields">
         <div class="wide"><label for="scDetails">Details (optional)</label>
           <textarea id="scDetails" rows="3" maxlength="4000" placeholder="What to bring, where to park">${esc(v.details)}</textarea>
           <p class="note">Shown on the calendar, with the instructor, hours and seats.</p></div>
       </div>
-      <div class="row">${buttons}${c ? `<button type="button" class="ghost" data-cs-act="new">Stop changing it</button>` : ""}<span class="msg"></span></div>
-    </div>`;
+      <div class="row cs-save">${buttons}<button type="button" class="ghost" data-cs-back>${c ? "Stop changing it" : "Cancel"}</button><span class="msg"></span></div>
+    </section>`;
 }
 
 // Only the boxes for where it's held show.
@@ -184,21 +210,74 @@ function scCourseNote() {
 }
 
 function scListHtml() {
-  if (scError && !scNotSetUp) return `<div class="card"><p class="error">${esc(scError)}</p></div>`;
+  if (scError && !scNotSetUp) return `<section class="sx-panel"><p class="error">${esc(scError)}</p></section>`;
   const today = tcToday();
   const order = (a, b) => (a.starts_on + a.start_time).localeCompare(b.starts_on + b.start_time) || a.title.localeCompare(b.title);
   const coming = scClasses.filter(c => c.status !== "cancelled" && c.ends_on >= today).sort(order);
   const done = scClasses.filter(c => c.status === "cancelled" || c.ends_on < today).sort((a, b) => order(b, a));
-  return `<div class="card">
-      <h2>Coming up</h2>
-      ${coming.length ? coming.map(scClassHtml).join("")
-        : `<p class="note">Nothing on the schedule yet. Pick a course above to put the first class on.</p>`}
+  const onSchedule = coming.filter(c => c.status === "scheduled"), drafts = coming.filter(c => c.status === "draft");
+  const docs = onSchedule.map(c => crClass(c.id)).filter(Boolean);
+  const seats = onSchedule.reduce((n, c) => n + (Number(c.seats) || 0), 0);
+  const taken = docs.reduce((n, d) => n + (d.registered || 0), 0);
+  const waiting = docs.reduce((n, d) => n + (d.waitlist || []).length, 0);
+  const toGrade = cgLists().toGrade.length;
+  const next = onSchedule[0];
+  return `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">Training · Planning</span>
+        <h2>The classes ${esc(companyName())} puts on</h2>
+        <p>One on the schedule is on the company calendar and the Open Seat Report straight away; a draft stays here until
+          you put it on. <b>Change</b> a class to move it, and the calendar, the report and the people registered follow.</p>
+      </div>
+      <button type="button" class="pg-new" data-cs-act="new">${icon("plus", 17)}Schedule a class</button>
+    </section>
+    <div class="sx-tiles" style="--n:4">
+      ${cabTile("Coming up", sxNum(onSchedule.length), next ? `Next: ${esc(scDay(next.starts_on))}` : "Nothing scheduled", { colour: "slate" })}
+      ${cabTile("Seats taken", seats ? `${sxNum(taken)}<small> / ${sxNum(seats)}</small>` : "0", waiting ? `${waiting} on waitlists` : "Across the classes coming up", { colour: "green" })}
+      ${cabTile("Drafts", sxNum(drafts.length), "Not on the calendar yet", { colour: "amber" })}
+      ${cabTile("To grade", sxNum(toGrade), toGrade ? "Classes that have started" : "Every class graded",
+        { colour: toGrade ? "red" : "teal", data: `data-tx-go="grades"`, hot: toGrade > 0 })}
     </div>
-    <div class="card">
-      <h2>Past and cancelled</h2>
-      ${done.length ? done.map(scClassHtml).join("") : `<p class="note">${scOlderLoaded ? "None yet." : `None in the last ${SC_DAYS} days.`}</p>`}
+    <section class="sx-panel" style="${lit("slate")}">
+      <header><h3>Coming up</h3><span>${coming.length}</span></header>
+      <div class="row cs-flash"><span class="msg" id="scListMsg" role="status"></span></div>
+      ${coming.length ? scByMonth(coming)
+        : `<p class="sx-empty">Nothing on the schedule yet. <b>Schedule a class</b> puts the first one on.</p>`}
+    </section>
+    <section class="sx-panel" style="${lit("steel")}">
+      <header><h3>Past and cancelled</h3><span>${done.length}</span></header>
+      ${done.length ? `<div class="cs-list">${done.map(scClassHtml).join("")}</div>`
+        : `<p class="sx-empty">${scOlderLoaded ? "None yet." : `None in the last ${SC_DAYS} days.`}</p>`}
       ${scOlderLoaded ? "" : showOlderHtml("classes", "Show older classes", `Showing classes that ended in the last ${SC_DAYS} days.`)}
-    </div>`;
+    </section>
+    <section class="sx-panel" style="${lit("steel")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>On the schedule</dt><dd>On the company calendar and the Open Seat Report at once, where people register
+          as the class allows. Schedule a class here or in UKG, not both, or it shows twice.</dd></div>
+        <div><dt>Drafts</dt><dd>Kept here only, to finish later. <b>Put it on the schedule</b> when it's ready.</dd></div>
+        <div><dt>Changes</dt><dd>Moving a class moves it everywhere and tells the people registered; each change goes in
+          its history.</dd></div>
+        <div><dt>Cancel</dt><dd>Takes a class off the calendar and the report, and <b>Put back on the schedule</b> brings it
+          back. Delete is for one made by mistake.</dd></div>
+        <div><dt>Grades</dt><dd>Once a class starts, <b>Grade</b> on it opens Grade Classes, where it goes on everyone's
+          training record.</dd></div>
+      </dl>
+    </section>`;
+}
+
+// The classes coming up, under each month.
+function scByMonth(list) {
+  const months = [];
+  list.forEach(c => {
+    const key = c.starts_on.slice(0, 7);
+    let m = months.find(x => x.key === key);
+    if (!m) months.push(m = { key, items: [] });
+    m.items.push(c);
+  });
+  return months.map(m => `<h4 class="cs-month">${esc(dateOnly(m.key + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" }))}</h4>
+    <div class="cs-list">${m.items.map(scClassHtml).join("")}</div>`).join("");
 }
 
 function scClassHtml(c) {
@@ -206,7 +285,7 @@ function scClassHtml(c) {
   const doc = c.status === "scheduled" ? crClass(c.id) : null;
   const day = dateOnly(c.starts_on);
   const past = c.ends_on < tcToday();
-  const facts = [`${c.seats} ${c.seats === 1 ? "seat" : "seats"}`, c.register_by && `Register by ${scDay(c.register_by)}`,
+  const facts = [c.register_by && `Register by ${scDay(c.register_by)}`,
     scWhoLabel(c.registration), c.training_hours != null && `${tcHours(c.training_hours)} training ${Number(c.training_hours) === 1 ? "hour" : "hours"}`,
     c.counts_for_agco && "AGCO credit", c.instructor && `Instructor: ${c.instructor}`].filter(Boolean);
   const actions = c.status === "scheduled" ? `${cgButtonHtml(c)}<button type="button" class="pdf" data-cs-edit="${esc(c.id)}">Change</button>
@@ -216,23 +295,29 @@ function scClassHtml(c) {
     : `${past ? "" : `<button type="button" class="pdf" data-cs-restore="${esc(c.id)}">Put back on the schedule</button>`}
       <button type="button" class="pdf" data-cs-delete="${esc(c.id)}">Delete</button>`;
   const history = (c.changes || []).slice().reverse();
-  return `<div class="cs-class${c.status === "scheduled" ? "" : " cs-" + c.status}${c.id === scEditing ? " cs-open" : ""}" data-cs-class="${esc(c.id)}">
-      <div class="cs-date" aria-hidden="true"><small>${day.toLocaleDateString("en-US", { month: "short" })}</small><b>${day.getDate()}</b></div>
+  const registered = doc ? doc.registered || 0 : 0;
+  const full = doc && registered >= c.seats;
+  return `<div class="cs-class${c.status === "scheduled" ? "" : " cs-" + c.status}${c.id === scJust ? " cs-just" : ""}" data-cs-class="${esc(c.id)}">
+      <div class="cs-date" aria-hidden="true"><small>${day.toLocaleDateString("en-US", { month: "short" })}</small><b>${day.getDate()}</b>
+        <i>${day.toLocaleDateString("en-US", { weekday: "short" })}</i></div>
       <div class="cs-main">
-        <b class="cs-title">${esc(c.title)}</b>
-        ${c.status === "draft" ? ` <span class="badge b-none">Draft, not on the calendar</span>` : ""}
-        ${c.status === "cancelled" ? ` <span class="badge b-expired">Cancelled</span>` : ""}
-        <div class="note">${esc(scWhen(c))} · ${esc(scPlace(c))}${c.is_online && !c.meeting_url ? " (link to follow)" : ""}</div>
-        <div class="note">${facts.map(esc).join(" · ")}</div>
+        <div class="cs-head"><b class="cs-title">${esc(c.title)}</b>
+          ${c.status === "draft" ? `<span class="cab-tag cs-tag-draft">Draft · not on the calendar</span>` : ""}
+          ${c.status === "cancelled" ? `<span class="cab-tag cs-tag-off">Cancelled</span>` : ""}
+          ${doc && full ? `<span class="cab-tag cs-tag-full">Full</span>` : ""}</div>
+        <div class="cs-when">${esc(scWhen(c))}</div>
+        <div class="cs-where-line">${esc(scPlace(c))}${c.is_online && !c.meeting_url ? " (link to follow)" : ""}</div>
+        <div class="cs-facts">${facts.map(esc).join(" · ")}</div>
+        ${doc ? `<div class="cs-seats"><span class="cs-meter" style="--p:${Math.min(100, Math.round(registered / Math.max(1, c.seats) * 100))}"><i></i></span>
+          <b>${registered} of ${plural(c.seats, "seat")} taken</b>${(doc.waitlist || []).length ? ` · ${doc.waitlist.length} on the waitlist` : ""}</div>`
+          : `<div class="cs-seats"><b>${plural(c.seats, "seat")}</b></div>`}
         ${cgSummaryHtml(c)}
-        ${doc ? `<div class="note cs-taken"><b>${doc.registered} of ${c.seats} registered</b>${(doc.waitlist || []).length
-          ? ` · ${doc.waitlist.length} on the waitlist` : ""}</div>
-        <details class="cs-roster" data-cs-roster="${esc(c.id)}"${csOpenRosters.has(c.id) ? " open" : ""}>
+        ${doc ? `<details class="cs-roster" data-cs-roster="${esc(c.id)}"${csOpenRosters.has(c.id) ? " open" : ""}>
           <summary>Roster</summary>${crRosterHtml(doc)}</details>` : ""}
         ${history.length ? `<details class="cs-history"><summary>History (${history.length})</summary><ul>${history.map(h =>
           `<li><span>${esc(h.what)}</span><small>${esc(h.by || "")}${h.by ? " · " : ""}${esc(newsDate(String(h.at).slice(0, 10)))}</small></li>`).join("")}</ul></details>` : ""}
       </div>
-      <div class="row cs-actions">${actions}</div>
+      <div class="cs-actions">${actions}</div>
     </div>`;
 }
 
@@ -282,7 +367,7 @@ async function scReload() {
   const [, , reports] = await Promise.all([loadScheduledClasses(), loadEvents(), db.from("training_reports").select("*")]);
   if (!reports.error) trainingReports = Object.fromEntries((reports.data || []).map(r => [r.id, r]));
   await loadClassRegistrations();
-  renderClassSchedule();
+  renderClassSchedule(true);
   safely(renderEvents);
 }
 
@@ -303,11 +388,16 @@ async function scSave(button, status) {
   // Moving a class tells the people on it (0123).
   notify("class_notices", data[0].id);
   scEditing = null;
+  scView = "list";
+  scJust = data[0].id;
   await scReload();
-  const on = status === "draft" ? "Saved as a draft. It isn't on the calendar until you put it on the schedule."
+  const on = status === "draft" ? `${row.title} is saved as a draft. It isn't on the calendar until you put it on the schedule.`
     : status === "scheduled" ? `${row.title} is on the schedule, the company calendar and the Open Seat Report.`
-    : "Saved. The calendar and the Open Seat Report follow.";
-  speak($("scForm"), on, false);
+    : `${row.title} is saved. The calendar and the Open Seat Report follow.`;
+  if ($("scListMsg")) speak($("scListMsg").parentElement, on, false);
+  const saved = document.querySelector(`[data-cs-class="${data[0].id}"]`);
+  if (saved) saved.scrollIntoView({ block: "center" });
+  setTimeout(() => { scJust = null; }, 0);
 }
 
 async function scSetStatus(id, status) {
@@ -319,8 +409,9 @@ async function scSetStatus(id, status) {
 
 function scEdit(id) {
   scEditing = id;
-  renderClassSchedule();
-  $("scForm").scrollIntoView({ block: "start" });
+  scView = "form";
+  renderClassSchedule(true);
+  window.scrollTo(0, 0);
   $("scCourse").focus();
 }
 
@@ -341,7 +432,8 @@ document.addEventListener("click", async (event) => {
   const t = event.target;
   const save = t.closest("[data-cs-save]");
   if (save) return scSave(save, save.dataset.csSave || null);
-  if (t.closest('[data-cs-act="new"]')) { scEditing = null; return renderClassSchedule(); }
+  if (t.closest('[data-cs-act="new"]')) return scEdit(null);
+  if (t.closest("[data-cs-back]")) { scEditing = null; scView = "list"; renderClassSchedule(true); return window.scrollTo(0, 0); }
   const edit = t.closest("[data-cs-edit]");
   if (edit) return scEdit(edit.dataset.csEdit);
   // From the Event Center: a class's calendar entry is changed on the class.
@@ -367,7 +459,7 @@ document.addEventListener("click", async (event) => {
     if (!c || !confirm(`Delete ${c.title} on ${scDay(c.starts_on)}${c.status === "cancelled" ? ", and its history" : ""}? This can't be undone.`)) return;
     const { data, error } = await db.from("scheduled_classes").delete().eq("id", c.id).select("id");
     if (error || !(data || []).length) return alert(error ? error.message : "Not deleted: only the Training Manager deletes classes.");
-    if (scEditing === c.id) scEditing = null;
+    if (scEditing === c.id) { scEditing = null; scView = "list"; }
     await scReload();
   }
 });
