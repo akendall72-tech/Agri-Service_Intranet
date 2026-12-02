@@ -29,12 +29,19 @@ function hrView() {
   const updated = handbook && handbook.updated_at
     ? `Updated ${new Date(handbook.updated_at).toLocaleDateString()}` : "";
   const attention = mycNeedingAttention();
-  return hero("HR", "Your pay calendar, your certifications and the employee handbook.") + linkGrid(
-      `<button type="button" class="link-card" data-view="payroll"
+  // A company that hasn't uploaded a payroll calendar has none to show: its
+  // people don't see the card at all, and its owners see where it's set up.
+  const payrollCard = payroll.length
+    ? `<button type="button" class="link-card" data-view="payroll"
         style="width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer">
         <span class="well red">${icon("calendar")}</span>
         <span><b>Payroll Calendar</b><span>Days until payday, every pay period, and the paid holidays.</span>
           <span class="go">Open the calendar &rarr;</span></span></button>`
+    : isOwner() ? `<div class="card"><b>Payroll Calendar</b><p class="note" style="margin-bottom:0">Not set up, so nobody else
+        sees it. Upload your payroll calendar on Admin → Payroll and it shows here for everyone.</p></div>` : "";
+  return hero("HR", payroll.length ? "Your pay calendar, your certifications and the employee handbook."
+    : "Your certifications, your inventory and the employee handbook.") + linkGrid(
+      payrollCard
     + (handbook && handbookURL
       ? `<a class="link-card" href="${esc(handbookURL)}" target="_blank" rel="noopener">
           <span class="well green">${icon("doc")}</span>
