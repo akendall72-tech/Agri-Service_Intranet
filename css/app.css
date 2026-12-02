@@ -4582,3 +4582,56 @@ button.sk-stack .cab-chev { position: absolute; right: 16px; top: 50%; transform
   .tvx .tv-catrow:first-of-type { border-top: 0; }
   .tvx .tv-catrow [data-tv-cat-add] { grid-column: auto; }
 }
+
+/* ---- The Event Center's calendar (events.js): six weeks from a Monday on a slate card, as the app
+   shows it; each day its events in their kinds' colours, dots on a narrow screen. ---- */
+.ev-modes { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 14px; border-radius: 999px;
+  background: linear-gradient(var(--cab-top), var(--cab-bottom)); border: 1px solid var(--cab-edge); }
+button.ev-mode { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 7px 16px; border: 0; border-radius: 999px;
+  background: none; box-shadow: none; color: var(--cab-sub); font: 600 13.5px var(--font-cab); letter-spacing: .06em; text-transform: uppercase; }
+button.ev-mode:hover { background: rgba(255,255,255,.07); color: #fff; }
+button.ev-mode.on, button.ev-mode.on:hover { background: var(--lit-red); color: #1B0A0E; }
+button.ev-mode:focus-visible { outline: 2px solid var(--lit-red); outline-offset: 2px; }
+.ev-cal { padding: 14px 14px 12px; border-radius: 14px; border: 1px solid var(--cab-edge); color: #fff;
+  background: linear-gradient(var(--cab-top), var(--cab-bottom)); box-shadow: 0 4px 14px rgba(20,28,34,.2); }
+.ev-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+button.ev-cal-nav { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 0; padding: 0;
+  border-radius: 10px; border: 1px solid var(--cab-edge); background: rgba(255,255,255,.04); color: #fff; box-shadow: none; }
+button.ev-cal-nav:hover { background: rgba(255,255,255,.1); border-color: var(--accent); }
+.ev-cal-range { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.ev-cal-range b { font: 600 18px var(--font-cab); letter-spacing: .06em; text-transform: uppercase; }
+button.ev-cal-back { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent);
+  font-size: 12.5px; font-weight: 600; }
+button.ev-cal-back:hover { background: none; text-decoration: underline; }
+.ev-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ev-cal-wd { padding: 2px 0 4px; text-align: center; color: var(--cab-detail); font: 600 10.5px var(--font-mono);
+  letter-spacing: .12em; text-transform: uppercase; }
+.ev-cal-wd.weekend { opacity: .7; }
+button.ev-cal-day { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; min-width: 0;
+  min-height: 84px; margin: 0; padding: 6px; border-radius: 9px; border: 1px solid rgba(255,255,255,.06);
+  background: rgba(255,255,255,.03); box-shadow: none; color: #fff; text-align: left; font-weight: 400; }
+button.ev-cal-day.weekend { background: rgba(0,0,0,.12); }
+button.ev-cal-day:hover { border-color: rgba(255,255,255,.22); background: rgba(255,255,255,.07); }
+button.ev-cal-day.past { opacity: .55; }
+button.ev-cal-day.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); opacity: 1;
+  box-shadow: 0 0 0 1px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+button.ev-cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ev-cal-num { align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px;
+  padding: 0 5px; border-radius: 999px; font: 600 13px var(--font-cab); letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+.ev-cal-day.today .ev-cal-num { background: var(--accent); color: #1B0A0E; box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
+.ev-cal-chips { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ev-cal-chips i { display: block; overflow: hidden; padding: 2px 6px; border-radius: 5px; font-style: normal; font-size: 11.5px;
+  line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; color: #fff;
+  background: color-mix(in srgb, var(--accent) 26%, transparent); border-left: 3px solid var(--accent); }
+.ev-cal-chips i.more { background: none; border: 0; padding: 0 2px; color: var(--cab-sub); }
+.ev-cal + .group-title { margin-top: 22px; }
+@container (max-width: 640px) {
+  .ev-cal { padding: 12px 8px 10px; }
+  button.ev-cal-day { min-height: 54px; align-items: center; padding: 4px 2px; }
+  .ev-cal-num { align-self: center; }
+  .ev-cal-chips { flex-direction: row; justify-content: center; gap: 3px; }
+  .ev-cal-chips i { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; font-size: 0; background: var(--accent);
+    box-shadow: 0 0 5px color-mix(in srgb, var(--accent) 60%, transparent); }
+  .ev-cal-chips i:nth-child(n+4), .ev-cal-chips i.more { display: none; }
+  .ev-cal-num { font-size: 12px; }
+}

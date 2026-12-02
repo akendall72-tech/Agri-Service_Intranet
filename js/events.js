@@ -529,9 +529,34 @@ const eventTakesSignups = (e) => e.enrollment === "open" || e.enrollment === "pr
 // The venue's date of an event, for the calendar-page block.
 const eventDay = (e) => dateOnly(isoToWall(e.starts_at, e.timezone || "America/Boise").slice(0, 10));
 
+// The Event Center: a six-week calendar, as the app has it, or the list of
+// what's coming up, month by month. Which one is remembered in this browser.
+let evMode = (() => { try { return localStorage.getItem("agribarn.eventsMode") || "calendar"; } catch { return "calendar"; } })();
+// The Monday the six weeks start on and the day picked (YYYY-MM-DD); this
+// week's and today's while they're null.
+let evFirstDay = null, evPicked = null;
+const EV_WEEKS = 6;
+const evYmd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const evAddDays = (ymd, n) => { const d = dateOnly(ymd); d.setDate(d.getDate() + n); return evYmd(d); };
+// Weeks start on Monday, as the company's reminders and the app's calendar do.
+const evMondayOf = (ymd) => evAddDays(ymd, -((dateOnly(ymd).getDay() + 6) % 7));
+
+// The days an event is on, by the venue's clock as everything here is: its day,
+// or each day of an all-day run (a couple of months at most, against a typo).
+function eventDayKeys(e) {
+  const zone = e.timezone || "America/Boise";
+  const first = isoToWall(e.starts_at, zone).slice(0, 10);
+  if (!e.all_day) return [first];
+  const last = isoToWall(eventEnd(e), zone).slice(0, 10);
+  const keys = [];
+  for (let d = first; d <= last && keys.length < 62; d = evAddDays(d, 1)) keys.push(d);
+  return keys;
+}
+
 function eventsView() {
-  const upcoming = companyEvents
-    .filter(e => e.is_published && !eventIsPast(e))
+  const published = companyEvents.filter(e => e.is_published);
+  const upcoming = published
+    .filter(e => !eventIsPast(e))
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 
   const head = hero("Event Center",
@@ -541,8 +566,12 @@ function eventsView() {
     return head + `<div class="ev"><div class="ev-card ev-note" style="${lit("red")}"><b>Events couldn't be loaded</b>
       <p>Try again in a minute.</p></div></div>`;
   }
+  const modes = `<div class="ev-modes" role="tablist" aria-label="How to show the events">${[["calendar", "Calendar", "calendar"], ["list", "List", "list"]]
+    .map(([m, label, glyph]) => `<button type="button" role="tab" class="ev-mode${evMode === m ? " on" : ""}" data-ev-mode="${m}"
+      aria-selected="${evMode === m}">${icon(glyph, 15)}${label}</button>`).join("")}</div>`;
+  if (evMode === "calendar") return head + `<div class="ev">${modes}${evCalendarHtml(published, upcoming)}</div>`;
   if (!upcoming.length) {
-    return head + `<div class="ev"><div class="ev-card ev-note" style="${lit("red")}"><b>Nothing coming up</b>
+    return head + `<div class="ev">${modes}<div class="ev-card ev-note" style="${lit("red")}"><b>Nothing coming up</b>
       <p>New events show up here as soon as they're posted.</p></div></div>`;
   }
 
@@ -554,10 +583,93 @@ function eventsView() {
     months[months.length - 1].events.push(e);
   });
 
-  return head + `<div class="ev">` + months.map(m => `
+  return head + `<div class="ev">${modes}` + months.map(m => `
     <div class="group-title">${esc(m.label)}<span class="ev-count">${m.events.length} ${m.events.length === 1 ? "event" : "events"}</span></div>
     <div class="ev-list">${m.events.map(eventRowHtml).join("")}</div>`).join("") + `</div>`;
 }
+
+// Six weeks from a Monday, each day with its events in their kind's colour;
+// the day picked lists its events underneath, or the next thing coming up.
+function evCalendarHtml(published, upcoming) {
+  const today = evYmd(new Date()), thisWeek = evMondayOf(today);
+  const first = evFirstDay || thisWeek;
+  const days = Array.from({ length: EV_WEEKS * 7 }, (_, i) => evAddDays(first, i));
+  const last = days[days.length - 1];
+  const picked = evPicked && days.includes(evPicked) ? evPicked : days.includes(today) ? today : first;
+  const byDay = new Map();
+  published.forEach(e => eventDayKeys(e).forEach(k => {
+    if (k < first || k > last) return;
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(e);
+  }));
+  // All-day ones first, then by when they start.
+  byDay.forEach(list => list.sort((a, b) => (b.all_day - a.all_day) || (new Date(a.starts_at) - new Date(b.starts_at))));
+  const say = (ymd, options) => dateOnly(ymd).toLocaleDateString("en-US", options);
+  const range = `${say(first, { month: "short", day: "numeric" })} – ${say(last, { month: "short", day: "numeric",
+    ...(last.slice(0, 4) !== today.slice(0, 4) || first.slice(0, 4) !== last.slice(0, 4) ? { year: "numeric" } : {}) })}`;
+
+  const cell = (d) => {
+    const list = byDay.get(d) || [];
+    const n = Number(d.slice(8, 10));
+    const classes = ["ev-cal-day", d < today && "past", d === today && "today", d === picked && "on",
+      [5, 6].includes((dateOnly(d).getDay() + 6) % 7) && "weekend"].filter(Boolean).join(" ");
+    return `<button type="button" class="${classes}" data-ev-day="${d}" aria-pressed="${d === picked}"
+        aria-label="${esc(say(d, { weekday: "long", month: "long", day: "numeric" }))}${list.length ? `, ${list.length} ${list.length === 1 ? "event" : "events"}` : ""}">
+      <span class="ev-cal-num">${n === 1 ? esc(say(d, { month: "short" })) + " 1" : n}</span>
+      <span class="ev-cal-chips">${list.slice(0, 3).map(e => `<i style="${eventAccent(e)}">${esc(e.title)}</i>`).join("")}${
+        list.length > 3 ? `<i class="more">+${list.length - 3} more</i>` : ""}</span>
+    </button>`;
+  };
+
+  const dayEvents = byDay.get(picked) || [];
+  const next = upcoming[0];
+  return `<div class="ev-cal" style="${lit("red")}">
+      <div class="ev-cal-head">
+        <button type="button" class="ev-cal-nav" data-ev-shift="-1" aria-label="Earlier weeks">${icon("chevronLeft", 18)}</button>
+        <div class="ev-cal-range"><b>${esc(range)}</b>${first !== thisWeek
+          ? `<button type="button" class="ev-cal-back" data-ev-thisweek>Back to this week</button>` : ""}</div>
+        <button type="button" class="ev-cal-nav" data-ev-shift="1" aria-label="Later weeks">${icon("chevronRight", 18)}</button>
+      </div>
+      <div class="ev-cal-grid">
+        ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w, i) => `<span class="ev-cal-wd${i > 4 ? " weekend" : ""}" aria-hidden="true">${w}</span>`).join("")}
+        ${days.map(cell).join("")}
+      </div>
+    </div>
+    <div class="group-title">${esc(say(picked, { weekday: "long", month: "long", day: "numeric" }))}${
+      dayEvents.length > 1 ? `<span class="ev-count">${dayEvents.length} events</span>` : ""}</div>
+    ${dayEvents.length ? `<div class="ev-list">${dayEvents.map(eventRowHtml).join("")}</div>`
+      : `<div class="ev-card ev-note" style="${next ? eventAccent(next) : lit("red")}"><b>Nothing on this day</b>
+        ${next ? `<p><button type="button" class="ev-link" data-view="event" data-event="${esc(next.id)}">Next up: ${esc(next.title)},
+          ${esc(eventDay(next).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }))} &rsaquo;</button></p>`
+          : `<p>New events show up here as soon as they're posted.</p>`}</div>`}`;
+}
+
+// Redraws the Event Center where it is, rather than back at the top.
+function evRedraw() {
+  const y = window.scrollY;
+  showView("events");
+  window.scrollTo(0, y);
+}
+
+document.addEventListener("click", (event) => {
+  const t = event.target;
+  const mode = t.closest("[data-ev-mode]");
+  if (mode) {
+    evMode = mode.dataset.evMode;
+    try { localStorage.setItem("agribarn.eventsMode", evMode); } catch { /* private window: this visit only */ }
+    return evRedraw();
+  }
+  const shift = t.closest("[data-ev-shift]");
+  if (shift) {
+    const today = evYmd(new Date());
+    evFirstDay = evAddDays(evFirstDay || evMondayOf(today), Number(shift.dataset.evShift) * EV_WEEKS * 7);
+    evPicked = evFirstDay <= today && today <= evAddDays(evFirstDay, EV_WEEKS * 7 - 1) ? today : evFirstDay;
+    return evRedraw();
+  }
+  if (t.closest("[data-ev-thisweek]")) { evFirstDay = null; evPicked = null; return evRedraw(); }
+  const day = t.closest("[data-ev-day]");
+  if (day) { evPicked = day.dataset.evDay; return evRedraw(); }
+});
 
 function eventRowHtml(e) {
   const d = eventDay(e);
