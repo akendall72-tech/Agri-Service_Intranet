@@ -132,8 +132,8 @@ function myCertsView() {
     ${mycEditing ? mycFormHtml() : ""}
     <div class="cab-heading">Company certifications</div>
     <div class="inv-list">
-      ${row({ button: `data-view="forklift"`, icon: "forklift", title: "Forklift", ...forklift })}
-      ${row({ button: `data-view="rigging"`, icon: "rigging", title: "Crane & rigging", ...craneRow })}
+      ${companyHas("forklift_certification") ? row({ button: `data-view="forklift"`, icon: "forklift", title: "Forklift", ...forklift }) : ""}
+      ${companyHas("crane_qualification") ? row({ button: `data-view="rigging"`, icon: "rigging", title: "Crane & rigging", ...craneRow }) : ""}
       ${epaHeld
         ? row({ icon: "safety", title: "EPA 609", line: epaLine, tag: "Certified", tint: "green",
             after: mycEpa && mycEpa.photo_path ? `<button type="button" class="ghost myc-view" data-myc-epa>View certificate</button>` : "" })

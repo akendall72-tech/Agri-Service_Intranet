@@ -192,30 +192,33 @@ function renderSafetyOverview() {
   const delta = last30 - prior30;
   const briefPct = brief && brief.expected ? Math.round(brief.passed / brief.expected * 100) : 0;
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  // What the company uses (0176): a feature that's switched off has no tiles, panels or to-dos here.
+  const has = { reports: companyHas("safety_reports"), desk: companyHas("safety_desk"),
+    fork: companyHas("forklift_certification"), crane: companyHas("crane_qualification") };
 
   const attention = [
-    waiting.length && [`${waiting.length} Safety Report${waiting.length === 1 ? "" : "s"} to approve`, "safetyreports", "megaphone", "amber"],
-    follow && [`${follow} asking for a follow-up`, "safetyreports", "phone", "amber"],
+    has.reports && waiting.length && [`${waiting.length} Safety Report${waiting.length === 1 ? "" : "s"} to approve`, "safetyreports", "megaphone", "amber"],
+    has.reports && follow && [`${follow} asking for a follow-up`, "safetyreports", "phone", "amber"],
     liftWaiting.length && [`${liftWaiting.length} lift plan${liftWaiting.length === 1 ? "" : "s"} waiting for approval`, "plans", "rigging", "amber"],
     // The Safety Manager's required operators (0100, 0102) who don't hold it.
-    ...[["forklift", "fkrequired", "forklift"], ["crane", "crrequired", "rigging"]].map(([kind, go, ic]) => {
+    ...[["forklift", "fkrequired", "forklift"], ["crane", "crrequired", "rigging"]].filter(([kind]) => kind === "forklift" ? has.fork : has.crane).map(([kind, go, ic]) => {
       const n = reqNotMet(kind).length;
       return n && [`${n} required ${kind} operator${n === 1 ? " isn't" : "s aren't"} ${reqKinds[kind].met}`, go, ic, "red"];
     }),
     // Passed the online course and waiting for their driving test (0093): red
     // once anyone is in their last three days.
     (() => {
-      const due = fkWaiting.filter(r => !r.ran_out);
+      const due = has.fork ? fkWaiting.filter(r => !r.ran_out) : [];
       if (!due.length) return 0;
       const day0 = new Date(); day0.setHours(0, 0, 0, 0);
       const close = due.filter(r => Math.round((fkDay(r.last_day) - day0) / 86400000) <= 3).length;
       return [`${due.length} ${due.length === 1 ? "person" : "people"} waiting for a forklift driving test${close ? ` · ${close} in the last 3 days` : ""}`,
         "fkwaiting", "clock", close ? "red" : "amber"];
     })(),
-    fork.expired && [`${fork.expired} forklift card${fork.expired === 1 ? "" : "s"} expired`, "certs", "forklift", "red"],
-    fork.expiring.length && [`${fork.expiring.length} forklift card${fork.expiring.length === 1 ? "" : "s"} expiring within 60 days`, "certs", "forklift", "amber"],
-    brief && brief.expected - brief.passed && [`${brief.expected - brief.passed} still to pass this month's Safety Brief`, "safetydesk", "doc", "amber"],
-    !brief && ["This month's Safety Brief isn't up yet", "safetydesk", "doc", "red"]
+    has.fork && fork.expired && [`${fork.expired} forklift card${fork.expired === 1 ? "" : "s"} expired`, "certs", "forklift", "red"],
+    has.fork && fork.expiring.length && [`${fork.expiring.length} forklift card${fork.expiring.length === 1 ? "" : "s"} expiring within 60 days`, "certs", "forklift", "amber"],
+    has.desk && brief && brief.expected - brief.passed && [`${brief.expected - brief.passed} still to pass this month's Safety Brief`, "safetydesk", "doc", "amber"],
+    has.desk && !brief && ["This month's Safety Brief isn't up yet", "safetydesk", "doc", "red"]
   ].filter(Boolean);
 
   box.innerHTML = `<div class="sx">
@@ -224,30 +227,30 @@ function renderSafetyOverview() {
         <span class="sx-kicker">${esc(today)}</span>
         <h2>${attention.length ? `${attention.length} thing${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} you` : "All clear"}</h2>
         <p>${attention.length ? esc(attention.slice(0, 2).map(a => a[0]).join(" · ")) : "Nothing waiting on the Safety Manager today."}</p>
-        <div class="sx-pdfbar">
+        ${has.reports || has.desk ? `<div class="sx-pdfbar">
           <label for="sxPdfMonth">Monthly report</label>
           <select id="sxPdfMonth">${sxMonthOptions(sxPdfMonth)}</select>
           <button type="button" data-sx-pdf>${icon("doc", 15)}Download PDF</button>
           <span class="msg"></span>
-        </div>
+        </div>` : ""}
       </div>
-      <button type="button" class="sx-count" data-sx-go="safetyreports" title="${sxNum(month.last)} last month">
+      ${has.reports ? `<button type="button" class="sx-count" data-sx-go="safetyreports" title="${sxNum(month.last)} last month">
         <b>${sxNum(month.count)}</b>
         <span>Safety Report${month.count === 1 ? "" : "s"} in ${esc(month.month)}</span>
-      </button>
+      </button>` : ""}
     </section>
 
     <div class="sx-tiles">
-      ${sxTile("To approve", sxNum(waiting.length), waiting.length ? `${follow ? `${follow} want a follow-up` : "Safety Reports waiting"}` : "Nothing waiting", { go: "safetyreports", hot: waiting.length > 0, lit: "amber" })}
-      ${sxTile("Reports · 30 days", sxNum(last30), `${delta === 0 ? "Same as" : delta > 0 ? `${delta} more than` : `${-delta} fewer than`} the 30 before`, { go: "safetyreports" })}
-      ${sxTile("Near misses · 90 days", sxNum(nearMisses), "Every one is a lesson caught early", { go: "safetyreports" })}
-      ${sxTile("Safety Brief", brief ? `${briefPct}<small>%</small>` : "—", brief ? `${brief.passed} of ${brief.expected} passed this month` : "This month's isn't up yet", { go: "safetydesk", lit: brief && briefPct >= 90 ? "green" : "ember", good: brief && briefPct >= 90 })}
-      ${sxTile("Forklift cards", sxNum(fork.certified), `${fork.expiring.length} expiring · ${fork.expired} expired`, { go: "certs", lit: fork.expired ? "red" : "green", hot: fork.expired > 0 })}
+      ${!has.reports ? "" : sxTile("To approve", sxNum(waiting.length), waiting.length ? `${follow ? `${follow} want a follow-up` : "Safety Reports waiting"}` : "Nothing waiting", { go: "safetyreports", hot: waiting.length > 0, lit: "amber" })}
+      ${!has.reports ? "" : sxTile("Reports · 30 days", sxNum(last30), `${delta === 0 ? "Same as" : delta > 0 ? `${delta} more than` : `${-delta} fewer than`} the 30 before`, { go: "safetyreports" })}
+      ${!has.reports ? "" : sxTile("Near misses · 90 days", sxNum(nearMisses), "Every one is a lesson caught early", { go: "safetyreports" })}
+      ${!has.desk ? "" : sxTile("Safety Brief", brief ? `${briefPct}<small>%</small>` : "—", brief ? `${brief.passed} of ${brief.expected} passed this month` : "This month's isn't up yet", { go: "safetydesk", lit: brief && briefPct >= 90 ? "green" : "ember", good: brief && briefPct >= 90 })}
+      ${!has.fork ? "" : sxTile("Forklift cards", sxNum(fork.certified), `${fork.expiring.length} expiring · ${fork.expired} expired`, { go: "certs", lit: fork.expired ? "red" : "green", hot: fork.expired > 0 })}
       ${sxTile("Lift plans", sxNum(liftWaiting.length), liftWaiting.length ? "Waiting for approval" : "Nothing waiting", { go: "plans", lit: "slate", hot: liftWaiting.length > 0 })}
     </div>
 
     <div class="sx-grid">
-      <section class="sx-panel sx-wide" style="${lit("ember")}">
+      ${!has.reports ? "" : `<section class="sx-panel sx-wide" style="${lit("ember")}">
         <header><h3>Safety Reports</h3><span>Last 12 months · ${sxNum(year.length)} sent</span>
           <button type="button" class="sx-link" data-sx-go="safetyreports">Open &rsaquo;</button></header>
         <div class="sx-split">
@@ -258,7 +261,7 @@ function renderSafetyOverview() {
         ${sxShopBars(reports.filter(sxInMonth(sxMonthKey())))}
         <h4>Waiting for approval</h4>
         ${sxQueueHtml(waiting, 4)}
-      </section>
+      </section>`}
 
       <section class="sx-panel" style="${lit("amber")}">
         <header><h3>Needs attention</h3></header>
@@ -267,16 +270,16 @@ function renderSafetyOverview() {
           : `<p class="sx-empty sx-clear">${icon("checkCircle", 18)} All clear.</p>`}
       </section>
 
-      <section class="sx-panel" style="${lit(brief && briefPct >= 90 ? "green" : "ember")}">
+      ${!has.desk ? "" : `<section class="sx-panel" style="${lit(brief && briefPct >= 90 ? "green" : "ember")}">
         <header><h3>Safety Desk</h3><button type="button" class="sx-link" data-sx-go="safetydesk">Open &rsaquo;</button></header>
         ${brief ? `<p class="sx-sub">${esc(briefMonthTitle(brief.brief))} · ${esc(brief.brief.title)}</p>
           <div class="sx-ring" style="--p:${briefPct}%"><b>${briefPct}<small>%</small></b></div>
           <div class="sx-shops">${brief.shops.map(t => { const pct = t.expected ? Math.round(t.passed / t.expected * 100) : 0;
             return `<div class="sx-shop"><span>${esc(t.shop)}</span><span class="sx-meter"><i style="width:${pct}%"></i></span><b>${t.passed}/${t.expected}</b></div>`; }).join("")}</div>`
           : `<p class="sx-empty">This month's Safety Brief isn't up yet. Write one, or reuse an old one.</p>`}
-      </section>
+      </section>`}
 
-      <section class="sx-panel" style="${lit(fork.expired ? "red" : "green")}">
+      ${!has.fork ? "" : `<section class="sx-panel" style="${lit(fork.expired ? "red" : "green")}">
         <header><h3>Forklift cards</h3><button type="button" class="sx-link" data-sx-go="certs">Open &rsaquo;</button></header>
         <div class="sx-trio"><div><b>${sxNum(fork.certified)}</b><span>Certified</span></div>
           <div class="amber"><b>${sxNum(fork.expiring.length)}</b><span>Expiring</span></div>
@@ -286,7 +289,7 @@ function renderSafetyOverview() {
           : `<p class="sx-empty">Nobody's card runs out in the next 60 days.</p>`}
         ${fork.waiting ? `<p class="sx-sub">${fork.waiting} driving test${fork.waiting === 1 ? "" : "s"} waiting for the Training Manager.</p>` : ""}
         ${(n => n ? `<button type="button" class="sx-attn-row red" data-sx-go="fkrequired" style="margin-top:8px">${icon("forklift", 16)}<span>${n} required forklift operator${n === 1 ? " isn't" : "s aren't"} certified</span></button>` : "")(reqNotMet("forklift").length)}
-      </section>
+      </section>`}
 
       <section class="sx-panel" style="${lit("slate")}">
         <header><h3>Lift plans</h3><button type="button" class="sx-link" data-sx-go="plans">Open &rsaquo;</button></header>
@@ -295,7 +298,7 @@ function renderSafetyOverview() {
           <b>${p.percent_capacity == null ? "" : Math.round(p.percent_capacity) + "%"}</b></div>`).join("")}</div>`
           : `<p class="sx-empty sx-clear">${icon("checkCircle", 18)} No lift plans waiting.</p>`}
         <p class="sx-sub">${sxNum(plans.filter(p => p.status === "approved").length)} approved · ${sxNum(plans.length)} ${plansAll ? "in all" : "in the last 12 months"}</p>
-        ${(n => n ? `<button type="button" class="sx-attn-row red" data-sx-go="crrequired" style="margin-top:8px">${icon("rigging", 16)}<span>${n} required crane operator${n === 1 ? " isn't" : "s aren't"} qualified</span></button>` : "")(reqNotMet("crane").length)}
+        ${(n => n ? `<button type="button" class="sx-attn-row red" data-sx-go="crrequired" style="margin-top:8px">${icon("rigging", 16)}<span>${n} required crane operator${n === 1 ? " isn't" : "s aren't"} qualified</span></button>` : "")(has.crane ? reqNotMet("crane").length : 0)}
       </section>
     </div>
   </div>`;

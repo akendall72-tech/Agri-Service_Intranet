@@ -32,6 +32,8 @@ function visibleTasks() {
     .filter(t => !hiddenTasks.includes(t.id))
     // Fleet check is only for the people who drive a vehicle (0111).
     .filter(t => t.ticked_by !== "fleet_check" || fvDrives())
+    // The Safety Brief's and Safety Reports' only while the company has them (0176).
+    .filter(t => (t.ticked_by !== "safety_brief" || companyHas("safety_desk")) && (t.ticked_by !== "safety_report" || companyHas("safety_reports")))
     .map(t => ({ id: t.id, kind: "weekly", title: t.title, detail: t.detail,
                  cadence: t.cadence || "weekly", ticksItself: ["safety_brief", "safety_report", "fleet_check"].includes(t.ticked_by),
                  ticker: t.ticked_by,

@@ -567,11 +567,17 @@ const noCompany = () => !!profile && profile.company_id === null && !visit;
 const companyName = () => company.name;
 const companyLegal = () => company.legal_name;
 const companyCaps = () => company.name.toUpperCase();
-// Whether the company has switched on a feature that's some companies' and not
-// others' (0147, 0149): "apparel", "agco". Before 0147 there's no list, and
-// Agri-Service keeps what it always had.
-const companyHas = (feature) => Array.isArray(company.features)
-  ? company.features.includes(feature) : company.id === "agri-service";
+// What every company has unless an owner switches it off (0176, Admin →
+// Features), as company_switchable() says. Every Center stays either way.
+const COMPANY_SWITCHABLE = ["communities", "crane_qualification", "fitness", "forklift_certification", "safety_desk",
+  "safety_reports", "special_tools", "support_requests", "trivia"];
+// Whether the company has a feature: one of those unless it's switched off; or
+// one that's some companies' and not others' (0147, 0149: "apparel", "agco")
+// only when it's switched on. Before 0147 there's no list, and Agri-Service
+// keeps what it always had.
+const companyHas = (feature) => COMPANY_SWITCHABLE.includes(feature)
+  ? !(company.features_off || []).includes(feature)
+  : Array.isArray(company.features) ? company.features.includes(feature) : company.id === "agri-service";
 // What a company can switch on, as company_features() says.
 const COMPANY_FEATURES = ["agco", "apparel"];
 
@@ -613,7 +619,7 @@ function showCompany() {
   document.body.style.setProperty("--home-photo", photo ? `url("${photo.replace(/"/g, "%22")}")` : "none");
   // Anything marked data-feature is there only for a company with it on: the
   // page says which it has, and the styles hide the rest, drawn now or later.
-  document.body.dataset.features = COMPANY_FEATURES.filter(companyHas).join(" ");
+  document.body.dataset.features = [...COMPANY_FEATURES, ...COMPANY_SWITCHABLE].filter(companyHas).join(" ");
   document.title = companyName();
   const source = $("newsFieldSource");
   if (source) source.placeholder = `Fendt, PTx, ${companyName()}…`;

@@ -225,12 +225,14 @@ function riggingView() {
       ? ` <span style="margin-left:auto;order:2">${rows.length}</span>` : ""}</div>
     ${rows.length ? `<div class="crane-list">${rows.map(planRow).join("")}</div>` : `<p class="crane-empty">${empty}</p>`}`;
 
-  return hero("Crane Center",
-      "Today's crane inspections, your crane and rigging qualification, lift plans you've submitted, and the ones waiting on you.")
+  const quals = companyHas("crane_qualification");
+  return hero("Crane Center", quals
+      ? "Today's crane inspections, your crane and rigging qualification, lift plans you've submitted, and the ones waiting on you."
+      : "Today's crane inspections, lift plans you've submitted, and the ones waiting on you.")
     // First: the daily inspections are what someone comes here for most.
     + ciSectionHtml()
     + `<div class="crane">`
-    + craneCard()
+    + (quals ? craneCard() : "")
     // As the app's Crane Center: the way into a new plan, and the Rigging Guide.
     + `<div class="lp-start">${lpNewCard()}${guideCard()}</div>${guideFooter()}`
     + (isAdmin() ? group("Waiting on you", others.filter(p => p.status === "submitted"),
@@ -239,7 +241,7 @@ function riggingView() {
     + (isAdmin() ? group("Everything else at your location", others.filter(p => p.status !== "submitted"),
         "Nothing else here.") : "")
     + plansOlderHtml()
-    + craneAdminSection()
+    + (quals ? craneAdminSection() : "")
     + `</div>`;
 }
 

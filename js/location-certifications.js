@@ -8,11 +8,14 @@
 // stays theirs, and isn't loaded here at all.
 
 // The columns, the company's three first.
-const LC_COLUMNS = [
+const LC_ALL_COLUMNS = [
   { id: "forklift", name: "Forklift", short: "Forklift" },
   { id: "crane", name: "Crane & rigging", short: "Crane & rigging" },
   { id: "epa", name: "EPA 609", short: "EPA 609" },
   ...CERT_KINDS];
+// Without the ones the company has switched off (0176).
+const lcColumns = () => LC_ALL_COLUMNS.filter(c => c.id === "forklift" ? companyHas("forklift_certification")
+  : c.id === "crane" ? companyHas("crane_qualification") : true);
 // The four warn this many days ahead, as the app's reminders do.
 const LC_SOON_DAYS = 30;
 
@@ -104,8 +107,8 @@ function lcFigures(loc) {
       cells[k.id] = { ...lcDated(c.expires_on, LC_SOON_DAYS), detail, cert: c };
     });
     x.cells = cells;
-    x.holds = LC_COLUMNS.filter(col => cells[col.id].tone !== "none").length;
-    x.attention = LC_COLUMNS.some(col => cells[col.id].tone === "bad" || cells[col.id].tone === "warn");
+    x.holds = lcColumns().filter(col => cells[col.id].tone !== "none").length;
+    x.attention = lcColumns().some(col => cells[col.id].tone === "bad" || cells[col.id].tone === "warn");
   });
   rows.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -134,13 +137,15 @@ function renderLocationCerts() {
     box.innerHTML = `<div class="card"><p class="error">Run migration 0130_tracked_certifications.sql in the SQL editor, then reload this page.</p></div>`;
     return;
   }
+  // A column the company has since switched off isn't one to show.
+  if (lcShow !== "all" && !lcColumns().some(c => c.id === lcShow)) lcShow = "all";
   const { name, rows, count } = lcFigures(loc);
   const flaggedOf = (x) => lcShow === "all" ? x.attention : ["bad", "warn"].includes(x.cells[lcShow].tone);
   const holding = lcShow === "all" ? rows : rows.filter(x => x.cells[lcShow].tone !== "none");
   const shown = lcFilter === "attention" ? holding.filter(flaggedOf) : holding;
-  const expiredN = rows.reduce((n, x) => n + LC_COLUMNS.filter(c => x.cells[c.id].tone === "bad").length, 0);
-  const soonN = rows.reduce((n, x) => n + LC_COLUMNS.filter(c => x.cells[c.id].tone === "warn").length, 0);
-  const columns = lcShow === "all" ? LC_COLUMNS : LC_COLUMNS.filter(c => c.id === lcShow);
+  const expiredN = rows.reduce((n, x) => n + lcColumns().filter(c => x.cells[c.id].tone === "bad").length, 0);
+  const soonN = rows.reduce((n, x) => n + lcColumns().filter(c => x.cells[c.id].tone === "warn").length, 0);
+  const columns = lcShow === "all" ? lcColumns() : lcColumns().filter(c => c.id === lcShow);
 
   const cell = (x, col) => {
     const c = x.cells[col.id];
@@ -170,18 +175,18 @@ function renderLocationCerts() {
     </section>
 
     ${lcError && !lcNotSetUp ? `<p class="error">The certifications people added couldn't be loaded: ${esc(lcError)}</p>` : ""}
-    <div class="sx-tiles lc-tiles lc-three">${LC_COLUMNS.slice(0, 3).map(tile).join("")}</div>
+    <div class="sx-tiles lc-tiles lc-three">${lcColumns().filter(c => ["forklift", "crane", "epa"].includes(c.id)).map(tile).join("")}</div>
     <div class="sx-tiles lc-tiles lc-four">${CERT_KINDS.map(tile).join("")}</div>
 
     <section class="sx-panel sx-full" style="${lit(expiredN ? "red" : soonN ? "amber" : "green")}">
       <header><h3>Who has what</h3><span>${lcShow === "all" ? lxPlural(shown.length, "person", "people")
-        : `${lxPlural(holding.length, "person", "people")} with ${esc(LC_COLUMNS.find(c => c.id === lcShow).name)}`}</span></header>
+        : `${lxPlural(holding.length, "person", "people")} with ${esc(lcColumns().find(c => c.id === lcShow).name)}`}</span></header>
       <div class="sx-who-bar">
         <div class="sx-who-pills">${[["all", "Everyone", holding.length], ["attention", "Expiring or expired", holding.filter(flaggedOf).length]].map(([id, label, n]) =>
           `<button type="button" class="sx-who-pill${lcFilter === id ? " on" : ""}" data-lc-filter="${id}">${label}<span>${n}</span></button>`).join("")}</div>
         <label class="lc-show">Show <select id="lcShow" class="tx-store" aria-label="Which certification">
           <option value="all"${lcShow === "all" ? " selected" : ""}>Every certification</option>
-          ${LC_COLUMNS.map(c => `<option value="${c.id}"${lcShow === c.id ? " selected" : ""}>Only ${esc(c.name)}</option>`).join("")}
+          ${lcColumns().map(c => `<option value="${c.id}"${lcShow === c.id ? " selected" : ""}>Only ${esc(c.name)}</option>`).join("")}
         </select></label>
       </div>
       ${shown.length ? `<div class="lc-scroll"><table class="lc-table">
@@ -190,7 +195,7 @@ function renderLocationCerts() {
           columns.map(c => cell(x, c)).join("")}</tr>`).join("")}</tbody></table></div>`
         : `<p class="sx-empty${lcFilter === "attention" ? " sx-clear" : ""}">${lcFilter === "attention"
           ? `${icon("checkCircle", 18)} Nothing at ${esc(name)} has run out or is about to.`
-          : lcShow !== "all" ? `Nobody at ${esc(name)} has ${esc(LC_COLUMNS.find(c => c.id === lcShow).name)} on record.`
+          : lcShow !== "all" ? `Nobody at ${esc(name)} has ${esc(lcColumns().find(c => c.id === lcShow).name)} on record.`
           : `Nobody is on the UKG roster or has an app account at ${esc(name)} yet.`}</p>`}
       <p class="sx-sub">DOT Medical Card, Welding Certification, CPR and First Aid are optional. Each person adds their own in the app, under HR, My Certifications, with when it expires and a picture of the card; they're reminded before it runs out. Anything else they add there stays private. Forklift cards come from the Forklift Center, crane and rigging from ${esc(craneCourse())}, and EPA 609 from the Training Manager.</p>
     </section>
@@ -199,8 +204,8 @@ function renderLocationCerts() {
 
 function lcSpreadsheet(loc) {
   const { name, rows } = lcFigures(loc);
-  const head = ["Name", "Job", "Work email", ...LC_COLUMNS.flatMap(c => CERT_KINDS.includes(c) ? [c.name, `${c.name} details`] : [c.name])];
-  const body = rows.map(x => [x.name, x.job, x.email, ...LC_COLUMNS.flatMap(c => {
+  const head = ["Name", "Job", "Work email", ...lcColumns().flatMap(c => CERT_KINDS.includes(c) ? [c.name, `${c.name} details`] : [c.name])];
+  const body = rows.map(x => [x.name, x.job, x.email, ...lcColumns().flatMap(c => {
     const cell = x.cells[c.id];
     return CERT_KINDS.includes(c) ? [cell.csv, [cell.detail, cell.cert && cell.cert.issued_by, cell.cert && cell.cert.number && `#${cell.cert.number}`]
       .filter(Boolean).join(" · ")] : [cell.csv];

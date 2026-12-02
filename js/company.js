@@ -63,7 +63,6 @@ function renderCompanyAdmin() {
     </div>
     ${coItCard()}
     ${coFiscalCard()}
-    ${coSwitchesCard()}
     ${coMicrosoftCard()}
     ${coMotiveCard()}
     <div class="card">
@@ -95,40 +94,6 @@ function coLogoSlot(slot) {
         ${path ? `<button type="button" class="btn-secondary" data-co-remove="${esc(slot.field)}" ${coBusy ? "disabled" : ""}>Remove</button>` : ""}
       </div>
     </div>`;
-}
-
-// The features the company has switched on, of those some companies have and
-// others don't (0147, 0149). The Training Center's mission, also 0147, is set
-// on the Training dashboard's Training Articles tab (training-articles.js).
-const CO_FEATURES = [
-  { id: "agco", name: "AGCO dealer", what: "Everything that's AGCO's: the AGCO Development Map and catalog, AGCO's training-hours requirement (the dealer metric on Training Status, the Training dashboard and the Location Dashboard, the Mock Schedule, the AGCO Training Hours report), AGCO Academy's sessions on the Open Seat Report, and AGCO credit on courses." },
-  { id: "apparel", name: "Apparel tab", what: "The app's Apparel tab, which opens your company's apparel store signed in. Set up the store's address and password under Shared Logins." },
-];
-let coSwBusy = false, coSwMessage = "", coSwError = "";
-function coSwitchesCard() {
-  const on = new Set(company.features || []);
-  return `<div class="card">
-      <h2>Features</h2>
-      <p class="note">What ${esc(company.name)} has, of what some companies have and others don't. Without one, nobody sees it;
-        nothing is deleted when it's switched off. The Training Center's mission is set by the Training Manager, with the
-        Training Articles.</p>
-      ${CO_FEATURES.map(f => `<label class="pl-setting"><input type="checkbox" data-co-feature="${esc(f.id)}" ${on.has(f.id) ? "checked" : ""}>
-        <span><b>${esc(f.name)}.</b> ${esc(f.what)}</span></label>`).join("")}
-      <div class="co-actions"><button type="button" id="coSwSave" ${coSwBusy ? "disabled" : ""}>Save</button></div>
-      ${coSwMessage ? `<p class="co-ok">${esc(coSwMessage)}</p>` : ""}
-      ${coSwError ? `<p class="error">${esc(coSwError)}</p>` : ""}
-    </div>`;
-}
-
-async function coSwitchesSave() {
-  const features = [...document.querySelectorAll("[data-co-feature]")].filter(b => b.checked).map(b => b.dataset.coFeature);
-  coSwMessage = ""; coSwError = ""; coSwBusy = true; renderCompanyAdmin();
-  const { error } = await db.from("companies").update({ features }).eq("id", company.id);
-  coSwBusy = false;
-  if (error) { coSwError = /features/.test(error.message) ? "Run migration 0147 first." : error.message; return renderCompanyAdmin(); }
-  await coReload();
-  coSwMessage = "Saved. The app picks it up the next time its home page opens.";
-  renderCompanyAdmin();
 }
 
 // Where Submit an IT Ticket sends its email (0144), in the app and on this page.
@@ -366,7 +331,6 @@ document.addEventListener("click", async (e) => {
     return renderCompanyAdmin();
   }
   if (e.target.closest("#coItSave")) return coItSave();
-  if (e.target.closest("#coSwSave")) return coSwitchesSave();
   if (e.target.closest("#coSave")) coSave();
   const pick = e.target.closest("[data-co-pick]");
   if (pick) $("coFile-" + pick.dataset.coPick).click();

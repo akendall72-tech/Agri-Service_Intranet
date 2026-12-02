@@ -138,6 +138,9 @@ function lxFigures(loc) {
   // The Safety Brief and Safety Reports, for everyone with an account here by
   // the month's end. A report is only a count (0101): who sent one is kept
   // from everyone but the Safety Manager, and what it says from the admin.
+  // What the company uses (0176): a feature switched off has no tiles, panels or to-dos here.
+  const has = { fork: companyHas("forklift_certification"), crane: companyHas("crane_qualification"),
+    desk: companyHas("safety_desk"), reports: companyHas("safety_reports") };
   const sKey = lxSafetyMonth || (lxSafetyMonth = sxMonthKey()), thisMonth = sKey === sxMonthKey();
   const sBrief = safetyBriefs.find(b => b.is_published && String(b.month).slice(0, 7) === sKey) || null;
   const sRows = sxPeopleIn(sKey).filter(p => p.location_id === loc).map(p => {
@@ -148,8 +151,8 @@ function lxFigures(loc) {
   }).sort((a, b) => a.name.localeCompare(b.name));
   const briefPassed = sRows.filter(x => x.brief === "passed").length;
   const reportSent = sRows.filter(x => x.reports > 0).length;
-  const needsBrief = sBrief ? sRows.filter(x => x.brief !== "passed") : [];
-  const needsReport = srCounts ? sRows.filter(x => !x.reports) : [];
+  const needsBrief = has.desk && sBrief ? sRows.filter(x => x.brief !== "passed") : [];
+  const needsReport = has.reports && srCounts ? sRows.filter(x => !x.reports) : [];
   const sMissing = sRows.filter(x => needsBrief.includes(x) || needsReport.includes(x));
 
   // Crane qualifications, from the course on Training Status.
@@ -220,9 +223,9 @@ function lxFigures(loc) {
   const todo = [
     ...dailyTodo("forklift", liftsHere, ["forklift", "Forklift Center"]),
     ...dailyTodo("crane", cranesHere, ["rigging", "Crane Center"]),
-    reqNot.length && { n: reqNot.length, tone: "red", text: `required forklift ${reqNot.length === 1 ? "operator isn't" : "operators aren't"} certified`,
+    has.fork && reqNot.length && { n: reqNot.length, tone: "red", text: `required forklift ${reqNot.length === 1 ? "operator isn't" : "operators aren't"} certified`,
       items: reqNot.map(x => `${x.name} · ${x.st.label}${x.r.note ? ` · ${x.r.note}` : ""}`) },
-    craneReqNot.length && { n: craneReqNot.length, tone: "red", text: `required crane ${craneReqNot.length === 1 ? "operator isn't" : "operators aren't"} qualified`,
+    has.crane && craneReqNot.length && { n: craneReqNot.length, tone: "red", text: `required crane ${craneReqNot.length === 1 ? "operator isn't" : "operators aren't"} qualified`,
       items: craneReqNot.map(x => `${x.name} · ${x.st.label}${x.r.note ? ` · ${x.r.note}` : ""}`) },
     plansWaiting.length && { n: plansWaiting.length, tone: "red", text: `${plansWaiting.length === 1 ? "lift plan" : "lift plans"} waiting for approval`,
       items: plansWaiting.map(p => `${p.created_by_name || "Someone"}: ${firstLine(p.job_description) || "Untitled lift"}`), go: ["rigging", "Crane Center"] },
@@ -239,15 +242,15 @@ function lxFigures(loc) {
       items: gearOverdue.map(g => `${g.e.kind} on ${fvName(g.v)} · ${fvDueText(g.due, "hr")}`), go: ["fleet", "Fleet Center"] },
     no609.length && { n: no609.length, tone: "violet", text: `${no609.length === 1 ? "technician" : "technicians"} without EPA 609`,
       items: no609.map(t => t.name) },
-    fk.expired.length && { n: fk.expired.length, tone: "red", text: `forklift ${fk.expired.length === 1 ? "card" : "cards"} expired`,
+    has.fork && fk.expired.length && { n: fk.expired.length, tone: "red", text: `forklift ${fk.expired.length === 1 ? "card" : "cards"} expired`,
       items: fk.expired.map(x => `${x.name} · expired ${fmtDate(x.r.expiration_date)}`) },
-    fk.expiring.length && { n: fk.expiring.length, tone: "amber", text: `forklift ${fk.expiring.length === 1 ? "card runs" : "cards run"} out in the next 60 days`,
+    has.fork && fk.expiring.length && { n: fk.expiring.length, tone: "amber", text: `forklift ${fk.expiring.length === 1 ? "card runs" : "cards run"} out in the next 60 days`,
       items: fk.expiring.map(x => `${x.name} · ${fkDays(x.r)} day${fkDays(x.r) === 1 ? "" : "s"}`) },
-    testsDue.length && { n: testsDue.length, tone: "slate", text: `forklift driving ${testsDue.length === 1 ? "test" : "tests"} due`,
+    has.fork && testsDue.length && { n: testsDue.length, tone: "slate", text: `forklift driving ${testsDue.length === 1 ? "test" : "tests"} due`,
       items: testsDue.map(p => `${p.name} · by ${p.last_day ? fmtDate(p.last_day) : "the deadline"}`) },
-    cr.expired.length && { n: cr.expired.length, tone: "red", text: `crane ${cr.expired.length === 1 ? "qualification" : "qualifications"} expired`,
+    has.crane && cr.expired.length && { n: cr.expired.length, tone: "red", text: `crane ${cr.expired.length === 1 ? "qualification" : "qualifications"} expired`,
       items: cr.expired.map(x => `${x.name} · expired ${short(x.st.expires)}`) },
-    cr.expiring.length && { n: cr.expiring.length, tone: "amber", text: `crane ${cr.expiring.length === 1 ? "qualification runs" : "qualifications run"} out in the next 60 days`,
+    has.crane && cr.expiring.length && { n: cr.expiring.length, tone: "amber", text: `crane ${cr.expiring.length === 1 ? "qualification runs" : "qualifications run"} out in the next 60 days`,
       items: cr.expiring.map(x => `${x.name} · ${short(x.st.expires)}`) },
     lc.expired.length && { n: lc.expired.length, tone: "red", text: `DOT medical, welding, CPR or first aid ${lc.expired.length === 1 ? "card has" : "cards have"} expired`,
       items: lc.expired.map(x => `${x.who} · ${x.kind} · ${x.cell.text.replace(/^Expired/, "expired")}`), tab: ["locationcerts", "Certifications"] },
@@ -270,7 +273,7 @@ function lxFigures(loc) {
     stillNeeded: Math.max(0, Math.ceil(m.techs.length * goal / 100 - 1e-9) - m.metCount - planned) };
 
   return {
-    plan,
+    plan, has,
     name, today, short, roster, accounts, m, goal, need, shortBy, notMet, met, close, no609, metGoal, cards, fkDays,
     fk, testsDue, required, reqNot, craneRequired, craneReqNot, sKey, thisMonth, sBrief, sRows, briefPassed,
     reportSent, needsBrief, needsReport, sMissing, soon, cr, techsNoCrane, internal, classes, plansWaiting,
@@ -295,7 +298,7 @@ function renderLocationOverview() {
   const { name, short, roster, accounts, m, goal, need, notMet, met, close, no609, metGoal, cards, fkDays, fk,
     testsDue, required, reqNot, craneRequired, craneReqNot, sKey, sBrief, sRows, briefPassed, reportSent, sMissing,
     soon, cr, techsNoCrane, internal, classes, fleet, fleetOverdue, fleetSoon, tiresOut, tiresWorn,
-    fleetChecked, fleetYear, spent, fleetTone, lc, todo, plan } = lxFigures(loc);
+    fleetChecked, fleetYear, spent, fleetTone, lc, todo, plan, has } = lxFigures(loc);
   if (document.body.classList.contains("location-mode")) $("adminTitle").textContent = `${name} Dashboard`;
   const plural = lxPlural;
   const line = (who, sub, note, tone) => `<div class="tx-who-row tx-line"><span class="tx-who-name"><b>${esc(who)}</b>${
@@ -332,11 +335,11 @@ function renderLocationOverview() {
       ${sxTile("Technicians", sxNum(m.techs.length), `${plural(roster.length, "person", "people")} here`, { lit: "steel" })}
       ${sxTile(`Have ${need}+ hours`, sxNum(m.metCount), m.techs.length ? `${tsPct(m.pct)} of technicians` : "No technicians", { lit: "green", good: metGoal })}
       ${sxTile("EPA 609", sxNum(no609.length), no609.length ? "still need one" : "Every technician has it", { lit: "violet", hot: no609.length > 0 })}
-      ${sxTile("Forklift cards", sxNum(fk.certified.length + fk.expiring.length), reqNot.length
+      ${!has.fork ? "" : sxTile("Forklift cards", sxNum(fk.certified.length + fk.expiring.length), reqNot.length
         ? `${reqNot.length} required ${reqNot.length === 1 ? "operator" : "operators"} not certified`
         : fk.expiring.length || fk.expired.length ? `${fk.expiring.length} expiring · ${fk.expired.length} expired` : "Current cards",
         { lit: reqNot.length || fk.expired.length ? "red" : fk.expiring.length ? "amber" : "green", hot: reqNot.length > 0 })}
-      ${sxTile("Crane qualified", sxNum(cr.qualified.length + cr.expiring.length), craneReqNot.length
+      ${!has.crane ? "" : sxTile("Crane qualified", sxNum(cr.qualified.length + cr.expiring.length), craneReqNot.length
         ? `${craneReqNot.length} required ${craneReqNot.length === 1 ? "operator" : "operators"} not qualified`
         : cr.expired.length || cr.expiring.length ? `${cr.expiring.length} expiring · ${cr.expired.length} expired` : "Current",
         { lit: craneReqNot.length || cr.expired.length ? "red" : cr.expiring.length ? "amber" : "green", hot: craneReqNot.length > 0 })}
@@ -352,7 +355,8 @@ function renderLocationOverview() {
             ${t.go ? `<button type="button" class="sx-link" data-view="${t.go[0]}">Open the ${esc(t.go[1])} &rsaquo;</button>` : ""}
             ${t.tab ? `<button type="button" class="sx-link" data-lx-tab="${t.tab[0]}">Open ${esc(t.tab[1])} &rsaquo;</button>` : ""}
           </details>`).join("")}</div>`
-          : `<p class="sx-empty sx-clear">${icon("checkCircle", 18)} Nothing waiting at ${esc(name)}: no lift plans to approve, every technician has EPA 609, every required forklift operator is certified and every required crane operator qualified, no forklift card or crane qualification has run out, and no vehicle is overdue for service or needs tires.</p>`}
+          : `<p class="sx-empty sx-clear">${icon("checkCircle", 18)} Nothing waiting at ${esc(name)}: no lift plans to approve, every technician has EPA 609${
+            has.fork ? ", every required forklift operator is certified" : ""}${has.crane ? ", every required crane operator is qualified" : ""}, and no vehicle is overdue for service or needs tires.</p>`}
       </section>
 
       <section class="sx-panel" style="${lit("teal")}">
@@ -365,14 +369,14 @@ function renderLocationOverview() {
             : "The Open Seat Report hasn't been published yet."}</p>`}
       </section>
 
-      <section class="sx-panel sx-full" style="${lit("ember")}">
-        <header><h3>Safety Brief &amp; Reports</h3><span>${esc(sxMonthName(sKey))}</span>
+      ${!has.desk && !has.reports ? "" : `<section class="sx-panel sx-full" style="${lit("ember")}">
+        <header><h3>${has.desk && has.reports ? "Safety Brief &amp; Reports" : has.desk ? "Safety Brief" : "Safety Reports"}</h3><span>${esc(sxMonthName(sKey))}</span>
           <select id="lxSafetyMonth" class="tx-store" aria-label="Month">${sxMonthOptions(sKey)}</select></header>
         ${sRows.length ? `<div class="lx-safety-sum">
-          <div><b>${sBrief ? `${briefPassed}<small> of ${sRows.length}</small>` : "—"}</b><span>${sBrief
-            ? `passed the ${esc(sxMonthName(sKey))} Safety Brief` : `No Safety Brief was published for ${esc(sxMonthName(sKey))}`}</span></div>
-          <div><b>${srCounts ? `${reportSent}<small> of ${sRows.length}</small>` : "—"}</b><span>${srCounts
-            ? "sent at least one Safety Report" : "Report counts need migration 0101"}</span></div>
+          ${!has.desk ? "" : `<div><b>${sBrief ? `${briefPassed}<small> of ${sRows.length}</small>` : "—"}</b><span>${sBrief
+            ? `passed the ${esc(sxMonthName(sKey))} Safety Brief` : `No Safety Brief was published for ${esc(sxMonthName(sKey))}`}</span></div>`}
+          ${!has.reports ? "" : `<div><b>${srCounts ? `${reportSent}<small> of ${sRows.length}</small>` : "—"}</b><span>${srCounts
+            ? "sent at least one Safety Report" : "Report counts need migration 0101"}</span></div>`}
         </div>
         <div class="sx-who-bar">
           <div class="sx-who-pills">${[["missing", "Missing something", sMissing.length], ["all", "Everyone", sRows.length]].map(([id, label, n]) =>
@@ -383,16 +387,17 @@ function renderLocationOverview() {
         </div>
         ${(rows => rows.length ? `<div class="lx-safety">${rows.map(x => `<div class="lx-safety-row">
             <span class="tx-who-name"><b>${esc(x.name)}</b></span>
-            <span class="tx-note lx-note-${x.brief === "passed" ? "ok" : x.brief === null ? "quiet" : x.brief === "none" ? "bad" : "warn"}">${
-              x.brief === null ? "No brief" : x.brief === "passed" ? "Brief passed" : x.brief === "failed" ? "Brief not passed yet" : x.brief === "started" ? "Brief started" : "Brief not taken"}</span>
-            <span class="tx-note lx-note-${x.reports === null ? "quiet" : x.reports ? "ok" : "bad"}">${
-              x.reports === null ? "—" : x.reports ? `${x.reports} report${x.reports === 1 ? "" : "s"}` : "No report"}</span>
+            ${!has.desk ? "" : `<span class="tx-note lx-note-${x.brief === "passed" ? "ok" : x.brief === null ? "quiet" : x.brief === "none" ? "bad" : "warn"}">${
+              x.brief === null ? "No brief" : x.brief === "passed" ? "Brief passed" : x.brief === "failed" ? "Brief not passed yet" : x.brief === "started" ? "Brief started" : "Brief not taken"}</span>`}
+            ${!has.reports ? "" : `<span class="tx-note lx-note-${x.reports === null ? "quiet" : x.reports ? "ok" : "bad"}">${
+              x.reports === null ? "—" : x.reports ? `${x.reports} report${x.reports === 1 ? "" : "s"}` : "No report"}</span>`}
           </div>`).join("")}</div>`
-          : `<p class="sx-empty sx-clear">${icon("checkCircle", 18)} Everyone at ${esc(name)} has passed the brief and sent a report for ${esc(sxMonthName(sKey))}.</p>`)(
+          : `<p class="sx-empty sx-clear">${icon("checkCircle", 18)} Everyone at ${esc(name)} has ${has.desk && has.reports
+            ? "passed the brief and sent a report" : has.desk ? "passed the brief" : "sent a report"} for ${esc(sxMonthName(sKey))}.</p>`)(
           lxSafetyFilter === "missing" ? sMissing : sRows)}
         <p class="sx-sub">Everyone with an app account at ${esc(name)} by the end of the month. Who sent a Safety Report is a count only; what it says stays with the Safety Manager.</p>`
         : `<p class="sx-empty">Nobody at ${esc(name)} has an app account yet.</p>`}
-      </section>
+      </section>`}
 
       ${companyHas("agco") ? `<section class="sx-panel sx-full" style="${lit(metGoal ? "green" : "amber")}">
         <header><h3>AGCO dealer metric</h3><span>${m.techs.length ? `${m.metCount} of ${m.techs.length} technicians${
@@ -416,7 +421,7 @@ function renderLocationOverview() {
           : `<p class="sx-empty sx-clear">${icon("checkCircle", 18)} Every technician here has it.</p>`}` : `<p class="sx-empty">No technicians here.</p>`}
       </section>
 
-      <section class="sx-panel" style="${lit(reqNot.length || fk.expired.length ? "red" : fk.expiring.length ? "amber" : "green")}">
+      ${!has.fork ? "" : `<section class="sx-panel" style="${lit(reqNot.length || fk.expired.length ? "red" : fk.expiring.length ? "amber" : "green")}">
         <header><h3>Forklift cards</h3><span>${plural(cards.length, "card")}</span></header>
         ${required.length ? `<h4 style="margin-top:0">Required operators · ${required.length - reqNot.length} of ${required.length} certified</h4>
           ${list(required.map(x => line(x.name, x.r.note || "", esc(x.st.label), x.st.tone)), "")}
@@ -432,9 +437,9 @@ function renderLocationOverview() {
               x.st[1] === "b-current" ? "ok" : x.st[1] === "b-expiring" || x.st[1] === "b-pending" ? "warn" : "bad")),
           `Nobody at ${esc(name)} has a forklift card on record.`)}
         ${testsDue.length ? `<p class="sx-sub">${plural(testsDue.length, "person", "people")} passed the online course and ${testsDue.length === 1 ? "is" : "are"} due a driving test: ${esc(testsDue.map(p => p.name).join(", "))}.</p>` : ""}
-      </section>
+      </section>`}
 
-      <section class="sx-panel" style="${lit(craneReqNot.length || cr.expired.length ? "red" : cr.expiring.length ? "amber" : "green")}">
+      ${!has.crane ? "" : `<section class="sx-panel" style="${lit(craneReqNot.length || cr.expired.length ? "red" : cr.expiring.length ? "amber" : "green")}">
         <header><h3>Crane qualifications</h3><span>${esc(craneCourse())}</span></header>
         ${craneRequired.length ? `<h4 style="margin-top:0">Required operators · ${craneRequired.length - craneReqNot.length} of ${craneRequired.length} qualified</h4>
           ${list(craneRequired.map(x => line(x.name, x.r.note || "", esc(x.st.label), x.st.tone)), "")}
@@ -449,7 +454,7 @@ function renderLocationOverview() {
               x.st.kind === "qualified" ? (soon(x.st.expires) ? "warn" : "ok") : "bad")),
           noReports ? "Nobody here is on the latest Training Status reports yet." : `Nobody at ${esc(name)} has taken the course.`)}
         ${techsNoCrane.length ? `<p class="sx-sub">Technicians who haven't taken it: ${esc(techsNoCrane.map(r => `${r.first_name} ${r.last_name}`.trim()).join(", "))}.</p>` : ""}
-      </section>
+      </section>`}
 
       ${(() => {
         // DOT medical, welding, CPR and first aid at a glance; who has what is
@@ -648,18 +653,27 @@ function lxReportPdf(loc) {
       { bold: 0, color: (row, i) => i === 3 ? tones.get(row) : null });
   }
 
-  // The Safety Brief and Safety Reports.
-  section(`Safety Brief & Reports - ${month}`, people
-    ? `${f.sBrief ? `${f.briefPassed} of ${people} passed the ${month} Safety Brief.` : `No Safety Brief was published for ${month}.`} ${
-      srCounts ? `${f.reportSent} of ${people} sent at least one Safety Report.` : ""} Everyone with an app account here by the end of the month. A Safety Report shows only as a count; what it says stays with the Safety Manager.`
+  // The Safety Brief and Safety Reports, as far as the company has them (0176).
+  if (f.has.desk || f.has.reports) section(`${f.has.desk && f.has.reports ? "Safety Brief & Reports" : f.has.desk ? "Safety Brief" : "Safety Reports"} - ${month}`, people
+    ? `${!f.has.desk ? "" : f.sBrief ? `${f.briefPassed} of ${people} passed the ${month} Safety Brief.` : `No Safety Brief was published for ${month}.`} ${
+      f.has.reports && srCounts ? `${f.reportSent} of ${people} sent at least one Safety Report.` : ""} Everyone with an app account here by the end of the month.${
+      f.has.reports ? " A Safety Report shows only as a count; what it says stays with the Safety Manager." : ""}`
     : `Nobody at ${f.name} has an app account yet.`);
-  if (people) {
+  if (people && f.has.desk && f.has.reports) {
     const briefWord = { passed: "Passed", failed: "Not passed yet", started: "Started", none: "Not taken" };
     const [rows, tones] = toned(f.sRows.map(x => [[x.name, x.brief === null ? "No brief" : briefWord[x.brief],
       x.reports === null ? "-" : x.reports ? lxPlural(x.reports, "report") : "None"],
       [x.brief === "passed" ? green : x.brief === null ? grey : x.brief === "none" ? red : amber, x.reports === null ? grey : x.reports ? green : red]]));
     table([["Name", 220], ["Safety Brief", 150], ["Safety Reports", CW - 370]], rows,
       { bold: 0, color: (row, i) => i ? tones.get(row)[i - 1] : null });
+  } else if (people && (f.has.desk || f.has.reports)) {
+    // The one the company has.
+    const briefWord = { passed: "Passed", failed: "Not passed yet", started: "Started", none: "Not taken" };
+    const [rows, tones] = toned(f.sRows.map(x => f.has.desk
+      ? [[x.name, x.brief === null ? "No brief" : briefWord[x.brief]], x.brief === "passed" ? green : x.brief === null ? grey : x.brief === "none" ? red : amber]
+      : [[x.name, x.reports === null ? "-" : x.reports ? lxPlural(x.reports, "report") : "None"], x.reports === null ? grey : x.reports ? green : red]));
+    table([["Name", 220], [f.has.desk ? "Safety Brief" : "Safety Reports", CW - 220]], rows,
+      { bold: 0, color: (row, i) => i ? tones.get(row) : null });
   }
 
   // EPA 609.
@@ -668,6 +682,7 @@ function lxReportPdf(loc) {
   if (f.no609.length) table([["Technician", 220], ["Job", CW - 220]], f.no609.map(t => [t.name, job(t.job)]), { bold: 0 });
 
   // Forklift cards.
+  if (f.has.fork) {
   section("Forklift cards", `${lxPlural(f.cards.length, "card")} on record for people here: ${f.fk.certified.length} current, ${f.fk.expiring.length} running out in the next 60 days, ${f.fk.expired.length} expired.`);
   if (f.required.length) {
     subhead(`Required operators - ${f.required.length - f.reqNot.length} of ${f.required.length} certified`);
@@ -685,8 +700,10 @@ function lxReportPdf(loc) {
       { bold: 0, color: (row, i) => i === 2 ? tones.get(row) : null, empty: `Nobody at ${f.name} has a forklift card on record.` });
   }
   if (f.testsDue.length) note(`Passed the online course and due a driving test: ${f.testsDue.map(p => p.name).join(", ")}.`);
+  }
 
   // Crane qualifications.
+  if (f.has.crane) {
   section("Crane qualifications", `From ${craneCourse()}: ${f.cr.qualified.length + f.cr.expiring.length} qualified (${f.cr.expiring.length} running out in the next 60 days), ${f.cr.expired.length} expired, ${f.cr.removed.length} removed.`);
   if (f.craneRequired.length) {
     subhead(`Required operators - ${f.craneRequired.length - f.craneReqNot.length} of ${f.craneRequired.length} qualified`);
@@ -703,6 +720,7 @@ function lxReportPdf(loc) {
       { bold: 0, color: (row, i) => i === 2 ? tones.get(row) : null, empty: `Nobody at ${f.name} has taken the course.` });
   }
   if (f.techsNoCrane.length) note(`Technicians who haven't taken it: ${f.techsNoCrane.map(r => `${r.first_name} ${r.last_name}`.trim()).join(", ")}.`);
+  }
 
   // DOT Medical Card, Welding, CPR and First Aid: everyone here who holds one.
   {

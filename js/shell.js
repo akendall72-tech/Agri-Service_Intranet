@@ -16,12 +16,13 @@
 const FEATURES = [
   { id: "training",  title: "Training Center", sub: "Courses & requirements", accent: "deep" },
   { id: "reminders", title: "Reminders", sub: "Daily, weekly & monthly", accent: "red" },
-  { id: "forklift",  title: "Forklift Center", sub: "Course, test & records", accent: "amber" },
-  { id: "safety",    title: "Safety Center", sub: "Reports & training", accent: "ember" },
+  { id: "forklift",  title: "Forklift Center", get sub() { return companyHas("forklift_certification") ? "Course, test & records" : "Daily inspections"; }, accent: "amber" },
+  { id: "safety",    title: "Safety Center", get sub() { return companyHas("safety_reports") ? (companyHas("safety_desk") ? "Reports & training" : "Reports & data sheets")
+    : companyHas("safety_desk") ? "Training & data sheets" : "Safety data sheets"; }, accent: "ember" },
   { id: "rigging",   title: "Crane Center", sub: "Lift plans & approvals", accent: "steel" },
-  { id: "support",   title: "Support Center", sub: "IT help & requests", accent: "slate" },
+  { id: "support",   title: "Support Center", get sub() { return companyHas("support_requests") ? "IT help & requests" : "IT help & manuals"; }, accent: "slate" },
   { id: "inspection", title: "Inspection Center", sub: "Checks & walk-arounds", accent: "deep" },
-  { id: "social",    title: "Social", sub: "Shout-outs & events", accent: "amber" },
+  { id: "social",    title: "Social", get sub() { return companyHas("communities") ? "Shout-outs & events" : "Events"; }, accent: "amber" },
   { id: "fleet",     title: "Fleet Center", sub: "Vehicles, maintenance & equipment", accent: "teal" }
 ];
 
@@ -69,9 +70,9 @@ const FORKLIFT_LINKS = [
 
 const SAFETY_LINKS = [
   { title: "Safety Desk", sub: "This month's Safety Brief: read it, then answer a few questions. Everyone, every month.",
-    tint: "teal", icon: "doc", view: "safetydesk" },
+    tint: "teal", icon: "doc", view: "safetydesk", feature: "safety_desk" },
   { title: "Submit a Safety Report", sub: "Report an incident, near miss, hazard or idea. It goes to the Safety Manager.",
-    tint: "ember", icon: "megaphone", view: "safetyform" }
+    tint: "ember", icon: "megaphone", view: "safetyform", feature: "safety_reports" }
 ];
 
 // ---------------------------------------------------------------- routing
@@ -154,12 +155,12 @@ function homeNews() {
 function tileCount(id) {
   if (id === "reminders") return visibleTasks().filter(t => !t.done).length;
   // Posts since the feed was last read, here or on the phone.
-  if (id === "social") return cmUnseenCount();
+  if (id === "social") return companyHas("communities") ? cmUnseenCount() : 0;
   // For a Safety Manager, the reports waiting for their approval.
-  if (id === "safety") return isSafetyManager() ? srReports.filter(srPending).length : 0;
+  if (id === "safety") return isSafetyManager() && companyHas("safety_reports") ? srReports.filter(srPending).length : 0;
   // Driving tests waiting on the Training Manager, and the forklifts at your
   // location still to be inspected today (0171).
-  if (id === "forklift") return (isTrainingManager() ? pendingTests().length : 0) + fiDueHere().length;
+  if (id === "forklift") return (isTrainingManager() && companyHas("forklift_certification") ? pendingTests().length : 0) + fiDueHere().length;
   // The vehicles you drive that need a check, a service or new tires.
   if (id === "fleet") return fvAttentionCount();
   // Lift plans waiting on you, and the cranes at your location still to be
@@ -184,7 +185,21 @@ const CRANE_PAGES = ["liftplan", "liftplanform", "crane", "craneinspect", "crane
 // The Forklift Center's: the driving test pages, and a forklift, its inspection, and its form (0171).
 const FORKLIFT_PAGES = ["certreport", "evaltest", "approvals", "fktruck", "fkinspect", "fkform"];
 
+// The pages of the features an owner can switch off (0176), and the Center
+// each falls back to when it's off, from an old link or a stale button.
+const FEATURE_PAGES = {
+  community: ["communities", "social"], communitypost: ["communities", "social"],
+  fitness: ["fitness", "social"], trivia: ["trivia", "social"], triviagame: ["trivia", "social"], triviaplay: ["trivia", "social"],
+  safetydesk: ["safety_desk", "safety"], safetybrief: ["safety_desk", "safety"], safetyreport: ["safety_desk", "safety"],
+  safetyform: ["safety_reports", "safety"], safetyreportlist: ["safety_reports", "safety"], safetyreportone: ["safety_reports", "safety"],
+  requests: ["support_requests", "support"], request: ["support_requests", "support"], newrequest: ["support_requests", "support"],
+  tools: ["special_tools", "support"], tool: ["special_tools", "support"], toolform: ["special_tools", "support"],
+  certreport: ["forklift_certification", "forklift"], evaltest: ["forklift_certification", "forklift"],
+  approvals: ["forklift_certification", "forklift"]
+};
+
 function showView(name) {
+  if (FEATURE_PAGES[name] && !companyHas(FEATURE_PAGES[name][0])) name = FEATURE_PAGES[name][1];
   viewShown = name; screenTouched = false;
   $("home").classList.add("hidden");
   $("admin").classList.add("hidden");
@@ -257,8 +272,9 @@ function showAdmin() {
     renderNewsAdmin, renderTsImport, renderTsLive, renderHandbook, renderAgcoImport, renderAgcoLive,
     renderAgcoTechs, renderAgcoRules, renderAgcoAdded, renderAgcoBales, renderMockSchedule, renderSafetyAdmin,
     renderSafetyReportAdmin, renderSafetyReportsAdmin, renderFitnessAdmin, renderTriviaAdmin, renderFleetCheckAdmin,
-    renderVehicleMapAdmin, renderManualsAdmin, renderCompanyAdmin, renderPeopleList, renderJobs, renderProgramsAdmin);
-  (document.querySelector(`#adminNav [data-tab="${adminTab}"]`) || document.querySelector("#adminNav [data-tab]")).click();
+    renderVehicleMapAdmin, renderManualsAdmin, renderCompanyAdmin, renderFeaturesAdmin, renderPeopleList, renderJobs, renderProgramsAdmin);
+  const open = [...document.querySelectorAll("#adminNav [data-tab]")].filter(b => !b.dataset.feature || companyHas(b.dataset.feature));
+  (open.find(b => b.dataset.tab === adminTab) || open[0]).click();
   window.scrollTo(0, 0);
 }
 
@@ -301,7 +317,8 @@ function showSafety(tab) {
   safely(renderCerts, renderEvalForm, renderPlans, renderSafetyAdmin, renderSdsAdmin, renderSdsPending,
     renderSafetyReportAdmin, renderSafetyReportsAdmin, renderSafetyOverview, renderFkWaiting,
     renderRequired.bind(null, "forklift"), renderRequired.bind(null, "crane"), renderCraneInspectionAdmin, renderForkliftInspectionAdmin, renderDrivingTestAdmin, renderCraneQuals);
-  (document.querySelector(`#safetyNav [data-tab="${tab || safetyTab}"]`) || document.querySelector("#safetyNav [data-tab]")).click();
+  const open = [...document.querySelectorAll("#safetyNav [data-tab]")].filter(b => !b.dataset.feature || companyHas(b.dataset.feature));
+  (open.find(b => b.dataset.tab === (tab || safetyTab)) || open[0]).click();
   window.scrollTo(0, 0);
 }
 
@@ -333,17 +350,18 @@ const VIEWS = {
   safety: () => {
     setTimeout(renderSdsView);
     return hero("Safety Center", "Report what you see, keep your safety training current, and find the safety data sheet for any product.")
-      + linkGrid(SAFETY_LINKS.map(linkCard).join("")
-        + linkCard(isSafetyManager()
+      + linkGrid(SAFETY_LINKS.filter(l => companyHas(l.feature)).map(linkCard).join("")
+        + (!companyHas("safety_reports") ? "" : linkCard(isSafetyManager()
           ? { title: "View a Safety Report", tint: "slate", icon: "reminders", view: "safetyreportlist",
               sub: `Every report sent.${(n => n ? ` ${n} waiting for approval on the Safety dashboard.` : " Approve them on the Safety dashboard and everyone can read them.")(srReports.filter(srPending).length)}` }
           : { title: "View a Safety Report", tint: "slate", icon: "reminders", view: "safetyreportlist",
-              sub: "Reports from across the company, approved by the Safety Manager: what happened and what we learned." }))
+              sub: "Reports from across the company, approved by the Safety Manager: what happened and what we learned." })))
       + sdsSectionHtml();
   },
 
-  forklift: () =>
-    hero("Forklift Center",
+  forklift: () => !companyHas("forklift_certification")
+    ? hero("Forklift Center", "Today's forklift inspections, at your location and every other.", true) + fiSectionHtml()
+    : hero("Forklift Center",
          `Today's forklift inspections, your operator card, ${fkRoute().startsIt} that starts it, and the driving test.`,
          true)
     + forkliftCourseCard()
@@ -611,7 +629,7 @@ function homeStats() {
   } else if (afterClass) {
     cards.push({ view: "inspection", icon: "inspection", label: "Inspections", value: `${afterClass} to finish`,
       sub: "After-class part still to do" });
-  } else {
+  } else if (companyHas("support_requests")) {
     const open = tickets.filter(t => t.status !== "closed").length;
     cards.push({ view: "requests", icon: "support", label: "Support requests",
       value: open ? `${open} open` : "None open", sub: "Across your groups" });
@@ -633,7 +651,7 @@ document.querySelectorAll(".tabs button[data-tab]").forEach(btn => {
     document.querySelectorAll(".tabs button[data-tab]").forEach(b =>
       b.classList.toggle("active", b === btn));
     ["certs", "plans", "people", "support", "payroll", "tools",
-      "directory", "logins", "reminders", "fleetcheck", "vehiclemap", "events", "fitness", "trivia", "org", "inspections", "programs", "courses", "articles", "skillsadmin", "sds", "news", "handbook", "agco", "mock", "safetydesk", "safetyreportform", "safetyreports", "safetyoverview", "fkwaiting", "trainingoverview", "agcocatalog", "rpagco", "rpclass", "oltadmin", "locationoverview", "locationcerts", "locationprograms", "manuals", "cranequals", "fkrequired", "crrequired", "craneinspection", "forkliftinspection", "drivingtest", "givecredit", "coursecredits", "classschedule", "trainingsettings", "epa609", "grades", "company", "peoplelist", "jobs", "locationslips"].forEach(name =>
+      "directory", "logins", "reminders", "fleetcheck", "vehiclemap", "events", "fitness", "trivia", "org", "inspections", "programs", "courses", "articles", "skillsadmin", "sds", "news", "handbook", "agco", "mock", "safetydesk", "safetyreportform", "safetyreports", "safetyoverview", "fkwaiting", "trainingoverview", "agcocatalog", "rpagco", "rpclass", "oltadmin", "locationoverview", "locationcerts", "locationprograms", "manuals", "cranequals", "fkrequired", "crrequired", "craneinspection", "forkliftinspection", "drivingtest", "givecredit", "coursecredits", "classschedule", "trainingsettings", "epa609", "grades", "company", "features", "peoplelist", "jobs", "locationslips"].forEach(name =>
       $("tab-" + name).classList.toggle("hidden", name !== btn.dataset.tab));
     $("adminTitle").textContent = btn.dataset.title || btn.querySelector("span").textContent.trim();
     if (btn.closest("#safetyNav")) safetyTab = btn.dataset.tab;

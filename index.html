@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-02.ab815d7">
+<meta name="app-version" content="2026-12-02.6a55d51">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=4bb08bfde5">
+<link rel="stylesheet" href="css/app.css?v=4a07504041">
 </head>
 <body>
 
@@ -105,8 +105,8 @@
       <div class="nav-group">App content</div>
       <button data-tab="news"><i data-icon="news"></i><span>News</span></button>
       <button data-tab="events"><i data-icon="events"></i><span>Events</span></button>
-      <button data-tab="fitness" data-title="Fitness Challenge"><i data-icon="fitness"></i><span>Fitness Challenge</span></button>
-      <button data-tab="trivia" data-title="Trivia"><i data-icon="trivia"></i><span>Trivia</span></button>
+      <button data-feature="fitness" data-tab="fitness" data-title="Fitness Challenge"><i data-icon="fitness"></i><span>Fitness Challenge</span></button>
+      <button data-feature="trivia" data-tab="trivia" data-title="Trivia"><i data-icon="trivia"></i><span>Trivia</span></button>
       <button data-tab="handbook"><i data-icon="briefcase"></i><span>Employee Handbook</span></button>
       <button data-tab="manuals" data-title="Operator's Manuals"><i data-icon="book"></i><span>Operator's Manuals</span></button>
       <button data-tab="reminders"><i data-icon="reminders"></i><span>Reminders</span></button>
@@ -118,11 +118,12 @@
       <div class="nav-group">Imports</div>
       <button data-tab="payroll"><i data-icon="calendar"></i><span>Payroll</span></button>
       <button data-tab="directory"><i data-icon="phone"></i><span>Who Does What</span></button>
-      <button data-tab="tools"><i data-icon="wrench"></i><span>Special Tools</span></button>
+      <button data-feature="special_tools" data-tab="tools"><i data-icon="wrench"></i><span>Special Tools</span></button>
 
       <div class="nav-group">Setup</div>
       <button data-tab="org"><i data-icon="building"></i><span>Groups &amp; Locations</span></button>
       <button data-tab="company"><i data-icon="briefcase"></i><span>Company</span></button>
+      <button data-tab="features" data-title="Features"><i data-icon="checkCircle"></i><span>Features</span></button>
     </nav>
 
     <!-- The Training dashboard: Training Managers only. Like Safety, its tabs
@@ -171,23 +172,23 @@
       <div class="nav-group">Dashboard</div>
       <button data-tab="safetyoverview" data-title="Safety Dashboard" class="active"><i data-icon="safety"></i><span>Overview</span></button>
 
-      <div class="nav-group">Safety Reports</div>
-      <button data-tab="safetyreports" data-title="Safety Reports"><i data-icon="megaphone"></i><span>Reports</span><b class="nav-count" data-sx-count="reports"></b></button>
-      <button data-tab="safetyreportform" data-title="Safety Report Form"><i data-icon="pencil"></i><span>Report Form</span></button>
+      <div class="nav-group" data-feature="safety_reports">Safety Reports</div>
+      <button data-feature="safety_reports" data-tab="safetyreports" data-title="Safety Reports"><i data-icon="megaphone"></i><span>Reports</span><b class="nav-count" data-sx-count="reports"></b></button>
+      <button data-feature="safety_reports" data-tab="safetyreportform" data-title="Safety Report Form"><i data-icon="pencil"></i><span>Report Form</span></button>
 
-      <div class="nav-group">Training</div>
-      <button data-tab="safetydesk"><i data-icon="doc"></i><span>Safety Desk</span></button>
+      <div class="nav-group" data-feature="safety_desk">Training</div>
+      <button data-feature="safety_desk" data-tab="safetydesk"><i data-icon="doc"></i><span>Safety Desk</span></button>
 
       <div class="nav-group">Equipment</div>
-      <button data-tab="certs"><i data-icon="forklift"></i><span>Forklift Certifications</span><b class="nav-count" data-sx-count="certs"></b></button>
-      <button data-tab="fkwaiting" data-title="Driving Tests Due"><i data-icon="clock"></i><span>Driving Tests Due</span><b class="nav-count" data-sx-count="fkwaiting"></b></button>
-      <button data-tab="fkrequired" data-title="Required Forklift Operators"><i data-icon="forklift"></i><span>Required Forklift Operators</span><b class="nav-count" data-sx-count="fkrequired"></b></button>
+      <button data-feature="forklift_certification" data-tab="certs"><i data-icon="forklift"></i><span>Forklift Certifications</span><b class="nav-count" data-sx-count="certs"></b></button>
+      <button data-feature="forklift_certification" data-tab="fkwaiting" data-title="Driving Tests Due"><i data-icon="clock"></i><span>Driving Tests Due</span><b class="nav-count" data-sx-count="fkwaiting"></b></button>
+      <button data-feature="forklift_certification" data-tab="fkrequired" data-title="Required Forklift Operators"><i data-icon="forklift"></i><span>Required Forklift Operators</span><b class="nav-count" data-sx-count="fkrequired"></b></button>
       <button data-tab="plans"><i data-icon="rigging"></i><span>Lift Plans</span><b class="nav-count" data-sx-count="plans"></b></button>
-      <button data-tab="crrequired" data-title="Required Crane Operators"><i data-icon="rigging"></i><span>Required Crane Operators</span><b class="nav-count" data-sx-count="crrequired"></b></button>
-      <button data-tab="cranequals" data-title="Crane Qualifications"><i data-icon="rigging"></i><span>Crane Qualifications</span></button>
+      <button data-feature="crane_qualification" data-tab="crrequired" data-title="Required Crane Operators"><i data-icon="rigging"></i><span>Required Crane Operators</span><b class="nav-count" data-sx-count="crrequired"></b></button>
+      <button data-feature="crane_qualification" data-tab="cranequals" data-title="Crane Qualifications"><i data-icon="rigging"></i><span>Crane Qualifications</span></button>
       <button data-tab="craneinspection" data-title="Daily Crane Inspection"><i data-icon="checkCircle"></i><span>Crane Inspection</span></button>
       <button data-tab="forkliftinspection" data-title="Daily Forklift Inspection"><i data-icon="checkCircle"></i><span>Forklift Inspection</span></button>
-      <button data-tab="drivingtest" data-title="Forklift Driving Test"><i data-icon="forklift"></i><span>Driving Test</span></button>
+      <button data-feature="forklift_certification" data-tab="drivingtest" data-title="Forklift Driving Test"><i data-icon="forklift"></i><span>Driving Test</span></button>
 
       <div class="nav-group">Reference</div>
       <button data-tab="sds"><i data-icon="safety"></i><span>Safety Data Sheets</span></button>
@@ -1138,6 +1139,8 @@
     <section id="tab-fitness" class="hidden"><div id="fitnessAdmin"></div></section>
     <!-- Trivia's games, questions and categories: renderTriviaAdmin(). -->
     <section id="tab-trivia" class="hidden"><div id="triviaAdmin"></div></section>
+    <!-- What the company uses (0176): drawn by renderFeaturesAdmin (features.js) -->
+    <section id="tab-features" class="hidden"><div id="featuresAdmin"></div></section>
 
     <section id="tab-events" class="hidden">
       <!-- Events in the cab look: the events (drawn into #eventList by
@@ -1242,33 +1245,33 @@
      only names from an earlier file; boot.js starts the page and stays last.
      js/core.js has the rest. publish.sh adds ?v= to each, so a changed file is
      fetched fresh and an unchanged one comes from the browser's cache. -->
-<script src="js/core.js?v=45a87acac3"></script>
-<script src="js/shell.js?v=9bd32c47db"></script>
-<script src="js/location-dashboard.js?v=88b747ea65"></script>
-<script src="js/location-certifications.js?v=188701e85c"></script>
-<script src="js/my-certifications.js?v=556796f1db"></script>
+<script src="js/core.js?v=4cd2b18b48"></script>
+<script src="js/shell.js?v=2bb4b9f5a3"></script>
+<script src="js/location-dashboard.js?v=25d8355ec7"></script>
+<script src="js/location-certifications.js?v=b0afb56711"></script>
+<script src="js/my-certifications.js?v=02c9adb47f"></script>
 <script src="js/operator-manuals.js?v=7763432dd3"></script>
 <script src="js/crane-qualifications.js?v=43a7e30c8e"></script>
 <script src="js/training-status.js?v=3fa53931b9"></script>
 <script src="js/forklift.js?v=492931058b"></script>
-<script src="js/crane.js?v=88d6301304"></script>
+<script src="js/crane.js?v=f8f76d8a47"></script>
 <script src="js/lift-plans.js?v=923f07f016"></script>
 <script src="js/crane-inspections.js?v=e5177a4340"></script>
 <script src="js/forklift-inspections.js?v=babd273e55"></script>
 <script src="js/driving-test.js?v=3097ab6bd4"></script>
-<script src="js/support.js?v=f2dc4e83f3"></script>
+<script src="js/support.js?v=2942401c44"></script>
 <script src="js/special-tools.js?v=fbaac4f097"></script>
-<script src="js/reminders.js?v=360d96f67d"></script>
+<script src="js/reminders.js?v=ad6d449d40"></script>
 <script src="js/people.js?v=3c683c4824"></script>
 <script src="js/events.js?v=7004038452"></script>
-<script src="js/community.js?v=1ecd0aaa6e"></script>
+<script src="js/community.js?v=889cddb9fd"></script>
 <script src="js/fitness.js?v=1fa39ea073"></script>
 <script src="js/trivia.js?v=db43e21de2"></script>
 <script src="js/fleet.js?v=6c03b542c7"></script>
 <script src="js/fleet-map.js?v=32dba9aef7"></script>
 <script src="js/safety-reports.js?v=6b5af13f7a"></script>
 <script src="js/training-dashboard.js?v=fafed5d74f"></script>
-<script src="js/safety-dashboard.js?v=85813c9fc6"></script>
+<script src="js/safety-dashboard.js?v=f812731806"></script>
 <script src="js/safety-desk.js?v=b731cdcf03"></script>
 <script src="js/mock-schedule.js?v=a97d785441"></script>
 <script src="js/groups-and-locations.js?v=c4e07136d1"></script>
@@ -1293,12 +1296,13 @@
 <script src="js/online-courses.js?v=b105357fd5"></script>
 <script src="js/training-reports.js?v=08291b73a5"></script>
 <script src="js/imports.js?v=ed37d33064"></script>
-<script src="js/company.js?v=790a502a32"></script>
+<script src="js/company.js?v=9f066d3e62"></script>
 <script src="js/people-list.js?v=bf5402fed6"></script>
 <script src="js/jobs.js?v=60b856d3e1"></script>
 <script src="js/join.js?v=9500ee286f"></script>
 <script src="js/platform.js?v=f8a375373e"></script>
-<script src="js/programs.js?v=6ebe850b49"></script>
+<script src="js/programs.js?v=517634d21f"></script>
+<script src="js/features.js?v=dce9db8ead"></script>
 <script src="js/boot.js?v=a6a254fead"></script>
 </body>
 </html>

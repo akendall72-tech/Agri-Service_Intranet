@@ -4316,7 +4316,16 @@ body.no-company .crumbs { display: none; }
 /* A feature this company hasn't switched on (0147, 0149): core.js puts the
    ones it has on <body data-features>. */
 body:not([data-features~="agco"]) [data-feature="agco"],
-body:not([data-features~="apparel"]) [data-feature="apparel"] { display: none !important; }
+body:not([data-features~="apparel"]) [data-feature="apparel"],
+body:not([data-features~="communities"]) [data-feature="communities"],
+body:not([data-features~="crane_qualification"]) [data-feature="crane_qualification"],
+body:not([data-features~="fitness"]) [data-feature="fitness"],
+body:not([data-features~="forklift_certification"]) [data-feature="forklift_certification"],
+body:not([data-features~="safety_desk"]) [data-feature="safety_desk"],
+body:not([data-features~="safety_reports"]) [data-feature="safety_reports"],
+body:not([data-features~="special_tools"]) [data-feature="special_tools"],
+body:not([data-features~="support_requests"]) [data-feature="support_requests"],
+body:not([data-features~="trivia"]) [data-feature="trivia"] { display: none !important; }
 
 /* ---- Admin pages in the Cab look (the People pages, 0150): the dashboards'
    dark hero, tiles and panels, with the page's own inputs, buttons, badges
@@ -4635,3 +4644,35 @@ button.ev-cal-day:focus-visible { outline: 2px solid var(--accent); outline-offs
   .ev-cal-chips i:nth-child(n+4), .ev-cal-chips i.more { display: none; }
   .ev-cal-num { font-size: 12px; }
 }
+
+/* ---- Admin → Features (features.js, 0176): a switch per feature, under the Center it's in. ---- */
+.ft .ft-count { display: flex; flex-direction: column; align-items: center; padding: 12px 18px; border-radius: 14px;
+  border: 1px solid var(--cab-edge); background: rgba(0,0,0,.2); color: var(--cab-sub); font-size: 12.5px; }
+.ft .ft-count b { color: var(--accent); font: 700 32px/1 var(--font-cab); }
+.ft .sx-panel header h3 { display: inline-flex; align-items: center; gap: 8px; }
+.ft-list { display: grid; gap: 8px; }
+label.ft-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; margin: 0;
+  padding: 12px 14px; border-radius: 12px; border: 1px solid var(--cab-edge); background: rgba(255,255,255,.03);
+  color: #fff; cursor: pointer; font-weight: 400; text-transform: none; letter-spacing: 0; }
+label.ft-row:hover { border-color: rgba(255,255,255,.22); }
+label.ft-row.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ft-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ft-main b { font: 600 16px var(--font-cab); letter-spacing: .04em; text-transform: uppercase; }
+.ft-main > span { color: var(--cab-sub); font-size: 13px; line-height: 1.45; }
+.ft-main em { font-style: normal; color: var(--lit-green); font-size: 13px; font-weight: 600; }
+.ft-main em.bad { color: var(--lit-red); }
+.ft-state { color: var(--cab-detail); font: 600 11px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+label.ft-row.on .ft-state { color: var(--accent); }
+.ft-switch { position: relative; display: inline-block; width: 50px; height: 28px; flex: none; }
+.ft-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.ft-switch i { position: absolute; inset: 0; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid var(--cab-edge);
+  transition: background .15s ease; }
+.ft-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .15s ease; }
+.ft-switch input:checked + i { background: var(--accent); border-color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent); }
+.ft-switch input:checked + i::after { transform: translateX(22px); }
+.ft-switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ft-switch input:disabled + i { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .ft-switch i, .ft-switch i::after { transition: none; } }
+@container (max-width: 560px) { label.ft-row { grid-template-columns: minmax(0, 1fr) auto; } .ft-state { display: none; } }

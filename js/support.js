@@ -28,7 +28,7 @@ function supportView() {
 
   return hero("Support Center", "Something not working? Get it in front of the right people here.")
     + `<div class="sc-groups">
-      <section>
+      ${companyHas("support_requests") ? `<section>
         <div class="group-title">Ask the company</div>
         <button type="button" class="link-card" data-view="requests" style="${lit("slate")}">
           <span class="well">${icon("chat")}</span>
@@ -38,7 +38,7 @@ function supportView() {
               ? `${open} open ${open === 1 ? "request" : "requests"}` : "Nothing open right now"}</span>
             <span class="go">Open requests &rarr;</span></span>
         </button>
-      </section>
+      </section>` : ""}
       ${itTicketEmail() ? `<section>
         <div class="group-title">IT help</div>
         <a class="link-card" href="mailto:${encodeURIComponent(itTicketEmail()).replace(/%40/g, "@")}?body=${encodeURIComponent(body)}"
@@ -50,7 +50,7 @@ function supportView() {
             <span class="go">Start a ticket &nearr;</span></span>
         </a>
       </section>` : ""}
-      ${toolsError ? "" : `<section>
+      ${toolsError || !companyHas("special_tools") ? "" : `<section>
         <div class="group-title">Special tools</div>
         <button type="button" class="link-card" data-view="tools" style="${lit("amber")}">
           <span class="well">${icon("wrench")}</span>

@@ -272,7 +272,8 @@ function socialView() {
     const root = $("view").querySelector('[data-cm-page="social"]');
     if (root && !$("view").classList.contains("hidden")) root.outerHTML = cmSocialHtml();
   });
-  return hero("Social", `Share wins, give shout-outs, and see what's coming up across ${companyName()}.`) + cmSocialHtml();
+  return hero("Social", companyHas("communities") ? `Share wins, give shout-outs, and see what's coming up across ${companyName()}.`
+    : `See what's coming up across ${companyName()}.`) + cmSocialHtml();
 }
 
 function cmSocialHtml() {
@@ -280,7 +281,7 @@ function cmSocialHtml() {
   const upcoming = (companyEvents || []).filter(e => e.is_published && !eventIsPast(e))
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   return `<div class="cm" data-cm-page="social">
-    <h2 class="group-title">Communities</h2>
+    ${companyHas("communities") ? `<h2 class="group-title">Communities</h2>
     <button type="button" class="cab-card cm-door" data-view="community" style="${lit("amber")}">
       <span class="cm-door-glyph">${icon("megaphone", 24)}</span>
       <span class="cm-door-main">
@@ -289,7 +290,7 @@ function cmSocialHtml() {
         ${latest ? `<span class="cm-latest">${latest.shoutout ? "★ " : ""}${esc(latest.author_name || "Someone")}: ${esc(latest.body)}</span>` : ""}
         <span class="cm-go">Open the feed &rarr;</span>
       </span>
-    </button>
+    </button>` : ""}
     <h2 class="group-title">Events</h2>
     <button type="button" class="cab-card cm-door" data-view="events" style="${lit("teal")}">
       <span class="cm-door-glyph">${icon("events", 24)}</span>
@@ -300,8 +301,8 @@ function cmSocialHtml() {
         <span class="cm-go">Open events &rarr;</span>
       </span>
     </button>
-    ${fxDoorHtml()}
-    ${tvDoorHtml()}
+    ${companyHas("fitness") ? fxDoorHtml() : ""}
+    ${companyHas("trivia") ? tvDoorHtml() : ""}
   </div>`;
 }
 

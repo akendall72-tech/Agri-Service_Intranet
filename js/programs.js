@@ -128,7 +128,7 @@ const PROGRAM_SOURCES = [
     id: "certifications", label: "Certifications", icon: "safety",
     about: "Who holds a certification that's current: forklift, crane & rigging, DOT medical, welding, CPR, first aid, EPA 609.",
     measures: ["people"], people: true, noWhen: true,
-    settingsHtml: (s) => `<div class="pg-choice"><label>Which certification</label><div class="pg-ticks">${PROG_CERTS.map(([k, t]) =>
+    settingsHtml: (s) => `<div class="pg-choice"><label>Which certification</label><div class="pg-ticks">${PROG_CERTS.filter(([k]) => k === s.kind || progCertOn(k)).map(([k, t]) =>
       `<label class="pg-tick"><input type="radio" name="pgCert" data-pg-setting="kind" value="${k}"${s.kind === k ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div></div>`,
     readSettings: (box, s) => ({ kind: (box.querySelector('[data-pg-setting="kind"]:checked') || {}).value || s.kind || "" }),
     check: (s) => s.kind ? "" : "Pick the certification.",
@@ -288,6 +288,11 @@ const PROGRAM_SOURCES = [
   }
 ];
 const progSource = (id) => PROGRAM_SOURCES.find(s => s.id === id) || null;
+// A new program isn't offered what the company has switched off (0176); one
+// already made keeps working, so it's shown its own choice whatever it is.
+const PROG_SOURCE_FEATURE = { safety_briefs: "safety_desk", safety_reports: "safety_reports", support: "support_requests" };
+const progSourceOn = (id) => !PROG_SOURCE_FEATURE[id] || companyHas(PROG_SOURCE_FEATURE[id]);
+const progCertOn = (kind) => kind === "forklift" ? companyHas("forklift_certification") : kind === "crane" ? companyHas("crane_qualification") : true;
 const progMeasures = (source, s) => (source.measuresFor ? source.measuresFor(s || {}) : null) || source.measures;
 const progTotalUnit = (source, s) => source.totalUnitFor ? source.totalUnitFor(s || {}) : source.totalUnit || (s || {}).unit || "in total";
 // A goal is a percentage for done-out-of-due, or a share of people given as one.
@@ -526,7 +531,7 @@ function progEditorHtml() {
 
     <section class="sx-panel" style="${lit("teal")}">
       <header><h3>What it counts</h3></header>
-      <div class="pg-sources">${PROGRAM_SOURCES.map(x => `<label class="pg-source${x.id === source.id ? " on" : ""}">
+      <div class="pg-sources">${PROGRAM_SOURCES.filter(x => x.id === source.id || progSourceOn(x.id)).map(x => `<label class="pg-source${x.id === source.id ? " on" : ""}">
         <input type="radio" name="pgSource" data-pg-source="${x.id}"${x.id === source.id ? " checked" : ""}>
         ${icon(x.icon, 18)}<b>${esc(x.label)}</b><small>${esc(x.about)}</small></label>`).join("")}</div>
     </section>
