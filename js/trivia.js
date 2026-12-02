@@ -657,6 +657,11 @@ document.addEventListener("keydown", (event) => {
 
 // ---- the admin page: games, questions and categories ------------------------------
 
+// In the cab look: games, questions and categories on one page, and a game or
+// a question opening on its own to be changed. The open one is its draft, which
+// every keystroke keeps, so a redraw loses nothing.
+let tvAdminScroll = 0;
+
 function renderTriviaAdmin() {
   const host = $("triviaAdmin");
   if (!host) return;
@@ -665,36 +670,114 @@ function renderTriviaAdmin() {
       ? "Run migration 0107_trivia.sql in the SQL editor, then reload this page." : esc(tvError || "")}</p></div>`;
     return;
   }
-  host.innerHTML = tvAdminGamesHtml() + tvAdminQuestionsHtml() + tvAdminCategoriesHtml();
+  host.innerHTML = `<div class="sx cab-admin tvx" style="${lit("violet")}">${tvGameDraft ? tvGameEditorHtml(tvGameDraft)
+    : tvQDraft ? tvQuestionEditorHtml(tvQDraft) : tvAdminHomeHtml()}</div>`;
 }
 
-function tvStateBadge(g) {
-  const st = tvState(g);
-  return st === "on" ? `<span class="badge b-current">On now</span>` : st === "soon" ? `<span class="badge b-pending">Coming up</span>`
-    : st === "done" ? `<span class="badge b-none">Finished</span>` : `<span class="badge b-open">Draft</span>`;
-}
+// Opening an editor remembers where the page was; closing one goes back there.
+function tvAdminOpen() { tvAdminScroll = window.scrollY; renderTriviaAdmin(); window.scrollTo(0, 0); }
+function tvAdminClose() { renderTriviaAdmin(); window.scrollTo(0, tvAdminScroll); }
 
 const tvActiveCount = (catId) => tvQuestions.filter(q => q.is_active && (!catId || q.category_id === catId)).length;
 
-function tvAdminGamesHtml() {
-  return `<div class="card tv-admin" id="tvAdminGames">
-    <h2>Games</h2>
-    <p class="note">A game runs between two dates, with its own leaderboard. People join it and play scored rounds, in the app or on
-      this page; anyone can practice, and practice never counts. Pick how long a round is and the rules it plays by. A change
-      applies to rounds started after it; rounds already played keep their scores.</p>
-    ${tvGames.length ? `<div style="overflow-x:auto"><table class="tv-table"><thead><tr><th>Game</th><th>Dates</th><th>A round</th><th>Status</th><th></th></tr></thead>
-      <tbody>${tvGames.map(g => `<tr>
-        <td><b>${esc(g.title)}</b><div class="note">${(g.category_ids || []).length
-          ? esc(cmNames(g.category_ids.map(id => (tvCat(id) || {}).name || id))) : "Every category"}</div></td>
-        <td>${esc(tvDay(g.starts_on))} to ${esc(tvDay(g.ends_on))}</td>
-        <td>${g.questions_per_round} questions · ${g.seconds_per_question ? `${g.seconds_per_question} s each` : "no clock"}</td>
-        <td>${tvStateBadge(g)}</td>
-        <td class="tv-acts"><button type="button" class="pdf" data-tv-edit-game="${esc(g.id)}">Edit</button>
-          <button type="button" class="pdf" data-tv-open-game="${esc(g.id)}">Open</button></td></tr>`).join("")}</tbody></table></div>`
-      : `<p class="note">No games yet.</p>`}
-    ${tvGameDraft ? tvGameEditorHtml(tvGameDraft) : `<div class="row" style="margin-top:12px"><button type="button" data-tv-act="new-game">New game</button></div>`}
-    <p class="msg" style="margin:8px 0 0"></p>
-  </div>`;
+// On now, then coming up, drafts, and finished, newest first.
+const TV_STATE_ORDER = { on: 0, soon: 1, draft: 2, done: 3 };
+const tvGamesSorted = () => tvGames.slice().sort((a, b) => TV_STATE_ORDER[tvState(a)] - TV_STATE_ORDER[tvState(b)]
+  || (tvState(a) === "done" ? b.starts_on.localeCompare(a.starts_on) : a.starts_on.localeCompare(b.starts_on)));
+
+function tvAdminHomeHtml() {
+  const active = tvActiveCount(), hidden = tvQuestions.length - active, f = tvQFilter;
+  const on = tvGames.filter(g => tvState(g) === "on").length, soon = tvGames.filter(g => tvState(g) === "soon").length;
+  const stats = Object.values(tvStats);
+  const asked = stats.reduce((n, x) => n + (x.asked || 0), 0), right = stats.reduce((n, x) => n + (x.got_right || 0), 0);
+  return `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · Trivia</span>
+        <h2>Trivia at ${esc(companyName())}</h2>
+        <p>Games with a leaderboard, played in rounds on Social, in the app and on this page, and practice that never counts.
+          After every answer comes the right one and why: that's where the learning happens. <b>Edit</b> a game or a question to
+          change it.</p>
+      </div>
+      <button type="button" class="pg-new" data-tv-act="new-game">${icon("plus", 17)}New game</button>
+    </section>
+    <div class="sx-tiles" style="--n:4">
+      ${cabTile("Games on now", sxNum(on), soon ? `${soon} coming up` : tvGames.length ? `${plural(tvGames.length, "game")} in all` : "No games yet", { colour: "violet" })}
+      ${cabTile("Questions", sxNum(active), hidden ? `${hidden} hidden` : "Active, to draw from", { colour: "amber" })}
+      ${cabTile("Categories", sxNum(tvCategories.length), "Questions sorted into", { colour: "teal" })}
+      ${cabTile("Answers given", sxNum(asked), asked ? `${Math.round(right / asked * 100)}% of them right` : "None yet", { colour: "green" })}
+    </div>
+
+    <section class="sx-panel" id="tvAdminGames" style="${lit("violet")}">
+      <header><h3>Games</h3><span>${tvGames.length}</span></header>
+      <div class="row cs-flash"><span class="msg" role="status"></span></div>
+      ${tvGames.length ? `<div class="cs-list">${tvGamesSorted().map(tvGameRowHtml).join("")}</div>`
+        : `<p class="sx-empty">No games yet. <b>New game</b> sets up the first: when it runs, what it asks about, how long a
+          round is and the rules it plays by.</p>`}
+    </section>
+
+    <section class="sx-panel" id="tvAdminQuestions" style="${lit("amber")}">
+      <header><h3>Questions</h3><span>${active} active${hidden ? ` · ${hidden} hidden` : ""}</span>
+        <button type="button" class="pdf tv-addq" data-tv-act="new-question">${icon("plus", 15)}Add a question</button></header>
+      <div class="row cs-flash"><span class="msg" role="status"></span></div>
+      ${tvQError ? `<p class="error">${esc(tvQError)}</p>` : ""}
+      <p class="tv-catcounts">${tvCategories.map(c => `<span class="tv-catcount" style="${lit(c.accent)}"><i class="tv-dot"></i>${esc(c.name)}<b>${tvActiveCount(c.id)}</b></span>`).join("")}</p>
+      <div class="row tv-qbar">
+        <select id="tvqCat" data-tvq-filter="category" aria-label="Category"><option value="">Every category</option>
+          ${tvCategories.map(c => `<option value="${esc(c.id)}"${f.category === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        <select id="tvqShow" data-tvq-filter="show" aria-label="Which questions">
+          ${[["active", "Active"], ["hidden", "Hidden"], ["all", "Active and hidden"]].map(([v, l]) =>
+            `<option value="${v}"${f.show === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <input id="tvqText" class="cab-search" type="search" data-tvq-filter="text" value="${esc(f.text)}" placeholder="Search the questions" aria-label="Search the questions">
+      </div>
+      <div id="tvqList">${tvQListHtml()}</div>
+      <p class="note">Lots at once can be loaded with SQL; the format is at the top of migration 0107.</p>
+    </section>
+
+    <section class="sx-panel" id="tvAdminCats" style="${lit("teal")}">
+      <header><h3>Categories</h3><span>${tvCategories.length}</span></header>
+      <p class="note">What the questions are sorted into, shown in this order, each in its colour. One with questions can't be
+        removed: move or delete its questions first.</p>
+      ${tvAdminCategoriesHtml()}
+      <div class="row cs-flash"><span class="msg" role="status"></span></div>
+    </section>
+
+    <section class="sx-panel" style="${lit("steel")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Games</dt><dd>Run between two dates, each with its own leaderboard. People join one to go on it; a draft
+          shows to nobody until it's <b>Published</b>.</dd></div>
+        <div><dt>Rounds</dt><dd>Drawn from the game's categories, its rules and clock. A change applies to rounds started
+          after it; rounds already played keep their scores.</dd></div>
+        <div><dt>Practice</dt><dd>Open to anyone, any time, from any category, and never on a leaderboard.</dd></div>
+        <div><dt>Questions</dt><dd>One right answer and up to three wrong ones, shuffled every time, and a "why" shown after
+          answering. A hidden one is kept but never asked.</dd></div>
+      </dl>
+    </section>`;
+}
+
+function tvGameRowHtml(g) {
+  const st = tvState(g), d = dateOnly(g.starts_on);
+  const tag = st === "on" ? `<span class="cab-tag tv-tag-on">On now</span>` : st === "soon" ? `<span class="cab-tag tv-tag-soon">Coming up</span>`
+    : st === "done" ? `<span class="cab-tag tv-tag-done">Finished</span>` : `<span class="cab-tag cs-tag-draft">Draft · not showing</span>`;
+  const cats = (g.category_ids || []).length ? cmNames(g.category_ids.map(id => (tvCat(id) || {}).name || id)) : "Every category";
+  const rules = (g.rules || []).length;
+  return `<div class="cs-class${st === "draft" || st === "done" ? " cs-draft" : ""}" data-tv-game="${esc(g.id)}">
+      <div class="cs-date" aria-hidden="true"><small>${esc(d.toLocaleDateString("en-US", { month: "short" }))}</small><b>${d.getDate()}</b>
+        <i>${esc(d.toLocaleDateString("en-US", { weekday: "short" }))}</i></div>
+      <div class="cs-main">
+        <div class="cs-head"><b class="cs-title">${esc(g.title)}</b>${tag}</div>
+        <div class="cs-when">${esc(tvDay(g.starts_on))} to ${esc(tvDay(g.ends_on))}</div>
+        <div class="cs-where-line">${esc(cats)}</div>
+        <div class="cs-facts">${g.questions_per_round} questions a round · ${g.seconds_per_question ? `${g.seconds_per_question} seconds each` : "no clock"}
+          · ${tvNum(g.points_per_answer)} points a right answer · ${plural(rules, "rule")}</div>
+        ${g.prize ? `<div class="tv-prize">${icon("trophy", 14)}${esc(g.prize)}</div>` : ""}
+      </div>
+      <div class="cs-actions">
+        <button type="button" class="pdf" data-tv-open-game="${esc(g.id)}">Leaderboard</button>
+        <button type="button" class="pdf" data-tv-edit-game="${esc(g.id)}">Edit</button>
+      </div>
+    </div>`;
 }
 
 function tvDraftFor(g) {
@@ -719,44 +802,63 @@ function tvGameEditorHtml(d) {
   const groups = [...new Set(tvKinds.map(k => k.category))];
   const secs = [0, 10, 15, 20, 30, 45, 60, 90, 120];
   if (!secs.includes(Number(d.seconds_per_question))) secs.push(Number(d.seconds_per_question));
-  return `<div class="role tv-editor" id="tvGameEditor">
-    <div class="role-head"><b>${d.id ? `Edit ${esc(d.title || "the game")}` : "New game"}</b></div>
-    <div class="fields">
-      <div class="wide"><label for="tvgTitle">Title</label>
-        <input id="tvgTitle" type="text" maxlength="80" data-tvg="title" value="${esc(d.title)}" placeholder="Fall Trivia Showdown"></div>
-      <div class="wide"><label for="tvgDesc">Description (optional)</label>
-        <input id="tvgDesc" type="text" maxlength="500" data-tvg="description" value="${esc(d.description)}"
-          placeholder="A month of questions on the equipment we sell and service"></div>
-      <div class="wide"><label for="tvgPrize">Prize (optional)</label>
-        <input id="tvgPrize" type="text" maxlength="500" data-tvg="prize" value="${esc(d.prize)}" placeholder="A jacket for the winner"></div>
-      <div><label for="tvgStart">Starts</label><input id="tvgStart" type="date" data-tvg="starts_on" value="${esc(d.starts_on)}"></div>
-      <div><label for="tvgEnd">Ends (its last day)</label><input id="tvgEnd" type="date" data-tvg="ends_on" value="${esc(d.ends_on)}"></div>
-      <div><label for="tvgCount">Questions a round</label>
-        <input id="tvgCount" type="number" min="3" max="50" step="1" data-tvg="questions_per_round" value="${esc(d.questions_per_round)}"></div>
-      <div><label for="tvgSecs">Time for each question</label>
-        <select id="tvgSecs" data-tvg="seconds_per_question">${secs.map(s => `<option value="${s}"${String(s) === String(d.seconds_per_question) ? " selected" : ""}>${
-          s ? `${s} seconds` : "No clock"}</option>`).join("")}</select></div>
-      <div><label for="tvgPts">Points for a right answer</label>
-        <input id="tvgPts" type="number" min="10" max="1000" step="10" data-tvg="points_per_answer" value="${esc(d.points_per_answer)}"></div>
-    </div>
-    <p class="tv-length" id="tvgLength">${esc(tvLengthText(d))}</p>
-    <label>Categories it draws from</label>
-    <div class="tv-catpicks">${tvCategories.map(c => `<label class="check"><input type="checkbox" data-tvg-cat="${esc(c.id)}"${
-      d.category_ids.includes(c.id) ? " checked" : ""}> ${esc(c.name)} <span class="note">(${tvActiveCount(c.id)})</span></label>`).join("")}</div>
-    <p class="note">Tick none for every category. The number is how many active questions each has.</p>
-    <h3 class="fx-group">Rules <span class="fx-count" id="tvgCountRules">${d.rules.size} picked</span></h3>
-    <p class="note">Every game has the basics: the points for a right answer, and the right answer with its "why" after each question.
-      Pick what else it plays by.</p>
-    ${groups.map(gr => `<h3 class="fx-group">${esc(gr)}</h3>${tvKinds.filter(k => k.category === gr).map(tvAdminRuleHtml).join("")}`).join("")}
-    <label class="check" style="margin-top:14px"><input type="checkbox" data-tvg="is_published"${d.is_published ? " checked" : ""}>
-      Published: people can see it, join it and play</label>
-    <div class="row">
-      <button type="button" data-tv-act="save-game">${d.id ? "Save" : "Add the game"}</button>
-      <button type="button" class="ghost" data-tv-act="cancel-game">Cancel</button>
-      ${d.id ? `<button type="button" class="ghost danger" data-tv-act="delete-game">Delete the game</button>` : ""}
-    </div>
-    <p class="msg" style="margin:8px 0 0"></p>
-  </div>`;
+  const g = d.id ? tvGame(d.id) : null;
+  return `<button type="button" class="cab-back" data-tv-act="cancel-game">${icon("chevronLeft", 16)}All of Trivia</button>
+    <section class="sx-panel cs-form tv-editor" id="tvGameEditor" style="${lit(d.id ? "amber" : "violet")}">
+      <header><h3>${d.id ? `Edit ${esc(d.title || "the game")}` : "New game"}</h3><span>${g ? { on: "On now", soon: "Coming up",
+        done: "Finished", draft: "Draft" }[tvState(g)] : "With its own leaderboard"}</span></header>
+      <p class="note">People join a game and play scored rounds, in the app or on this page. A change applies to rounds started
+        after it; rounds already played keep their scores.</p>
+
+      <h4>The game</h4>
+      <div class="fields">
+        <div class="wide"><label for="tvgTitle">Title</label>
+          <input id="tvgTitle" type="text" maxlength="80" data-tvg="title" value="${esc(d.title)}" placeholder="Fall Trivia Showdown"></div>
+        <div class="wide"><label for="tvgDesc">Description (optional)</label>
+          <input id="tvgDesc" type="text" maxlength="500" data-tvg="description" value="${esc(d.description)}"
+            placeholder="A month of questions on the equipment we sell and service"></div>
+        <div class="wide"><label for="tvgPrize">Prize (optional)</label>
+          <input id="tvgPrize" type="text" maxlength="500" data-tvg="prize" value="${esc(d.prize)}" placeholder="A jacket for the winner"></div>
+      </div>
+
+      <h4>When</h4>
+      <div class="fields">
+        <div><label for="tvgStart">Starts</label><input id="tvgStart" type="date" data-tvg="starts_on" value="${esc(d.starts_on)}"></div>
+        <div><label for="tvgEnd">Ends (its last day)</label><input id="tvgEnd" type="date" data-tvg="ends_on" value="${esc(d.ends_on)}"></div>
+      </div>
+
+      <h4>A round</h4>
+      <div class="fields">
+        <div><label for="tvgCount">Questions a round</label>
+          <input id="tvgCount" type="number" min="3" max="50" step="1" data-tvg="questions_per_round" value="${esc(d.questions_per_round)}"></div>
+        <div><label for="tvgSecs">Time for each question</label>
+          <select id="tvgSecs" data-tvg="seconds_per_question">${secs.map(x => `<option value="${x}"${String(x) === String(d.seconds_per_question) ? " selected" : ""}>${
+            x ? `${x} seconds` : "No clock"}</option>`).join("")}</select></div>
+        <div><label for="tvgPts">Points for a right answer</label>
+          <input id="tvgPts" type="number" min="10" max="1000" step="10" data-tvg="points_per_answer" value="${esc(d.points_per_answer)}"></div>
+      </div>
+      <p class="tv-length" id="tvgLength">${esc(tvLengthText(d))}</p>
+
+      <h4>What it asks about</h4>
+      <div class="tv-catpicks">${tvCategories.map(c => `<label class="tc-check tv-catpick" style="${lit(c.accent)}"><input type="checkbox" data-tvg-cat="${esc(c.id)}"${
+        d.category_ids.includes(c.id) ? " checked" : ""}> ${esc(c.name)} <small>${tvActiveCount(c.id)}</small></label>`).join("")}</div>
+      <p class="note">Tick none for every category. The number is how many active questions each has.</p>
+
+      <h4>Rules <span class="tv-rulecount" id="tvgCountRules">${d.rules.size} picked</span></h4>
+      <p class="note">Every game has the basics: the points for a right answer, and the right answer with its "why" after each
+        question. Pick what else it plays by.</p>
+      ${groups.map(gr => `<h5 class="tv-group">${esc(gr)}</h5>${tvKinds.filter(k => k.category === gr).map(tvAdminRuleHtml).join("")}`).join("")}
+
+      <h4>Showing</h4>
+      <label class="tc-check" for="tvgPublished"><input type="checkbox" id="tvgPublished" data-tvg="is_published"${d.is_published ? " checked" : ""}>
+        Published: people can see it, join it and play</label>
+      <div class="row cs-save">
+        <button type="button" data-tv-act="save-game">${d.id ? "Save" : "Add the game"}</button>
+        <button type="button" class="ghost" data-tv-act="cancel-game">Cancel</button>
+        ${d.id ? `<button type="button" class="ghost danger" data-tv-act="delete-game">Delete the game</button>` : ""}
+        <span class="msg"></span>
+      </div>
+    </section>`;
 }
 
 function tvAdminRuleHtml(k) {
@@ -774,51 +876,27 @@ function tvAdminRuleHtml(k) {
   </div>`;
 }
 
-function tvAdminQuestionsHtml() {
-  const active = tvActiveCount(), hidden = tvQuestions.length - active, f = tvQFilter;
-  return `<div class="card tv-admin" id="tvAdminQuestions">
-    <h2>Questions <span class="fx-count">${active} active${hidden ? ` · ${hidden} hidden` : ""}</span></h2>
-    <p class="note">One right answer and one to three wrong ones, shuffled every time the question is asked, and a "why" that
-      everyone sees after answering, right or wrong: that's where the learning happens. A hidden question is kept but never asked.
-      Lots at once can be loaded with SQL; the format is at the top of migration 0107.</p>
-    ${tvQError ? `<p class="error">${esc(tvQError)}</p>` : ""}
-    <p class="tv-catcounts">${tvCategories.map(c => `<span class="pill"><i class="tv-dot" style="${lit(c.accent)}"></i>${esc(c.name)} ${tvActiveCount(c.id)}</span>`).join("")}</p>
-    <div class="row tv-qbar">
-      <select id="tvqCat" data-tvq-filter="category" aria-label="Category"><option value="">Every category</option>
-        ${tvCategories.map(c => `<option value="${esc(c.id)}"${f.category === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
-      <select id="tvqShow" data-tvq-filter="show" aria-label="Which questions">
-        ${[["active", "Active"], ["hidden", "Hidden"], ["all", "Active and hidden"]].map(([v, l]) =>
-          `<option value="${v}"${f.show === v ? " selected" : ""}>${l}</option>`).join("")}</select>
-      <input id="tvqText" class="search" type="text" data-tvq-filter="text" value="${esc(f.text)}" placeholder="Search the questions" aria-label="Search the questions">
-      ${tvQDraft && !tvQDraft.id ? "" : `<button type="button" data-tv-act="new-question">Add a question</button>`}
-    </div>
-    ${tvQDraft && !tvQDraft.id ? tvQuestionEditorHtml(tvQDraft) : ""}
-    <div id="tvqList">${tvQListHtml()}</div>
-    <p class="msg" style="margin:8px 0 0"></p>
-  </div>`;
-}
-
 function tvQListHtml() {
   const f = tvQFilter, text = f.text.trim().toLowerCase();
   const list = tvQuestions.filter(q => (!f.category || q.category_id === f.category)
     && (f.show === "all" || (f.show === "active") === q.is_active)
     && (!text || [q.question, q.answer, ...q.wrong_answers, q.explanation].join(" ").toLowerCase().includes(text)));
   if (!list.length) {
-    return `<p class="note tv-qnone">${tvQuestions.length ? "No questions match." : "No questions yet. Add the first one above, or load them in bulk with SQL."}</p>`;
+    return `<p class="sx-empty">${tvQuestions.length ? "No questions match." : "No questions yet. <b>Add a question</b> writes the first, or load them in bulk with SQL."}</p>`;
   }
-  return list.map(q => {
-    if (tvQDraft && tvQDraft.id === q.id) return tvQuestionEditorHtml(tvQDraft);
-    const s = tvStats[q.id], c = tvCat(q.category_id) || { name: q.category_id, accent: "slate" };
-    return `<div class="tv-qrow${q.is_active ? "" : " off"}">
-      <div class="tv-qmain"><b>${esc(q.question)}</b>
-        <div class="note"><i class="tv-dot" style="${lit(c.accent)}"></i>${esc(c.name)} · ${esc(TV_LEVELS[q.difficulty])}${q.image_path ? " · has a picture" : ""}</div>
-        <div class="note"><span class="tv-ok">${esc(q.answer)}</span> · not ${esc(q.wrong_answers.join(", "))}</div>
-        <div class="note">${s ? `Asked ${tvNum(s.asked)} ${s.asked === 1 ? "time" : "times"} · ${Math.round(s.got_right / s.asked * 100)}% got it right` : "Not asked yet"}</div>
-      </div>
-      ${q.is_active ? "" : `<span class="badge b-none">Hidden</span>`}
-      <button type="button" class="pdf" data-tv-edit-q="${esc(q.id)}">Edit</button>
-    </div>`;
-  }).join("");
+  return `<div class="lc-scroll grows"><table class="lc-table cab-list tv-qtable">
+    <thead><tr><th>Question</th><th>Category</th><th>Level</th><th>Got it right</th><th></th></tr></thead>
+    <tbody>${list.map(q => {
+      const s = tvStats[q.id], c = tvCat(q.category_id) || { name: q.category_id, accent: "slate" };
+      return `<tr${q.is_active ? "" : ` class="off"`}>
+        <td><b>${esc(q.question)}</b><small><span class="tv-ok">${esc(q.answer)}</span> · not ${esc(q.wrong_answers.join(", "))}${
+          q.image_path ? " · has a picture" : ""}${q.is_active ? "" : " · hidden"}</small></td>
+        <td><span class="tv-catname" style="${lit(c.accent)}"><i class="tv-dot"></i>${esc(c.name)}</span></td>
+        <td>${esc(TV_LEVELS[q.difficulty])}</td>
+        <td>${s && s.asked ? `${Math.round(s.got_right / s.asked * 100)}%<small>of ${tvNum(s.asked)}</small>` : `<small>Not asked yet</small>`}</td>
+        <td><button type="button" class="pdf" data-tv-edit-q="${esc(q.id)}">Edit</button></td>
+      </tr>`;
+    }).join("")}</tbody></table></div>`;
 }
 
 function tvQDraftFor(q) {
@@ -831,44 +909,58 @@ function tvQDraftFor(q) {
 
 function tvQuestionEditorHtml(d) {
   const pic = d.fileUrl || d.shownUrl;
-  return `<div class="role tv-editor" id="tvQEditor">
-    <div class="role-head"><b>${d.id ? "Edit the question" : "New question"}</b></div>
-    <div class="fields">
-      <div><label for="tvqeCat">Category</label><select id="tvqeCat" data-tvq="category_id">${tvCategories.map(c =>
-        `<option value="${esc(c.id)}"${c.id === d.category_id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
-      <div><label for="tvqeDiff">Difficulty</label><select id="tvqeDiff" data-tvq="difficulty">${[1, 2, 3].map(n =>
-        `<option value="${n}"${String(n) === d.difficulty ? " selected" : ""}>${TV_LEVELS[n]}</option>`).join("")}</select></div>
-      <div class="wide"><label for="tvqeQ">Question</label>
-        <textarea id="tvqeQ" rows="2" maxlength="500" data-tvq="question" placeholder="Which tractor series was the first with a CVT transmission?">${esc(d.question)}</textarea></div>
-      <div class="wide"><label for="tvqeA">The right answer</label>
-        <input id="tvqeA" type="text" maxlength="200" data-tvq="answer" value="${esc(d.answer)}"></div>
-      ${d.wrong.map((w, i) => `<div><label for="tvqeW${i}">${i === 0 ? "A wrong answer" : "Another wrong answer (optional)"}</label>
-        <input id="tvqeW${i}" type="text" maxlength="200" data-tvq-wrong="${i}" value="${esc(w)}"></div>`).join("")}
-      <div class="wide"><label for="tvqeWhy">Why: shown after answering, right or wrong</label>
-        <textarea id="tvqeWhy" rows="3" maxlength="1000" data-tvq="explanation" placeholder="The fact behind the answer, in a sentence or two.">${esc(d.explanation)}</textarea></div>
-    </div>
-    <div class="row tv-tf"><span class="note">True or false?</span>
-      <button type="button" class="pdf" data-tv-tf="True">The answer is True</button>
-      <button type="button" class="pdf" data-tv-tf="False">The answer is False</button></div>
-    <label for="tvqeFile">A picture (optional): for "Which model is this?" and the like</label>
-    <div class="row tv-picrow">
-      ${pic ? `<img src="${esc(pic)}" alt="The question's picture">` : ""}
-      <input id="tvqeFile" type="file" accept="image/jpeg,image/png,image/webp">
-      ${pic ? `<button type="button" class="pdf" data-tv-act="remove-picture">Remove the picture</button>` : ""}
-    </div>
-    <label class="check" style="margin-top:12px"><input type="checkbox" data-tvq="is_active"${d.is_active ? " checked" : ""}> Active: asked in games and practice</label>
-    <div class="row">
-      <button type="button" data-tv-act="save-question">${d.id ? "Save" : "Add the question"}</button>
-      <button type="button" class="ghost" data-tv-act="cancel-question">Cancel</button>
-      ${d.id ? `<button type="button" class="ghost danger" data-tv-act="delete-question">Delete it</button>`
-        : `<label class="check" style="margin:0"><input type="checkbox" id="tvqeAnother"${d.another ? " checked" : ""}> Start another after adding</label>`}
-    </div>
-    <p class="msg" style="margin:8px 0 0"></p>
-  </div>`;
+  const s = d.id ? tvStats[d.id] : null;
+  return `<button type="button" class="cab-back" data-tv-act="cancel-question">${icon("chevronLeft", 16)}All of Trivia</button>
+    <section class="sx-panel cs-form tv-editor" id="tvQEditor" style="${lit(d.id ? "amber" : "violet")}">
+      <header><h3>${d.id ? "Edit the question" : "New question"}</h3><span>${s && s.asked
+        ? `Asked ${tvNum(s.asked)} ${s.asked === 1 ? "time" : "times"} · ${Math.round(s.got_right / s.asked * 100)}% right` : d.id ? "Not asked yet" : "For games and practice"}</span></header>
+
+      <h4>The question</h4>
+      <div class="fields">
+        <div><label for="tvqeCat">Category</label><select id="tvqeCat" data-tvq="category_id">${tvCategories.map(c =>
+          `<option value="${esc(c.id)}"${c.id === d.category_id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+        <div><label for="tvqeDiff">Difficulty</label><select id="tvqeDiff" data-tvq="difficulty">${[1, 2, 3].map(n =>
+          `<option value="${n}"${String(n) === d.difficulty ? " selected" : ""}>${TV_LEVELS[n]}</option>`).join("")}</select></div>
+        <div class="wide"><label for="tvqeQ">Question</label>
+          <textarea id="tvqeQ" rows="2" maxlength="500" data-tvq="question" placeholder="Which tractor series was the first with a CVT transmission?">${esc(d.question)}</textarea></div>
+        <div class="wide"><label for="tvqeFile">A picture (optional): for "Which model is this?" and the like</label>
+          <div class="row tv-picrow">
+            ${pic ? `<img src="${esc(pic)}" alt="The question's picture">` : ""}
+            <input id="tvqeFile" type="file" accept="image/jpeg,image/png,image/webp">
+            ${pic ? `<button type="button" class="pdf" data-tv-act="remove-picture">Remove the picture</button>` : ""}
+          </div></div>
+      </div>
+
+      <h4>Answers</h4>
+      <p class="note">Shuffled every time the question is asked.</p>
+      <div class="row tv-tf"><span class="note">True or false?</span>
+        <button type="button" class="pdf" data-tv-tf="True">The answer is True</button>
+        <button type="button" class="pdf" data-tv-tf="False">The answer is False</button></div>
+      <div class="fields">
+        <div class="wide"><label for="tvqeA">The right answer</label>
+          <input id="tvqeA" type="text" maxlength="200" data-tvq="answer" value="${esc(d.answer)}"></div>
+        ${d.wrong.map((w, i) => `<div><label for="tvqeW${i}">${i === 0 ? "A wrong answer" : "Another wrong answer (optional)"}</label>
+          <input id="tvqeW${i}" type="text" maxlength="200" data-tvq-wrong="${i}" value="${esc(w)}"></div>`).join("")}
+      </div>
+
+      <h4>Why</h4>
+      <div class="fields">
+        <div class="wide"><label for="tvqeWhy">Shown after answering, right or wrong</label>
+          <textarea id="tvqeWhy" rows="3" maxlength="1000" data-tvq="explanation" placeholder="The fact behind the answer, in a sentence or two.">${esc(d.explanation)}</textarea></div>
+      </div>
+      <label class="tc-check" for="tvqeActive"><input type="checkbox" id="tvqeActive" data-tvq="is_active"${d.is_active ? " checked" : ""}> Active: asked in games and practice</label>
+      <div class="row cs-save">
+        <button type="button" data-tv-act="save-question">${d.id ? "Save" : "Add the question"}</button>
+        <button type="button" class="ghost" data-tv-act="cancel-question">Cancel</button>
+        ${d.id ? `<button type="button" class="ghost danger" data-tv-act="delete-question">Delete it</button>`
+          : `<label class="tc-check" for="tvqeAnother"><input type="checkbox" id="tvqeAnother"${d.another ? " checked" : ""}> Start another after adding</label>`}
+        <span class="msg"></span>
+      </div>
+    </section>`;
 }
 
 function tvAdminCategoriesHtml() {
-  const row = (c) => `<div class="tv-catrow" data-tv-catrow="${esc(c ? c.id : "")}">
+  const row = (c) => `<div class="tv-catrow" data-tv-catrow="${esc(c ? c.id : "")}" style="${lit(c ? c.accent : "slate")}">
       <input type="text" maxlength="40" data-tvc="name" value="${esc(c ? c.name : "")}" placeholder="${c ? "" : "New category"}" aria-label="Name">
       <input type="text" maxlength="200" data-tvc="description" value="${esc(c ? c.description : "")}" placeholder="What it covers" aria-label="What it covers">
       <select data-tvc="accent" aria-label="Colour">${TV_ACCENTS.map(a => `<option value="${a}"${a === (c ? c.accent : "slate") ? " selected" : ""}>${a}</option>`).join("")}</select>
@@ -877,14 +969,8 @@ function tvAdminCategoriesHtml() {
         <button type="button" class="pdf danger" data-tv-cat-remove="${esc(c.id)}">Remove</button>`
         : `<button type="button" class="pdf" data-tv-cat-add>Add</button>`}
     </div>`;
-  return `<div class="card tv-admin" id="tvAdminCats">
-    <h2>Categories</h2>
-    <p class="note">What the questions are sorted into, shown in this order, each in its colour. One with questions can't be
-      removed: move or delete its questions first.</p>
-    <div class="tv-cathead"><span>Name</span><span>What it covers</span><span>Colour</span><span>Order</span></div>
-    ${tvCategories.map(row).join("")}${row(null)}
-    <p class="msg" style="margin:8px 0 0"></p>
-  </div>`;
+  return `<div class="tv-cathead"><span>Name</span><span>What it covers</span><span>Colour</span><span>Order</span></div>
+    ${tvCategories.map(row).join("")}${row(null)}`;
 }
 
 // "Safety & PPE" -> "safety_ppe", kept apart from any there already.
@@ -975,16 +1061,15 @@ $("admin").addEventListener("click", async (event) => {
   const b = event.target.closest("[data-tv-act], [data-tv-edit-game], [data-tv-open-game], [data-tv-edit-q], [data-tv-tf], "
     + "[data-tv-cat-save], [data-tv-cat-remove], [data-tv-cat-add]");
   if (!b || !b.closest("#triviaAdmin")) return;
-  const act = b.dataset.tvAct, card = b.closest(".card"), editor = b.closest(".tv-editor") || card;
+  const act = b.dataset.tvAct, card = b.closest(".sx-panel"), editor = b.closest(".tv-editor") || card;
 
   if (b.dataset.tvOpenGame) { tvGameId = b.dataset.tvOpenGame; tvOpenPerson = null; tvOpenRound = null; return showView("triviagame"); }
   if (b.dataset.tvEditGame || act === "new-game") {
     tvGameDraft = tvDraftFor(b.dataset.tvEditGame ? tvGame(b.dataset.tvEditGame) : null);
-    renderTriviaAdmin();
-    $("tvGameEditor").scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
+    tvAdminOpen();
+    return $("tvgTitle").focus();
   }
-  if (act === "cancel-game") { tvGameDraft = null; return renderTriviaAdmin(); }
+  if (act === "cancel-game") { tvGameDraft = null; return tvAdminClose(); }
   if (act === "delete-game") {
     const d = tvGameDraft;
     if (!confirm(`Delete ${d.title || "this game"}? Its leaderboard and every round played in it go too. This can't be undone.`)) return;
@@ -992,7 +1077,7 @@ $("admin").addEventListener("click", async (event) => {
     if (error) return speak(editor, error.message, true);
     tvGameDraft = null;
     await loadTrivia();
-    renderTriviaAdmin();
+    tvAdminClose();
     return speak($("tvAdminGames"), `Deleted ${d.title}.`, false);
   }
   if (act === "save-game") return tvSaveGame(editor);
@@ -1000,15 +1085,15 @@ $("admin").addEventListener("click", async (event) => {
   if (b.dataset.tvEditQ || act === "new-question") {
     if (tvQDraft && tvQDraft.fileUrl) URL.revokeObjectURL(tvQDraft.fileUrl);
     tvQDraft = tvQDraftFor(b.dataset.tvEditQ ? tvQuestions.find(x => x.id === b.dataset.tvEditQ) : null);
-    renderTriviaAdmin();
-    $("tvQEditor").scrollIntoView({ behavior: "smooth", block: "center" });
+    tvAdminOpen();
+    $("tvqeQ").focus();
     tvShowSavedPicture(tvQDraft);
     return;
   }
   if (act === "cancel-question") {
     if (tvQDraft && tvQDraft.fileUrl) URL.revokeObjectURL(tvQDraft.fileUrl);
     tvQDraft = null;
-    return renderTriviaAdmin();
+    return tvAdminClose();
   }
   if (b.dataset.tvTf && tvQDraft) {
     tvQDraft.answer = b.dataset.tvTf;
@@ -1028,7 +1113,7 @@ $("admin").addEventListener("click", async (event) => {
     if (d.savedImage) await db.storage.from("trivia").remove([d.savedImage]);
     tvQDraft = null;
     await loadTriviaQuestions();
-    renderTriviaAdmin();
+    tvAdminClose();
     return speak($("tvAdminQuestions"), "Deleted.", false);
   }
   if (act === "save-question") return tvSaveQuestion(editor, b);
@@ -1079,7 +1164,7 @@ async function tvSaveGame(editor) {
   if (error) return speak(editor, error.message, true);
   tvGameDraft = null;
   await loadTrivia();
-  renderTriviaAdmin();
+  tvAdminClose();
   speak($("tvAdminGames"), `Saved ${row.title}.${active < n ? ` It has ${active} active ${active === 1 ? "question" : "questions"} to draw from, fewer than a round, so rounds will be shorter until more are added.` : ""}${
     row.is_published ? "" : " It's a draft until you tick Published."}`, false);
 }
@@ -1113,13 +1198,13 @@ async function tvSaveQuestion(editor, button) {
   const another = !d.id && d.another;
   tvQDraft = another ? { ...tvQDraftFor(null), category_id: d.category_id, difficulty: d.difficulty, another: true } : null;
   await loadTriviaQuestions();
-  renderTriviaAdmin();
+  if (another) { renderTriviaAdmin(); window.scrollTo(0, 0); } else tvAdminClose();
   speak(another ? $("tvQEditor") : $("tvAdminQuestions"), another ? "Added. Here's a fresh one." : "Saved.", false);
   if (another) $("tvqeQ").focus();
 }
 
 async function tvSaveCategory(b) {
-  const rowEl = b.closest(".tv-catrow"), card = b.closest(".card");
+  const rowEl = b.closest(".tv-catrow"), card = b.closest(".sx-panel");
   const get = (f) => rowEl.querySelector(`[data-tvc="${f}"]`).value;
   const name = get("name").trim();
   if (!name) return speak(card, "Give the category a name.", true);
