@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-01.248c75c">
+<meta name="app-version" content="2026-12-01.8ed242b">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=2fbc071732">
+<link rel="stylesheet" href="css/app.css?v=ce98336d3c">
 </head>
 <body>
 
@@ -1140,82 +1140,82 @@
     <section id="tab-trivia" class="hidden"><div id="triviaAdmin"></div></section>
 
     <section id="tab-events" class="hidden">
-      <div class="card" id="eventEditor">
-        <h2 id="eventEditorTitle">Add an event</h2>
-        <p class="note">Everything here shows on the Events tab on every phone,
-          where people can add it to their own calendar. Owners can also add, change
-          and delete events in the app. Enter times as the
-          clock reads <b>where the event is held</b> — the app shows each person
-          the time in their own zone, so a Twin Falls 9:00 AM reads 8:00 AM on a
-          phone in Pasco.</p>
-        <div class="fields">
-          <div class="wide"><label>Event name</label>
-            <input type="text" data-e="title" maxlength="120"
-                   placeholder="Fendt 1000 Vario service school"></div>
-          <div><label>Kind</label><select data-e="category"></select></div>
-          <div><label>Hosting location (optional)</label>
-            <select data-e="location_id"></select></div>
-          <div><label>Venue's time zone</label><select data-e="timezone"></select></div>
-          <div><label>Showing in the app</label>
-            <select data-e="is_published">
-              <option value="yes">Yes</option>
-              <option value="no">No — keep as a draft</option>
-            </select></div>
-          <div class="wide"><label>Sign-up</label>
-            <select data-e="enrollment">
-              <option value="none">No sign-up — a calendar entry and nothing more</option>
-              <option value="open">Open enrollment — anyone signs themselves up from the event</option>
-              <option value="private">Private enrollment — only owners add people</option>
-            </select>
-            <p class="note" style="margin:-6px 0 0">Who's going shows on the event's page in the Event Center
-              and the app. Owners add and take off people there. Switching back to No sign-up hides the
-              list without emptying it.</p></div>
-          <div class="wide"><label class="check">
-            <input type="checkbox" data-e="all_day"> All day, or several whole days
-          </label></div>
-          <div><label>Starts</label><input type="datetime-local" data-e="start"></div>
-          <div><label>Ends</label><input type="datetime-local" data-e="end"></div>
-          <div><label>Place</label>
-            <input type="text" data-e="location_name"
-                   placeholder="Twin Falls, training room"></div>
-          <div><label>Address (for directions)</label>
-            <input type="text" data-e="address"
-                   placeholder="Street, city, state"></div>
-          <div class="wide"><label>Details</label>
-            <textarea data-e="details" rows="4"
-                      placeholder="What it is, who should come, what to bring"></textarea></div>
-          <div><label>Contact (optional)</label>
-            <input type="text" data-e="contact" placeholder="Name, phone or email"></div>
-          <div><label>Link (optional)</label>
-            <input type="text" data-e="link_url" placeholder="https://"></div>
-          <div class="wide"><label>
-            <input type="checkbox" data-e="is_online"> Online meeting — attended on Teams, not in a room
-          </label></div>
-          <div class="wide" data-online-only><label>Joining link (optional)</label>
-            <input type="text" data-e="meeting_url"
-                   placeholder="https://teams.microsoft.com/l/meetup-join/…">
-            <p class="note" style="margin:4px 0 0">Paste the Teams link. The app shows a
-              <b>Join the meeting</b> button and puts the link in the calendar entry, so it is
-              tappable at two minutes to the hour. Leave it empty if the link isn't made yet —
-              the event still says it's online, which is what stops somebody driving to a location.</p></div>
-        </div>
-        <div class="row">
-          <button data-act="save-event">Add event</button>
-          <button class="ghost hidden" data-act="cancel-event">Cancel</button>
-          <span class="msg"></span>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Events</h2>
-        <div class="chips">
-          <button class="chip on" data-event-filter="upcoming">Upcoming</button>
-          <button class="chip" data-event-filter="past">Past</button>
-        </div>
-        <p class="note">Drafts are faded and only admins see them. <b>Copy</b>
-          starts a new event with the same details — handy for something that
-          runs every quarter.</p>
+      <!-- Events in the cab look: the events (drawn into #eventList by
+           renderEvents), and the form on its own, shut until Add an event,
+           Edit or Copy opens it. The form stays here so its fields keep their
+           places. -->
+      <div class="sx cab-admin evx" style="--accent:var(--lit-red)">
         <div id="eventList"></div>
+        <button type="button" class="cab-back hidden" data-act="cancel-event" id="eventBack"><svg width="16" height="16" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All events</button>
+        <section class="sx-panel cs-form hidden" id="eventEditor" style="--accent:var(--lit-red)">
+          <header><h3 id="eventEditorTitle">Add an event</h3><span id="eventEditorSub">On every phone's Event Center</span></header>
+          <p class="note">Everything here shows in the Event Center on every phone and on this page, where people can add it
+            to their own calendar. Owners can also add, change and delete events in the app.</p>
+
+          <h4>The event</h4>
+          <div class="fields">
+            <div class="wide"><label for="evTitle">Event name</label>
+              <input type="text" id="evTitle" data-e="title" maxlength="120" placeholder="Fendt 1000 Vario service school"></div>
+            <div><label for="evKind">Kind</label><select id="evKind" data-e="category"></select></div>
+            <div><label for="evShowing">Showing in the app</label>
+              <select id="evShowing" data-e="is_published">
+                <option value="yes">Yes</option>
+                <option value="no">No — keep as a draft</option>
+              </select></div>
+            <div class="wide"><label for="evSignup">Sign-up</label>
+              <select id="evSignup" data-e="enrollment">
+                <option value="none">No sign-up — a calendar entry and nothing more</option>
+                <option value="open">Open enrollment — anyone signs themselves up from the event</option>
+                <option value="private">Private enrollment — only owners add people</option>
+              </select>
+              <p class="note">Who's going shows on the event's page in the Event Center and the app. Owners add and take off
+                people there. Switching back to No sign-up hides the list without emptying it.</p></div>
+          </div>
+
+          <h4>When</h4>
+          <p class="note">Enter times as the clock reads <b>where the event is held</b>. The app shows each person the time in
+            their own zone, so a Twin Falls 9:00 AM reads 8:00 AM on a phone in Pasco.</p>
+          <div class="fields">
+            <div class="wide"><label class="tc-check" for="evAllDay">
+              <input type="checkbox" id="evAllDay" data-e="all_day"> All day, or several whole days</label></div>
+            <div><label for="evStart">Starts</label><input type="datetime-local" id="evStart" data-e="start"></div>
+            <div><label for="evEnd">Ends</label><input type="datetime-local" id="evEnd" data-e="end"></div>
+            <div><label for="evZone">Venue's time zone</label><select id="evZone" data-e="timezone"></select></div>
+          </div>
+
+          <h4>Where</h4>
+          <div class="fields">
+            <div><label for="evHost">Hosting location (optional)</label>
+              <select id="evHost" data-e="location_id"></select></div>
+            <div><label for="evPlace">Place</label>
+              <input type="text" id="evPlace" data-e="location_name" placeholder="Twin Falls, training room"></div>
+            <div class="wide"><label for="evAddress">Address (for directions)</label>
+              <input type="text" id="evAddress" data-e="address" placeholder="Street, city, state"></div>
+            <div class="wide"><label class="tc-check" for="evOnline">
+              <input type="checkbox" id="evOnline" data-e="is_online"> Online meeting — attended on Teams, not in a room</label></div>
+            <div class="wide" data-online-only><label for="evMeeting">Joining link (optional)</label>
+              <input type="text" id="evMeeting" data-e="meeting_url" placeholder="https://teams.microsoft.com/l/meetup-join/…">
+              <p class="note">Paste the Teams link. The app shows a <b>Join the meeting</b> button and puts the link in the
+                calendar entry, so it is tappable at two minutes to the hour. Leave it empty if the link isn't made yet — the
+                event still says it's online, which is what stops somebody driving to a location.</p></div>
+          </div>
+
+          <h4>Details</h4>
+          <div class="fields">
+            <div class="wide"><label for="evDetails">Details</label>
+              <textarea id="evDetails" data-e="details" rows="4" placeholder="What it is, who should come, what to bring"></textarea></div>
+            <div><label for="evContact">Contact (optional)</label>
+              <input type="text" id="evContact" data-e="contact" placeholder="Name, phone or email"></div>
+            <div><label for="evLink">Link (optional)</label>
+              <input type="text" id="evLink" data-e="link_url" placeholder="https://"></div>
+          </div>
+          <div class="row cs-save">
+            <button data-act="save-event">Add event</button>
+            <button type="button" class="ghost" data-act="cancel-event">Cancel</button>
+            <span class="msg"></span>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -1260,7 +1260,7 @@
 <script src="js/special-tools.js?v=fbaac4f097"></script>
 <script src="js/reminders.js?v=360d96f67d"></script>
 <script src="js/people.js?v=3c683c4824"></script>
-<script src="js/events.js?v=28c038b72f"></script>
+<script src="js/events.js?v=566e88972a"></script>
 <script src="js/community.js?v=1ecd0aaa6e"></script>
 <script src="js/fitness.js?v=1fa39ea073"></script>
 <script src="js/trivia.js?v=eb409c41ff"></script>

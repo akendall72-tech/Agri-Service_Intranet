@@ -102,6 +102,8 @@ function eventWhen(e) {
 
 let editingEventId = null;
 let eventFilter = "upcoming";
+// Whether the form is open (Add an event, Edit or Copy), and the event just saved, lit on the list.
+let eventFormOpen = false, eventJust = null;
 
 function renderEvents() {
   const editor = $("eventEditor");
@@ -125,59 +127,131 @@ function renderEvents() {
       .map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
   shopSelect.value = chosenShop;
 
+  // The form, on its own, or the events.
   const box = $("eventList");
+  editor.classList.toggle("hidden", !eventFormOpen);
+  $("eventBack").classList.toggle("hidden", !eventFormOpen);
+  box.classList.toggle("hidden", eventFormOpen);
+  if (eventFormOpen) return;
+
   if (eventsError) {
-    box.innerHTML = `<p class="error">Events couldn't be loaded (${esc(eventsError)}).
+    box.innerHTML = `<section class="sx-panel"><p class="error">Events couldn't be loaded (${esc(eventsError)}).
       If that says the table doesn't exist, run migration 0028_events.sql in the
-      SQL editor, then reload this page.</p>`;
+      SQL editor, then reload this page.</p></section>`;
     return;
   }
 
-  document.querySelectorAll("[data-event-filter]").forEach(b =>
-    b.classList.toggle("on", b.dataset.eventFilter === eventFilter));
-
-  const list = companyEvents
+  const coming = companyEvents.filter(e => !eventIsPast(e));
+  const shown = companyEvents
     .filter(e => (eventFilter === "past") === eventIsPast(e))
-    .sort((a, b) => (eventFilter === "past" ? -1 : 1) *
-      (new Date(a.starts_at) - new Date(b.starts_at)));
-
+    .sort((a, b) => (eventFilter === "past" ? -1 : 1) * (new Date(a.starts_at) - new Date(b.starts_at)));
+  const next = coming.filter(e => e.is_published).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0];
+  const monthOut = Date.now() + 30 * 864e5;
+  const soon = coming.filter(e => e.is_published && new Date(e.starts_at) <= monthOut).length;
+  const drafts = coming.filter(e => !e.is_published).length;
+  const signing = coming.filter(eventTakesSignups);
+  const going = signing.reduce((n, e) => n + eventGoing(e).length, 0);
   const older = eventFilter === "past" && !eventsAll
-    ? showOlderHtml("events", "Show older events", `Events from the last 12 months are shown.`) : "";
-  if (!list.length) {
-    box.innerHTML = `<p class="note">${eventFilter === "past"
-      ? (eventsAll ? "Nothing in the past yet." : "Nothing in the last 12 months.") : "Nothing coming up. Add one above."}</p>` + older;
-    return;
-  }
+    ? showOlderHtml("events", "Show older events", "Events from the last 12 months are shown.") : "";
 
-  box.innerHTML = list.map(e => `
-    <div class="role" style="padding:14px 16px${e.is_published ? "" : ";opacity:.65"}"
-         data-event="${esc(e.id)}">
-      <div class="row" style="align-items:flex-start">
-        <span class="evdot ev-${esc(e.category)}"></span>
-        <div style="flex:1;min-width:220px">
-          <b style="font-size:16px">${esc(e.title)}</b>
-          ${e.is_published ? "" : ` <span class="badge b-none">Draft — not showing</span>`}
-          <div class="note">${esc(eventWhen(e))}</div>
-          ${eventOnlineLabel(e)
-            ? `<div class="note" style="color:var(--slate,#2F5D7C);font-weight:600">${esc(
-                eventOnlineLabel(e))}${e.meeting_url ? "" : " — link not added yet"}</div>`
-            : e.location_name || e.address ? `<div class="note">${esc(
-              [e.location_name, e.address].filter(Boolean).join(" · "))}</div>` : ""}
-          ${eventTakesSignups(e) ? `<div class="note">${e.enrollment === "open" ? "Open enrollment" : "Private enrollment"}
-            · ${eventGoing(e).length} on the list ·
-            <button type="button" class="linkish" data-view="event" data-event="${esc(e.id)}">Open Who's going</button></div>` : ""}
-        </div>
-        ${e.scheduled_class_id ? `<div class="row ev-class" style="gap:6px">
-          <span class="note">A scheduled class: it changes with the class.</span>
-          ${isTrainingManager() ? `<button class="pdf" data-cs-open="${esc(e.scheduled_class_id)}">Change it on the Class Schedule</button>` : ""}
-        </div>` : `<div class="row" style="gap:6px">
-          <button class="pdf" data-act="edit-event">Edit</button>
-          <button class="pdf" data-act="copy-event" title="Start a new event with these details">Copy</button>
-          <button class="pdf" data-act="delete-event">Delete</button>
-        </div>`}
+  box.innerHTML = `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · Events</span>
+        <h2>What's on at ${esc(companyName())}</h2>
+        <p>Everything here is in the Event Center on every phone and on this page, where people add it to their own
+          calendar. Classes on the Class Schedule come here by themselves. <b>Copy</b> starts a new event with the same
+          details, for something that runs every quarter.</p>
       </div>
-      <span class="msg"></span>
-    </div>`).join("") + older;
+      <button type="button" class="pg-new" data-act="new-event">${icon("plus", 17)}Add an event</button>
+    </section>
+    <div class="sx-tiles" style="--n:4">
+      ${cabTile("Coming up", sxNum(coming.filter(e => e.is_published).length), next ? `Next: ${esc(eventDay(next).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}` : "Nothing coming up", { colour: "red" })}
+      ${cabTile("Next 30 days", sxNum(soon), soon === 1 ? "Event" : "Events", { colour: "slate" })}
+      ${cabTile("Signed up", sxNum(going), signing.length ? `For ${plural(signing.length, "event")} taking sign-ups` : "No sign-ups open", { colour: "green" })}
+      ${cabTile("Drafts", sxNum(drafts), "Only admins see them", { colour: "amber" })}
+    </div>
+    <section class="sx-panel" style="${lit(eventFilter === "past" ? "steel" : "red")}">
+      <header><h3>${eventFilter === "past" ? "Past" : "Coming up"}</h3><span>${shown.length}</span>
+        <span class="chips ev-filter">
+          <button type="button" class="chip${eventFilter === "upcoming" ? " on" : ""}" data-event-filter="upcoming">Coming up</button>
+          <button type="button" class="chip${eventFilter === "past" ? " on" : ""}" data-event-filter="past">Past</button>
+        </span></header>
+      <div class="row cs-flash"><span class="msg" id="eventListMsg" role="status"></span></div>
+      ${shown.length ? eventMonthsHtml(shown) : `<p class="sx-empty">${eventFilter === "past"
+        ? (eventsAll ? "Nothing in the past yet." : "Nothing in the last 12 months.")
+        : "Nothing coming up. <b>Add an event</b> puts the first one on."}</p>`}
+      ${older}
+    </section>
+    <section class="sx-panel" style="${lit("steel")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Times</dt><dd>Entered as the clock reads where the event is held; each phone shows them in its own zone.</dd></div>
+        <div><dt>Drafts</dt><dd>Faded here and seen only by admins, until <b>Showing in the app</b> is Yes.</dd></div>
+        <div><dt>Sign-up</dt><dd>Open lets anyone sign themselves up; private means owners add people. <b>Who's going</b>
+          is on the event's own page.</dd></div>
+        <div><dt>Classes</dt><dd>A class on the Class Schedule is here as an event, and changes with the class.</dd></div>
+        <div><dt>Delete</dt><dd>Takes an event off everyone's Event Center. Anyone who added it to their own calendar keeps
+          their copy.</dd></div>
+      </dl>
+    </section>`;
+}
+
+// The events under each month, as the calendar has them.
+function eventMonthsHtml(list) {
+  const months = [];
+  list.forEach(e => {
+    const label = eventDay(e).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    if (!months.length || months[months.length - 1].label !== label) months.push({ label, events: [] });
+    months[months.length - 1].events.push(e);
+  });
+  return months.map(m => `<h4 class="cs-month">${esc(m.label)}</h4>
+    <div class="cs-list">${m.events.map(eventAdminRowHtml).join("")}</div>`).join("");
+}
+
+function eventAdminRowHtml(e) {
+  const d = eventDay(e);
+  const kind = (EVENT_CATEGORIES.find(([v]) => v === e.category) || [e.category, e.category])[1];
+  const online = eventOnlineLabel(e);
+  const place = online ? `${online}${e.meeting_url ? "" : " — link not added yet"}`
+    : [e.location_name, e.address].filter(Boolean).join(" · ");
+  return `<div class="cs-class${e.is_published ? "" : " cs-draft"}${e.id === eventJust ? " cs-just" : ""}" data-event="${esc(e.id)}" style="${eventAccent(e)}">
+      <div class="cs-date" aria-hidden="true"><small>${esc(d.toLocaleDateString("en-US", { month: "short" }))}</small><b>${d.getDate()}</b>
+        <i>${esc(d.toLocaleDateString("en-US", { weekday: "short" }))}</i></div>
+      <div class="cs-main">
+        <div class="cs-head"><b class="cs-title">${esc(e.title)}</b>
+          <span class="cab-tag">${esc(kind)}</span>
+          ${e.is_published ? "" : `<span class="cab-tag cs-tag-draft">Draft · not showing</span>`}
+          ${e.scheduled_class_id ? `<span class="cab-tag ev-tag-class">Class</span>` : ""}</div>
+        <div class="cs-when">${esc(eventWhen(e))}</div>
+        ${place ? `<div class="cs-where-line${online ? " ev-online-line" : ""}">${esc(place)}</div>` : ""}
+        ${eventTakesSignups(e) ? `<div class="cs-seats"><b>${plural(eventGoing(e).length, "person", "people")} going</b>
+          · ${e.enrollment === "open" ? "Open enrollment" : "Private enrollment"}
+          <button type="button" class="linkish" data-view="event" data-event="${esc(e.id)}">Who's going &rsaquo;</button></div>` : ""}
+        ${e.scheduled_class_id ? `<div class="cs-facts">A scheduled class: it changes with the class.</div>` : ""}
+        <span class="msg"></span>
+      </div>
+      <div class="cs-actions">${e.scheduled_class_id
+        ? (isTrainingManager() ? `<button type="button" class="pdf" data-cs-open="${esc(e.scheduled_class_id)}">Change on the Class Schedule</button>` : "")
+        : `<button type="button" class="pdf" data-act="edit-event">Edit</button>
+          <button type="button" class="pdf" data-act="copy-event" title="Start a new event with these details">Copy</button>
+          <button type="button" class="pdf" data-act="delete-event">Delete</button>`}</div>
+    </div>`;
+}
+
+// Opens the form for a new event, or one to edit or copy; or shuts it.
+function openEventForm(e, { copy = false } = {}) {
+  eventFormOpen = true;
+  fillEventForm(e, { copy });
+  renderEvents();
+  window.scrollTo(0, 0);
+  $("eventEditor").querySelector('[data-e="title"]').focus();
+}
+function closeEventForm() {
+  eventFormOpen = false;
+  fillEventForm(null);
+  renderEvents();
+  window.scrollTo(0, 0);
 }
 
 // Timed events edit as date and time; all-day ones as dates only. Switching
@@ -235,11 +309,12 @@ function fillEventForm(e, { copy = false } = {}) {
   set("start", e ? cut(e.starts_at) : "");
   set("end", e && e.ends_at ? cut(e.ends_at) : "");
 
-  $("eventEditorTitle").textContent = editingEventId ? "Edit event" : "Add an event";
+  $("eventEditorTitle").textContent = editingEventId ? `Edit ${e.title}` : copy ? "Copy an event" : "Add an event";
+  $("eventEditorSub").textContent = editingEventId ? (e.is_published ? "Showing in the app" : "Draft")
+    : copy ? `From ${e.title}` : "On every phone's Event Center";
+  $("eventEditor").style.setProperty("--accent", `var(--lit-${editingEventId ? "amber" : "red"})`);
   editor.querySelector('[data-act="save-event"]').textContent =
     editingEventId ? "Save changes" : "Add event";
-  editor.querySelector('[data-act="cancel-event"]').classList.toggle(
-    "hidden", !e);
   speak(editor, "", false);
 }
 
@@ -287,16 +362,15 @@ $("admin").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-act]");
   if (!button) return;
   const act = button.dataset.act;
-  if (!["save-event", "cancel-event", "edit-event", "copy-event",
+  if (!["save-event", "cancel-event", "new-event", "edit-event", "copy-event",
         "delete-event"].includes(act)) return;
 
-  if (act === "cancel-event") return fillEventForm(null);
+  if (act === "cancel-event") return closeEventForm();
+  if (act === "new-event") return openEventForm(null);
 
   if (act === "edit-event" || act === "copy-event") {
     const e = companyEvents.find(x => x.id === button.closest("[data-event]").dataset.event);
-    fillEventForm(e, { copy: act === "copy-event" });
-    $("eventEditor").scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
+    return openEventForm(e, { copy: act === "copy-event" });
   }
 
   if (act === "delete-event") {
@@ -312,7 +386,9 @@ $("admin").addEventListener("click", async (event) => {
     }
     if (editingEventId === e.id) fillEventForm(null);
     await loadEvents();
-    return renderEvents();
+    renderEvents();
+    if ($("eventListMsg")) speak($("eventListMsg").parentElement, `${e.title} is deleted.`, false);
+    return;
   }
 
   // save-event
@@ -380,12 +456,15 @@ $("admin").addEventListener("click", async (event) => {
 
   const added = !editingEventId;
   await loadEvents();
-  fillEventForm(null);
   eventFilter = eventIsPast(data[0]) ? "past" : "upcoming";
-  renderEvents();
-  speak(editor, row.is_published
-    ? `${added ? "Added" : "Saved"}. Phones show it next time the Event Center is opened.`
-    : `${added ? "Added" : "Saved"} as a draft — nobody sees it until Showing is Yes.`, false);
+  eventJust = data[0].id;
+  closeEventForm();
+  eventJust = null;
+  if ($("eventListMsg")) speak($("eventListMsg").parentElement, row.is_published
+    ? `${row.title} is ${added ? "added" : "saved"}. Phones show it next time the Event Center is opened.`
+    : `${row.title} is ${added ? "added" : "saved"} as a draft — nobody sees it until Showing in the app is Yes.`, false);
+  const saved = document.querySelector(`#eventList [data-event="${data[0].id}"]`);
+  if (saved) saved.scrollIntoView({ block: "center" });
 });
 
 // Everything coming up, and events from the last 12 months, with their lists
