@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-03.1b46302">
+<meta name="app-version" content="2026-12-03.f24b4cd">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=f3e48bfcce">
+<link rel="stylesheet" href="css/app.css?v=5b057871f7">
 </head>
 <body>
 
@@ -428,21 +428,7 @@
     </section>
 
     <!-- Support Center -->
-    <section id="tab-support" class="hidden">
-      <div class="card">
-        <h2>Support Center</h2>
-        <p class="note">These are the cards in the app's Support Center. A saved
-          change reaches a phone the next time someone opens that screen — no app
-          update needed. Leave the person blank for a role nobody covers yet and
-          the app shows "No one assigned yet" rather than a dead phone number.
-          A card can hold as many people as it needs, and a company that has
-          none yet starts here.</p>
-        <div id="supportRoles"></div>
-        <p class="note">The icon is an SF Symbol name. If you type one this
-          version of iOS doesn't have, the app falls back to a life ring instead
-          of drawing nothing.</p>
-      </div>
-    </section>
+    <section id="tab-support" class="hidden"><div id="supportAdmin"></div></section>
 
     <!-- News -->
     <section id="tab-news" class="hidden">
@@ -891,23 +877,7 @@
     </section>
 
     <!-- Shared reminders -->
-    <section id="tab-reminders" class="hidden">
-      <div class="card">
-        <h2>Shared reminders</h2>
-        <p class="note">The reminders every person gets. Changes reach phones the
-          next time someone opens Reminders — no app update. People's own
-          reminders aren't listed here and can't be changed from here.</p>
-        <p class="note"><b>Not showing</b> takes a reminder off every phone and
-          can be switched back. <b>Delete</b> is permanent, and anyone who had
-          hidden that reminder loses the setting. Prefer not showing for anything
-          that might come back, like a seasonal check.</p>
-        <div id="sharedReminderList"></div>
-        <div class="row" style="margin-top:10px">
-          <button data-act="add-shared-reminder">Add a reminder</button>
-          <span class="msg" id="sharedReminderMsg"></span>
-        </div>
-      </div>
-    </section>
+    <section id="tab-reminders" class="hidden"><div id="remindersAdmin"></div></section>
 
     <!-- The weekly fleet check's checklist (0118), drawn by fleet.js -->
     <section id="tab-fleetcheck" class="hidden"><div id="fleetCheckAdmin"></div></section>
@@ -980,29 +950,7 @@
       <div id="manualsAdmin"></div>
     </section>
 
-    <section id="tab-handbook" class="hidden">
-      <div class="card">
-        <h2>Employee handbook</h2>
-        <p class="note">The PDF everyone reads in the app's <b>HR</b> tab and on this page.
-          Uploading a new one replaces it everywhere; phones fetch the new copy the next time
-          the handbook is opened with signal, and keep it for reading offline.</p>
-        <div class="drop" id="handbookDrop">
-          Drop the handbook PDF here, or
-          <label for="handbookFile" style="display:inline;color:var(--red);
-                 cursor:pointer;text-decoration:underline">choose a file</label>
-          <input id="handbookFile" type="file" class="hidden" accept="application/pdf,.pdf">
-        </div>
-        <div class="fields" style="margin-top:14px">
-          <div><label for="handbookTitle">Title</label>
-            <input type="text" id="handbookTitle" placeholder="Employee Handbook"></div>
-          <div><label for="handbookSummary">Summary</label>
-            <input type="text" id="handbookSummary" placeholder="Pay, time off, conduct and benefits."></div>
-        </div>
-        <div class="row"><button data-act="handbook-save-text">Save the wording</button>
-          <span class="msg" id="handbookMsg"></span></div>
-        <div id="handbookLive" style="margin-top:14px"></div>
-      </div>
-    </section>
+    <section id="tab-handbook" class="hidden"><div id="handbookAdmin"></div></section>
 
     <!-- AGCO Development Map -->
     <!-- AGCO's Technical Training Catalog: one upload for its sessions and its
@@ -1260,7 +1208,7 @@
 <script src="js/location-dashboard.js?v=25d8355ec7"></script>
 <script src="js/location-certifications.js?v=b0afb56711"></script>
 <script src="js/my-certifications.js?v=02c9adb47f"></script>
-<script src="js/operator-manuals.js?v=7763432dd3"></script>
+<script src="js/operator-manuals.js?v=00476ca3e2"></script>
 <script src="js/crane-qualifications.js?v=43a7e30c8e"></script>
 <script src="js/training-status.js?v=3fa53931b9"></script>
 <script src="js/forklift.js?v=492931058b"></script>
@@ -1269,13 +1217,13 @@
 <script src="js/crane-inspections.js?v=e5177a4340"></script>
 <script src="js/forklift-inspections.js?v=babd273e55"></script>
 <script src="js/driving-test.js?v=3097ab6bd4"></script>
-<script src="js/support.js?v=2942401c44"></script>
+<script src="js/support.js?v=c7e18d84a5"></script>
 <script src="js/special-tools.js?v=fbaac4f097"></script>
-<script src="js/reminders.js?v=ad6d449d40"></script>
+<script src="js/reminders.js?v=a8bab795d2"></script>
 <script src="js/people.js?v=3c683c4824"></script>
 <script src="js/events.js?v=2cc7af2ae3"></script>
 <script src="js/community.js?v=889cddb9fd"></script>
-<script src="js/fitness.js?v=1fa39ea073"></script>
+<script src="js/fitness.js?v=cf1517c52c"></script>
 <script src="js/trivia.js?v=db43e21de2"></script>
 <script src="js/fleet.js?v=6c03b542c7"></script>
 <script src="js/fleet-map.js?v=32dba9aef7"></script>
@@ -1287,7 +1235,7 @@
 <script src="js/groups-and-locations.js?v=c4e07136d1"></script>
 <script src="js/open-seat-report.js?v=41c156fae8"></script>
 <script src="js/inspections.js?v=1312928507"></script>
-<script src="js/hr.js?v=d4ff144258"></script>
+<script src="js/hr.js?v=6d0fff6efb"></script>
 <script src="js/personal-inventory.js?v=e24b5aa871"></script>
 <script src="js/course-catalog.js?v=5efbfba051"></script>
 <script src="js/training-credits.js?v=f43197d478"></script>
@@ -1296,7 +1244,7 @@
 <script src="js/class-grades.js?v=fe97463e12"></script>
 <script src="js/epa-609.js?v=9dfa343f6a"></script>
 <script src="js/safety-data-sheets.js?v=2d8ed6ca78"></script>
-<script src="js/shared-logins.js?v=7d349137ec"></script>
+<script src="js/shared-logins.js?v=176bd52187"></script>
 <script src="js/skills.js?v=70ef36b134"></script>
 <script src="js/training-articles.js?v=2eb9234aaf"></script>
 <script src="js/news.js?v=fc03dc6e46"></script>

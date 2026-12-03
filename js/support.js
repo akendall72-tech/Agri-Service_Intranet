@@ -125,7 +125,7 @@ function roleCardHtml(role) {
     </div>`;
 
   return `<div class="sc-role">
-    <div class="sc-role-head">${icon("phone", 19)}
+    <div class="sc-role-head">${icon(wcWebIcon(role.symbol), 19)}
       <span><b>${esc(role.title)}</b>${role.subtitle ? `<span>${esc(role.subtitle)}</span>` : ""}</span>
     </div>
     ${rows}
@@ -488,116 +488,267 @@ $("view").addEventListener("click", (event) => {
   redraw("requests");
 });
 
-// ---------------------------------------------------------------- people
+// ---------------------------------------------------------------- Who to call, on the admin page
+//
+// Admin → Support Center, in the cab look: the Who to call cards, each with the
+// people on it, in the order the Support Center shows them, with arrows to move
+// one. A card opens on its own: what it's for, the icon the app shows, and the
+// people to call, beside how it looks. One Save writes the card and everyone on it.
+
+// The icons to pick between: the SF Symbol the app shows, a name, and this page's nearest icon.
+const WC_ICONS = [
+  ["wrench.and.screwdriver.fill", "Tools", "wrench"], ["wrench.fill", "Wrench", "wrench"],
+  ["shippingbox.fill", "Parts box", "box"], ["briefcase.fill", "Briefcase", "briefcase"],
+  ["lifepreserver.fill", "Life ring", "support"], ["phone.fill", "Phone", "phone"],
+  ["headphones", "Headset", "headphones"], ["desktopcomputer", "Computer", "monitor"],
+  ["gearshape.fill", "Gear", "settings"], ["person.2.fill", "People", "people"],
+  ["bubble.left.and.bubble.right.fill", "Chat", "chat"], ["calendar", "Calendar", "calendar"],
+  ["doc.text.fill", "Paperwork", "doc"], ["shield.fill", "Safety", "safety"],
+  ["truck.box.fill", "Truck", "fleet"], ["dollarsign.circle.fill", "Money", "tag"],
+  ["graduationcap.fill", "Training", "training"]
+];
+const wcWebIcon = (symbol) => (WC_ICONS.find(([s]) => s === symbol) || [])[2] || "phone";
+
+let wcOpen = null, wcDraft = null, wcStart = "", wcJust = null, wcSaid = null, wcScroll = 0;
 
 // Anything typed — spaces, dashes, brackets, a leading 1 — becomes ten digits,
 // so the app can build a tel: link straight from the column.
 function normalisePhone(value) {
-  return value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return String(value || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 }
 
-function readPerson(row) {
-  return {
-    name: row.querySelector('[data-f="name"]').value.trim(),
-    title: row.querySelector('[data-f="title"]').value.trim(),
-    phone: normalisePhone(row.querySelector('[data-f="phone"]').value)
-  };
+const wcCrewOf = (role) => (role.support_people || []).slice()
+  .sort((a, b) => (a.sort_order - b.sort_order) || a.name.localeCompare(b.name));
+const wcSaidHtml = () => wcSaid ? `<p class="msg ${wcSaid.bad ? "error" : "ok"}" role="status">${esc(wcSaid.text)}</p>` : `<p class="msg" role="status"></p>`;
+
+function renderSupport() {
+  const box = $("supportAdmin");
+  if (!box) return;
+  box.innerHTML = `<div class="sx cab-admin scx" style="${lit("teal")}">${wcOpen ? wcEditorHtml() : wcHomeHtml()}</div>`;
+  wcSaid = null;
 }
 
-// Shared by adding and saving: a person needs a name and a number that dials.
-function validPerson(row) {
-  const person = readPerson(row);
-  if (!person.name) { speak(row, "This person needs a name.", true); return null; }
-  if (person.phone.length !== 10) {
-    speak(row, "A mobile needs 10 digits.", true); return null;
-  }
-  return person;
+function wcHomeHtml() {
+  const people = supportRoles.reduce((n, r) => n + (r.support_people || []).length, 0);
+  const empty = supportRoles.filter(r => !(r.support_people || []).length).length;
+  return `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · Support Center</span>
+        <h2>Who to call</h2>
+        <p>The cards under Who to call in the Support Center, in the app and on this page: a kind of help, and the people
+          to call or text about it. A change reaches phones the next time someone opens the Support Center.</p>
+      </div>
+      <button type="button" class="pg-new" data-wc-act="new">${icon("plus", 17)}Add a card</button>
+    </section>
+    <div class="sx-tiles" style="--n:3">
+      ${cabTile("Cards", sxNum(supportRoles.length), "Kinds of help", { colour: "teal" })}
+      ${cabTile("People", sxNum(people), "Named on them, to call or text", { colour: "green" })}
+      ${cabTile("Nobody yet", sxNum(empty), empty ? `${empty === 1 ? "A card says" : "Cards say"} "No one assigned yet"` : "Every card has someone on it",
+        { colour: "amber", hot: empty > 0 })}
+    </div>
+    ${supportRoles.length ? "" : `<section class="sx-panel" style="${lit("amber")}">
+      <header><h3>Start here</h3></header>
+      <div class="cab-start"><p class="note">${esc(companyName())} has no Who to call cards yet, so the Support Center leaves
+        that part out. Start with the usual three, with nobody on them yet, or add your own.</p>
+        <button type="button" data-wc-act="usual">Add Technical, Parts and Sales Support</button></div>
+    </section>`}
+    <section class="sx-panel" style="${lit("teal")}">
+      <header><h3>The cards</h3><span>${supportRoles.length}</span></header>
+      <div class="cs-flash cab-said" id="wcListMsg">${wcSaidHtml()}</div>
+      ${supportRoles.length ? `<div class="cs-list">${supportRoles.map((r, i) => wcRowHtml(r, i, supportRoles.length)).join("")}</div>`
+        : `<p class="sx-empty">None yet. <b>Add a card</b> makes one: what it's for, and who to call.</p>`}
+    </section>
+    <section class="sx-panel" style="${lit("slate")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>A card</dt><dd>A kind of help, like Parts Support, with the people to call about it. The arrows move a card
+          up or down; the Support Center shows them in this order.</dd></div>
+        <div><dt>The people</dt><dd>Each has a <b>Call</b> and a <b>Text</b> button, and their job title under their name. Mobile
+          numbers are ten digits, however they're typed.</dd></div>
+        <div><dt>Nobody yet</dt><dd>A card with no one on it still shows, saying "No one assigned yet", so people know the route is coming.</dd></div>
+        <div><dt>Icons</dt><dd>The app shows the icon you pick (Apple's SF Symbols); this page shows the nearest it has.</dd></div>
+        <div><dt>No app update</dt><dd>A change reaches phones the next time someone opens the Support Center.</dd></div>
+        <div><dt>The rest of it</dt><dd>Support requests go to the groups on Groups &amp; Locations, IT tickets to the mailbox on
+          Company, and Special Tools and Operator's Manuals have tabs of their own.</dd></div>
+      </dl>
+    </section>`;
 }
 
-async function addPerson(row, roleId) {
-  const person = validPerson(row);
-  if (!person) return;
+function wcRowHtml(r, at, count) {
+  const crew = wcCrewOf(r);
+  return `<div class="cs-class cab-item${wcJust === r.id ? " cs-just" : ""}" data-wc="${esc(r.id)}">
+    <span class="cab-well" aria-hidden="true">${icon(wcWebIcon(r.symbol), 20)}</span>
+    <div class="cs-main">
+      <div class="cs-head"><b class="cs-title">${esc(r.title)}</b>${crew.length ? "" : `<span class="cab-tag cs-tag-draft">Nobody yet</span>`}</div>
+      ${r.subtitle ? `<div class="cs-where-line">${esc(r.subtitle)}</div>` : ""}
+      ${crew.length ? `<div class="sc-people">${crew.map(p => `<span><b>${esc(p.name)}</b>${p.title ? ` · ${esc(p.title)}` : ""}
+          · <span class="sc-num">${esc(displayPhone(p.phone))}</span></span>`).join("")}</div>`
+        : `<div class="cs-facts">The Support Center says "No one assigned yet" until someone's on it.</div>`}
+    </div>
+    <div class="cs-actions">
+      <span class="cab-move">
+        <button type="button" class="pdf cab-arrow" data-wc-move="up"${at === 0 ? " disabled" : ""} aria-label="Move ${esc(r.title)} up">&uarr;</button>
+        <button type="button" class="pdf cab-arrow" data-wc-move="down"${at === count - 1 ? " disabled" : ""} aria-label="Move ${esc(r.title)} down">&darr;</button>
+      </span>
+      <button type="button" class="pdf" data-wc-act="edit">Edit</button>
+      <button type="button" class="pdf danger" data-wc-act="remove">Remove</button>
+    </div>
+  </div>`;
+}
 
-  speak(row, "Adding…", false);
-  const existing = (supportRoles.find(r => r.id === roleId).support_people || []).length;
-  const { data, error } = await db.from("support_people")
-    .insert({ role_id: roleId, ...person, title: person.title || null,
-              sort_order: (existing + 1) * 10 })
-    .select();
+function wcEditorHtml() {
+  const role = wcOpen === "new" ? null : supportRoles.find(r => r.id === wcOpen);
+  const d = wcDraft, known = WC_ICONS.some(([s]) => s === d.symbol);
+  return `<button type="button" class="cab-back" data-wc-act="cancel">${icon("chevronLeft", 16)}All cards</button>
+    <section class="sx-panel cs-form" id="wcEditor" style="${lit(role ? "amber" : "green")}">
+      <header><h3>${role ? "Change the card" : "Add a card"}</h3><span>Who to call, in the Support Center</span></header>
+      <div class="cab-split">
+        <div>
+          <h4>The card</h4>
+          <div class="fields">
+            <div class="wide"><label for="wcTitle">What it's for</label>
+              <input id="wcTitle" type="text" data-wc="title" maxlength="60" value="${esc(d.title)}" placeholder="Technical Support"></div>
+            <div class="wide"><label for="wcSubtitle">A line under it</label>
+              <input id="wcSubtitle" type="text" data-wc="subtitle" maxlength="160" value="${esc(d.subtitle)}"
+                placeholder="Stuck on a machine, a diagnostic, or a procedure? Reach out."></div>
+          </div>
+          <h4>Its icon in the app</h4>
+          <div class="sc-icons" role="radiogroup" aria-label="Icon">${WC_ICONS.map(([sym, name, web]) => `<label class="sc-icon">
+              <input type="radio" name="wcSymbol" value="${esc(sym)}"${d.symbol === sym ? " checked" : ""}>${icon(web, 18)}${esc(name)}</label>`).join("")}
+            <label class="sc-icon"><input type="radio" name="wcSymbol" value=""${known ? "" : " checked"}>${icon("pencil", 18)}Another</label></div>
+          <div class="sc-other${known ? " hidden" : ""}" id="wcOther"><label for="wcSymbolOther">An SF Symbol's name</label>
+            <input id="wcSymbolOther" type="text" maxlength="80" value="${known ? "" : esc(d.symbol)}" placeholder="lifepreserver.fill">
+            <p class="note">Any of Apple's SF Symbols. One a phone doesn't have shows as a life ring.</p></div>
+          <h4>Who to call <span class="fx-count" id="wcCount">${esc(wcCountText())}</span></h4>
+          <div class="sc-crew" id="wcCrew">${wcCrewHtml()}</div>
+          <button type="button" class="pdf" data-wc-act="add-person">${icon("plus", 15)} Add someone</button>
+          <p class="note">A mobile is ten digits, however it's typed: the app rings or texts it. The arrows set the order on the card.</p>
+        </div>
+        <aside class="cab-preview"><h4>How it looks</h4><div id="wcPreview">${wcPreviewHtml()}</div>
+          <p class="note">Under Who to call in the Support Center. The app shows the icon you picked.</p></aside>
+      </div>
+      <div class="row cs-save" id="wcSaveRow">
+        <button type="button" data-wc-act="save">${role ? "Save" : "Add the card"}</button>
+        <button type="button" class="ghost" data-wc-act="cancel">Cancel</button>
+        ${role ? `<button type="button" class="ghost danger" data-wc-act="remove">Remove the card</button>` : ""}
+        <span class="msg" role="status"></span>
+      </div>
+    </section>`;
+}
 
-  if (error) return speak(row, error.message, true);
-  if (!data || !data.length) {
-    return speak(row, "Nothing was added — this account isn't an admin.", true);
-  }
-  await loadAll();
+function wcCountText() {
+  const n = wcDraft.crew.filter(p => p.name.trim()).length;
+  return n ? plural(n, "person", "people") : "nobody yet";
+}
+
+function wcCrewHtml() {
+  const crew = wcDraft.crew;
+  if (!crew.length) return `<p class="sx-empty">Nobody yet. <b>Add someone</b> puts the first name on the card.</p>`;
+  return crew.map((p, i) => `<div class="sc-crew-row" data-wc-i="${i}">
+    <div><label for="wcName${i}">Name</label>
+      <input id="wcName${i}" type="text" data-wc-p="name" maxlength="80" value="${esc(p.name)}" placeholder="Jordan Fields"></div>
+    <div><label for="wcJob${i}">Job title (optional)</label>
+      <input id="wcJob${i}" type="text" data-wc-p="title" maxlength="80" value="${esc(p.title)}" placeholder="Service Manager, Twin Falls"></div>
+    <div><label for="wcPhone${i}">Mobile</label>
+      <input id="wcPhone${i}" type="tel" data-wc-p="phone" maxlength="20" value="${esc(p.phone)}" placeholder="208 555 0100"></div>
+    <span class="cab-move">
+      <button type="button" class="pdf cab-arrow" data-wc-person-move="up"${i === 0 ? " disabled" : ""} aria-label="Move ${esc(p.name || "this person")} up">&uarr;</button>
+      <button type="button" class="pdf cab-arrow" data-wc-person-move="down"${i === crew.length - 1 ? " disabled" : ""} aria-label="Move ${esc(p.name || "this person")} down">&darr;</button>
+      <button type="button" class="pdf danger cab-arrow" data-wc-act="drop-person" aria-label="Take ${esc(p.name || "this person")} off the card">&times;</button>
+    </span>
+  </div>`).join("");
+}
+
+// The card as the Support Center will draw it, with what's typed now.
+function wcPreviewHtml() {
+  const d = wcDraft;
+  return roleCardHtml({ title: d.title.trim() || "What it's for", subtitle: d.subtitle.trim(), symbol: d.symbol,
+    support_people: d.crew.filter(p => p.name.trim()).map((p, i) => ({ name: p.name.trim(), title: p.title.trim(),
+      phone: normalisePhone(p.phone), sort_order: i })) });
+}
+
+function wcRedrawPreview() {
+  if ($("wcPreview")) $("wcPreview").innerHTML = wcPreviewHtml();
+  if ($("wcCount")) $("wcCount").textContent = wcCountText();
+}
+
+function wcRedrawCrew(focus) {
+  $("wcCrew").innerHTML = wcCrewHtml();
+  wcRedrawPreview();
+  if (focus) { const box = $(focus); if (box) box.focus(); }
+}
+
+function wcOpenEditor(id) {
+  const role = id === "new" ? null : supportRoles.find(r => r.id === id);
+  wcScroll = window.scrollY;
+  wcOpen = id;
+  wcDraft = { title: role ? role.title : "", subtitle: role ? role.subtitle || "" : "", symbol: role ? role.symbol || "" : "lifepreserver.fill",
+    crew: role ? wcCrewOf(role).map(p => ({ id: p.id, name: p.name, title: p.title || "", phone: displayPhone(p.phone) })) : [] };
+  wcStart = JSON.stringify(wcDraft);
   renderSupport();
+  window.scrollTo(0, 0);
+  if (!role) $("wcTitle").focus();
 }
 
-async function savePerson(row) {
-  const person = validPerson(row);
-  if (!person) return;
-
-  speak(row, "Saving…", false);
-  const { data, error } = await db.from("support_people")
-    .update({ ...person, title: person.title || null })
-    .eq("id", row.dataset.person).select();
-
-  if (error) return speak(row, error.message, true);
-  if (!data || !data.length) {
-    return speak(row, "Nothing changed — this account isn't an admin.", true);
-  }
-  speak(row, "Saved.", false);
-  const crew = supportRoles.find(r =>
-    (r.support_people || []).some(p => p.id === row.dataset.person)).support_people;
-  Object.assign(crew.find(p => p.id === row.dataset.person), data[0]);
-}
-
-async function removePerson(row) {
-  const person = readPerson(row);
-  if (!confirm(`Remove ${person.name || "this person"} from the app?`)) return;
-
-  speak(row, "Removing…", false);
-  const { error } = await db.from("support_people")
-    .delete().eq("id", row.dataset.person);
-
-  if (error) return speak(row, error.message, true);
-  await loadAll();
+// Back to the list, the card lit and what happened said above it.
+function wcBack(id, text, bad) {
+  wcOpen = null;
+  wcDraft = null;
+  wcJust = id || null;
+  wcSaid = text ? { text, bad: !!bad } : null;
   renderSupport();
+  const row = id && document.querySelector(`#supportAdmin [data-wc="${CSS.escape(id)}"]`);
+  if (row) row.scrollIntoView({ block: "center" }); else window.scrollTo(0, wcScroll);
+  setTimeout(() => { wcJust = null; }, 2500);
 }
 
-async function saveRole(card) {
-  const id = card.dataset.id;
-  const msg = card.querySelector(".msg");
-  const get = (f) => card.querySelector(`[data-f="${f}"]`).value.trim();
+const wcRefused = (error, what) => error ? error.message : `${what}: this account can't change the Support Center.`;
 
-  const say = (text, bad) => {
-    msg.textContent = text;
-    msg.className = "msg " + (bad ? "error" : "ok");
-  };
-
-  if (!get("title")) return say("The card needs a title.", true);
-
-  const payload = {
-    title: get("title"),
-    subtitle: get("subtitle"),
-    symbol: get("symbol") || "lifepreserver.fill"
-  };
-
+// One Save: the card, then everyone on it — taken off, changed or added.
+async function wcSave(button) {
+  const say = (text, bad) => speak($("wcSaveRow"), text, bad);
+  const role = wcOpen === "new" ? null : supportRoles.find(r => r.id === wcOpen);
+  const d = wcDraft, title = d.title.trim(), subtitle = d.subtitle.trim();
+  const symbol = d.symbol.trim() || "lifepreserver.fill";
+  document.querySelectorAll("#wcCrew .sc-crew-row.bad").forEach(row => row.classList.remove("bad"));
+  if (!title) { $("wcTitle").focus(); return say("Say what the card is for.", true); }
+  const crew = [];
+  for (const [i, p] of d.crew.entries()) {
+    const name = p.name.trim(), job = p.title.trim(), phone = normalisePhone(p.phone);
+    if (!name && !job && !phone) continue;
+    const bad = (field, text) => {
+      const row = document.querySelector(`#wcCrew [data-wc-i="${i}"]`);
+      if (row) { row.classList.add("bad"); row.querySelector(`[data-wc-p="${field}"]`).focus(); }
+      say(text, true);
+    };
+    if (!name) return bad("name", "Everyone on the card needs a name.");
+    if (phone.length !== 10) return bad("phone", `${name}'s mobile needs 10 digits.`);
+    crew.push({ id: p.id || null, name, title: job || null, phone, sort_order: (crew.length + 1) * 10 });
+  }
+  button.disabled = true;
   say("Saving…", false);
-  const { data, error } = await db.from("support_roles")
-    .update(payload).eq("id", id).select();
-
-  if (error) return say(error.message, true);
-  // An update the policy refused affects no rows and reports no error, which
-  // would otherwise look exactly like success.
-  if (!data || !data.length) {
-    return say("Nothing changed — this account isn't an admin.", true);
-  }
-
-  // The update doesn't return the embedded people, so keep the ones we have.
-  const role = supportRoles.find(r => r.id === id);
-  Object.assign(role, data[0], { support_people: role.support_people });
-  say("Saved.", false);
+  let id = role ? role.id : newRoleId(title);
+  const card = role
+    ? await db.from("support_roles").update({ title, subtitle, symbol }).eq("id", id).select("id")
+    : await db.from("support_roles").insert({ id, title, subtitle, symbol, sort_order: nextRoleOrder() }).select("id");
+  if (card.error || !(card.data || []).length) { button.disabled = false; return say(wcRefused(card.error, "Not saved"), true); }
+  id = card.data[0].id;
+  const before = role ? role.support_people || [] : [];
+  const changed = (c) => { const was = before.find(p => p.id === c.id);
+    return !was || was.name !== c.name || (was.title || null) !== c.title || was.phone !== c.phone || was.sort_order !== c.sort_order; };
+  const results = await Promise.all([
+    ...before.filter(p => !crew.some(c => c.id === p.id)).map(p => db.from("support_people").delete().eq("id", p.id).select("id")),
+    ...crew.filter(c => c.id && changed(c)).map(c => db.from("support_people")
+      .update({ name: c.name, title: c.title, phone: c.phone, sort_order: c.sort_order }).eq("id", c.id).select("id")),
+    ...crew.filter(c => !c.id).map(c => db.from("support_people")
+      .insert({ role_id: id, name: c.name, title: c.title, phone: c.phone, sort_order: c.sort_order }).select("id"))
+  ]);
+  const failed = results.find(r => r.error || !(r.data || []).length);
+  await loadAll();
+  if (failed) return wcBack(id, `${title} is saved, but not everyone on it: ${wcRefused(failed.error, "refused")}. Edit it to try again.`, true);
+  wcBack(id, role ? `Saved ${title}. Phones show it the next time someone opens the Support Center.`
+    : `Added ${title} to Who to call.${crew.length ? "" : " It says \"No one assigned yet\" until someone's on it."}`);
 }
 
 // A new card's id: its title as a slug, and a stamp, since ids were one list
@@ -606,57 +757,91 @@ const newRoleId = (title) =>
   `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "card"}-${Date.now().toString(36)}`;
 const nextRoleOrder = () => Math.max(0, ...supportRoles.map(r => r.sort_order || 0)) + 10;
 
-async function insertRoles(rows, say) {
-  const { data, error } = await db.from("support_roles").insert(rows).select("*, support_people(*)");
-  if (error) return say(error.message, true);
-  if (!data || !data.length) return say("Nothing was added — this account isn't an admin.", true);
-  supportRoles.push(...data);
-  supportRoles.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-  renderSupport();
-}
-
-async function addRole(card) {
-  const get = (f) => card.querySelector(`[data-f="${f}"]`).value.trim();
-  const say = (text, bad) => speak(card, text, bad);
-  if (!get("title")) return say("The card needs a title.", true);
-  say("Adding…", false);
-  await insertRoles([{ id: newRoleId(get("title")), title: get("title"), subtitle: get("subtitle"),
-    symbol: get("symbol") || "lifepreserver.fill", sort_order: nextRoleOrder() }], say);
-}
-
 // The three Agri-Service started with, with nobody in them yet.
-async function addUsualRoles(row) {
-  const say = (text, bad) => speak(row, text, bad);
-  say("Adding…", false);
+async function addUsualRoles(button) {
+  button.disabled = true;
   const start = nextRoleOrder();
-  await insertRoles([
+  const rows = [
     ["Technical Support", "Stuck on a machine, a diagnostic, or a procedure? Reach out.", "wrench.and.screwdriver.fill"],
     ["Parts Support", "Part numbers, availability, and chasing an order.", "shippingbox.fill"],
     ["Sales Support", "Quotes, machine availability, and customer questions.", "briefcase.fill"],
-  ].map(([title, subtitle, symbol], i) => ({ id: newRoleId(title), title, subtitle, symbol, sort_order: start + i * 10 })), say);
+  ].map(([title, subtitle, symbol], i) => ({ id: newRoleId(title), title, subtitle, symbol, sort_order: start + i * 10 }));
+  const { data, error } = await db.from("support_roles").insert(rows).select("id");
+  if (error || !(data || []).length) { button.disabled = false; return wcBack(null, wcRefused(error, "Nothing added"), true); }
+  await loadAll();
+  wcBack(null, "Added Technical, Parts and Sales Support, with nobody on them yet. Edit each to add the people to call.");
 }
 
-async function removeRole(card) {
-  const role = supportRoles.find(r => r.id === card.dataset.id);
-  if (!role || !confirm(`Remove the ${role.title} card, and everyone on it, from the Support Center?`)) return;
-  const { data, error } = await db.from("support_roles").delete().eq("id", role.id).select();
-  if (error) return speak(card, error.message, true);
-  if (!data || !data.length) return speak(card, "Nothing was removed — this account isn't an admin.", true);
-  supportRoles = supportRoles.filter(r => r.id !== role.id);
-  renderSupport();
-}
-
-$("supportRoles").addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-act]");
-  if (!button) return;
-
-  switch (button.dataset.act) {
-    case "save":          return saveRole(button.closest(".role"));
-    case "add-role":      return addRole(button.closest(".role"));
-    case "add-usual":     return addUsualRoles(button.closest(".row"));
-    case "remove-role":   return removeRole(button.closest(".role"));
-    case "add-person":    return addPerson(button.closest(".prow"), button.dataset.role);
-    case "save-person":   return savePerson(button.closest(".prow"));
-    case "remove-person": return removePerson(button.closest(".prow"));
+async function wcRemove(role) {
+  if (!role || !confirm(`Remove the ${role.title} card, and everyone on it, from the Support Center? This can't be undone.`)) return;
+  const { data, error } = await db.from("support_roles").delete().eq("id", role.id).select("id");
+  if (error || !(data || []).length) {
+    const text = wcRefused(error, "Not removed");
+    return wcOpen ? speak($("wcSaveRow"), text, true) : wcBack(role.id, text, true);
   }
+  await loadAll();
+  wcBack(null, `Removed ${role.title} from the Support Center.`);
+}
+
+// Moves a card past its neighbour, numbering them all again so two that share a number still move.
+async function wcMove(role, way) {
+  const order = supportRoles.slice(), i = order.indexOf(role), j = i + (way === "up" ? -1 : 1);
+  if (!order[j]) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  const moves = order.map((r, k) => ({ r, n: (k + 1) * 10 })).filter(({ r, n }) => r.sort_order !== n);
+  const results = await Promise.all(moves.map(({ r, n }) => db.from("support_roles").update({ sort_order: n }).eq("id", r.id).select("id")));
+  const failed = results.find(res => res.error || !(res.data || []).length);
+  await loadAll();
+  wcBack(role.id, failed ? wcRefused(failed.error, "Not moved") : null, !!failed);
+}
+
+$("admin").addEventListener("click", (event) => {
+  const t = event.target;
+  if (!t.closest || !t.closest("#supportAdmin")) return;
+  const move = t.closest("[data-wc-move]"), personMove = t.closest("[data-wc-person-move]");
+  const button = move || personMove || t.closest("[data-wc-act]");
+  if (!button || button.disabled) return;
+  const card = button.closest("[data-wc]");
+  const role = supportRoles.find(r => r.id === (card ? card.dataset.wc : wcOpen));
+  const row = button.closest("[data-wc-i]"), i = row ? Number(row.dataset.wcI) : -1;
+  if (move) { button.disabled = true; return wcMove(role, move.dataset.wcMove); }
+  if (personMove) {
+    const j = i + (personMove.dataset.wcPersonMove === "up" ? -1 : 1), crew = wcDraft.crew;
+    [crew[i], crew[j]] = [crew[j], crew[i]];
+    return wcRedrawCrew(`wcName${j}`);
+  }
+  switch (button.dataset.wcAct) {
+    case "new": return wcOpenEditor("new");
+    case "edit": return wcOpenEditor(role.id);
+    case "remove": return wcRemove(role);
+    case "usual": return addUsualRoles(button);
+    case "add-person":
+      wcDraft.crew.push({ id: null, name: "", title: "", phone: "" });
+      return wcRedrawCrew(`wcName${wcDraft.crew.length - 1}`);
+    case "drop-person":
+      wcDraft.crew.splice(i, 1);
+      return wcRedrawCrew();
+    case "save": return wcSave(button);
+    case "cancel":
+      if (JSON.stringify(wcDraft) !== wcStart && !confirm("Leave without saving? What you've changed here will be lost.")) return;
+      return wcBack(wcOpen === "new" ? null : wcOpen, null);
+  }
+});
+
+$("admin").addEventListener("input", (event) => {
+  const t = event.target;
+  if (!wcDraft || !t.closest || !t.closest("#wcEditor")) return;
+  if (t.dataset.wc) wcDraft[t.dataset.wc] = t.value;
+  else if (t.dataset.wcP) wcDraft.crew[Number(t.closest("[data-wc-i]").dataset.wcI)][t.dataset.wcP] = t.value;
+  else if (t.id === "wcSymbolOther") wcDraft.symbol = t.value.trim();
+  wcRedrawPreview();
+});
+
+$("admin").addEventListener("change", (event) => {
+  const t = event.target;
+  if (!wcDraft || t.name !== "wcSymbol") return;
+  $("wcOther").classList.toggle("hidden", t.value !== "");
+  wcDraft.symbol = t.value || $("wcSymbolOther").value.trim();
+  if (!t.value) $("wcSymbolOther").focus();
+  wcRedrawPreview();
 });

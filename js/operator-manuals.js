@@ -100,6 +100,15 @@ async function omOpen(id) {
 }
 
 // ---- the admin page's tab ------------------------------------------------------------
+//
+// In the cab look: the manuals under their makes as cards, with Open, Edit and
+// Remove on each, a location to narrow them to and a Find box. A manual opens
+// on its own: its PDF dropped on a box, what it is, and where it shows, beside
+// how it looks in the Support Center.
+
+let omAdminPlace = "all", omAdminFind = "", omJust = null, omSaid = null, omScroll = 0;
+// The PDF picked or dropped on the open manual, not uploaded until it's saved.
+let omFile = null;
 
 function renderManualsAdmin() {
   const box = $("manualsAdmin");
@@ -108,33 +117,123 @@ function renderManualsAdmin() {
     box.innerHTML = `<div class="card"><p class="error">Run migration 0131_operator_manuals.sql in the SQL editor, then reload this page.</p></div>`;
     return;
   }
+  box.innerHTML = `<div class="sx cab-admin omx" style="${lit("teal")}">${omEditing ? omFormHtml() : omHomeHtml()}</div>`;
+  omSaid = null;
+}
+
+const omSaidHtml = () => omSaid ? `<p class="msg ${omSaid.bad ? "error" : "ok"}" role="status">${esc(omSaid.text)}</p>` : `<p class="msg" role="status"></p>`;
+
+function omHomeHtml() {
   const used = (omStorage || []).reduce((t, b) => t + Number(b.bytes || 0), 0);
   const mine = (omStorage || []).find(b => b.bucket === "operator-manuals");
   const share = used / STORAGE_PLAN_BYTES;
-  box.innerHTML = `<div class="card">
-      <h2>Operator's manuals</h2>
-      <p class="note">PDFs everyone sees in the Support Center, in the app and on this page, for the locations you
-        pick. Up to ${MANUAL_MAX_MB} MB each on the current Supabase plan.</p>
-      ${omStorage ? `<p class="note om-storage${share > 0.85 ? " om-full" : ""}">Storage in use: <b>${esc(fileSize(used) || "0 KB")}</b> of 1 GB
-        (${Math.round(share * 100)}%), ${esc(fileSize(mine ? Number(mine.bytes) : 0) || "nothing")} of it manuals.
-        ${share > 0.85 ? "Nearly full: remove old course versions or manuals, or move to the Pro plan." : ""}</p>` : ""}
-      ${omError ? `<p class="error">${esc(omError)}</p>` : ""}
-      ${omEditing ? omFormHtml() : `<button type="button" data-om-new>${icon("plus", 15)} Add a manual</button>`}
+  const places = allLocations.filter(l => l.is_active !== false);
+  const has = (l) => omManuals.some(m => m.everywhere || (m.location_ids || []).includes(l.id));
+  const missing = places.filter(l => !has(l));
+  const makes = new Set(omManuals.map(m => m.make).filter(Boolean));
+  const everywhere = omManuals.filter(m => m.everywhere).length;
+  const pick = omAdminPlace !== "all" && omAdminPlace !== "everywhere" && !places.some(l => l.id === omAdminPlace) ? "all" : omAdminPlace;
+  omAdminPlace = pick;
+  return `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · Operator's Manuals</span>
+        <h2>Operator's manuals</h2>
+        <p>The machines' operator's manuals, as PDFs. Everyone finds them in the Support Center, in the app and on this page:
+          it opens on their own location's, and anyone can pick another. Up to ${MANUAL_MAX_MB} MB each on the current Supabase plan.</p>
+      </div>
+      <button type="button" class="pg-new" data-om-act="new">${icon("plus", 17)}Add a manual</button>
+    </section>
+    <div class="sx-tiles" style="--n:${omStorage ? 4 : 3}">
+      ${cabTile("Manuals", sxNum(omManuals.length), makes.size ? plural(makes.size, "make") : "None yet", { colour: "teal" })}
+      ${cabTile("Every location", sxNum(everywhere), "Shown wherever someone works", { colour: "green" })}
+      ${cabTile("Locations with one", `${places.length - missing.length}<small> of ${places.length}</small>`,
+        missing.length ? esc(`${cmNames(missing.map(l => l.name))} ${missing.length === 1 ? "has" : "have"} none of their own`) : "Every location has a manual",
+        { colour: missing.length ? "amber" : "slate", hot: missing.length > 0 && omManuals.length > 0 })}
+      ${omStorage ? cabTile("Storage", `${Math.round(share * 100)}<small>%</small>`,
+        esc(`${fileSize(used) || "0 KB"} of 1 GB in use, ${fileSize(mine ? Number(mine.bytes) : 0) || "none"} of it manuals`),
+        { colour: share > 0.85 ? "red" : "steel", hot: share > 0.85 }) : ""}
     </div>
-    <div class="card">
-      <h2>${omManuals.length} manual${omManuals.length === 1 ? "" : "s"}</h2>
-      ${omManuals.length ? `<div style="overflow-x:auto"><table class="om-table">
-        <thead><tr><th>Manual</th><th>Locations</th><th>Size</th><th>Added</th><th></th></tr></thead>
-        <tbody>${omManuals.map(m => `<tr>
-          <td><b>${esc(m.title)}</b>${m.make || m.model ? `<div class="note">${esc([m.make, m.model].filter(Boolean).join(" · "))}</div>` : ""}</td>
-          <td>${esc(omWhere(m))}</td>
-          <td>${esc(fileSize(m.file_size))}</td>
-          <td><span class="note">${esc(fmtDate(String(m.created_at || "").slice(0, 10)))}${m.added_by_name ? ` · ${esc(m.added_by_name)}` : ""}</span></td>
-          <td class="om-actions"><button type="button" class="ghost" data-om-open="${esc(m.id)}">Open</button>
-            <button type="button" class="ghost" data-om-edit="${esc(m.id)}">Change</button>
-            <button type="button" class="ghost danger" data-om-remove="${esc(m.id)}">Remove</button></td>
-        </tr>`).join("")}</tbody></table></div>` : `<p class="note">None yet. <b>Add a manual</b> above.</p>`}
-    </div>`;
+    ${share > 0.85 ? `<section class="sx-panel" style="${lit("red")}"><header><h3>Storage nearly full</h3></header>
+      <p class="note">Remove old course versions or manuals, or move to Supabase's Pro plan, before the next big upload.</p></section>` : ""}
+    ${omError ? `<section class="sx-panel" style="${lit("red")}"><p class="error">${esc(omError)}</p></section>` : ""}
+
+    <section class="sx-panel" style="${lit("teal")}">
+      <header><h3>Manuals</h3><span id="omAdminCount">${omCountText()}</span>
+        <span class="cab-bar">
+          <select id="omAdminPlace" aria-label="Which location's manuals">
+            <option value="all"${pick === "all" ? " selected" : ""}>Every manual</option>
+            <option value="everywhere"${pick === "everywhere" ? " selected" : ""}>Those for every location</option>
+            ${places.map(l => `<option value="${esc(l.id)}"${pick === l.id ? " selected" : ""}>What ${esc(l.name)} sees</option>`).join("")}
+          </select>
+          <input id="omAdminFind" class="cab-search" type="search" placeholder="Find a manual" value="${esc(omAdminFind)}" aria-label="Find a manual">
+        </span></header>
+      <div class="cs-flash cab-said" id="omListMsg">${omSaidHtml()}</div>
+      <div id="omAdminList">${omAdminListHtml()}</div>
+    </section>
+
+    <section class="sx-panel" style="${lit("slate")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Where it shows</dt><dd>A manual is for <b>every location</b> or for the ones you pick. The Support Center opens on
+          someone's own location's, and they can pick another for a day working somewhere else.</dd></div>
+        <div><dt>Makes</dt><dd>Manuals are listed under their make, so spell it the same each time: the box offers the ones already used.</dd></div>
+        <div><dt>Replacing a PDF</dt><dd><b>Edit</b>, then drop the new one on the box. The old one is deleted once the new one is saved.</dd></div>
+        <div><dt>Opening one</dt><dd>It opens in a new tab, where it can be searched, printed or saved.</dd></div>
+        <div><dt>Remove</dt><dd>Deletes the PDF for good; nobody can open it any more.</dd></div>
+        <div><dt>Size</dt><dd>Up to ${MANUAL_MAX_MB} MB each, and 1 GB for every file together, on the current Supabase plan.</dd></div>
+      </dl>
+    </section>`;
+}
+
+function omAdminShown() {
+  const words = omAdminFind.toLowerCase().split(/\s+/).filter(Boolean);
+  const place = omAdminPlace;
+  return omManuals.filter(m => (place === "all" || (place === "everywhere" ? m.everywhere : m.everywhere || (m.location_ids || []).includes(place)))
+    && words.every(w => [m.title, m.make, m.model, m.note, omWhere(m)].join(" ").toLowerCase().includes(w)));
+}
+
+function omAdminListHtml() {
+  if (!omManuals.length) return `<p class="sx-empty">None yet. <b>Add a manual</b> uploads the first PDF.</p>`;
+  const shown = omAdminShown();
+  if (!shown.length) return `<p class="sx-empty">No manual matches that.</p>`;
+  const makes = [...new Set(shown.map(m => m.make || ""))].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
+  return makes.map(make => {
+    const here = shown.filter(m => (m.make || "") === make);
+    return `<h4 class="cs-month">${esc(make || "No make")} · ${plural(here.length, "manual")}</h4>
+      <div class="cs-list">${here.map(omRowHtml).join("")}</div>`;
+  }).join("");
+}
+
+function omRowHtml(m) {
+  const added = String(m.created_at || "").slice(0, 10);
+  return `<div class="cs-class cab-item${omJust === m.id ? " cs-just" : ""}" data-om="${esc(m.id)}">
+    <span class="cab-well" aria-hidden="true">${icon("book", 20)}</span>
+    <div class="cs-main">
+      <div class="cs-head"><b class="cs-title">${esc(m.title)}</b>${m.everywhere ? `<span class="cab-tag cab-tag-green">Every location</span>` : ""}</div>
+      ${m.model ? `<div class="cs-when">Model ${esc(m.model)}</div>` : ""}
+      ${m.everywhere ? "" : `<div class="cs-where-line">${esc(omWhere(m) || "No location picked")}</div>`}
+      ${m.note ? `<div class="cs-where-line">${esc(m.note)}</div>` : ""}
+      <div class="cs-facts">PDF · ${esc(fileSize(m.file_size) || "size unknown")}${added ? ` · added ${esc(fmtDate(added))}` : ""}${m.added_by_name ? ` by ${esc(m.added_by_name)}` : ""}</div>
+    </div>
+    <div class="cs-actions">
+      <button type="button" class="pdf" data-om-open="${esc(m.id)}">Open &nearr;</button>
+      <button type="button" class="pdf" data-om-act="edit">Edit</button>
+      <button type="button" class="pdf danger" data-om-act="remove">Remove</button>
+    </div>
+  </div>`;
+}
+
+function omCountText() {
+  const shown = omAdminShown().length;
+  return shown === omManuals.length ? String(omManuals.length) : `${shown} of ${omManuals.length}`;
+}
+
+function omDrawList() {
+  const list = $("omAdminList");
+  if (!list) return;
+  list.innerHTML = omAdminListHtml();
+  $("omAdminCount").textContent = omCountText();
 }
 
 function omFormHtml() {
@@ -142,28 +241,98 @@ function omFormHtml() {
   const places = allLocations.filter(l => l.is_active !== false || (m && (m.location_ids || []).includes(l.id)));
   const picked = new Set(m ? m.location_ids || [] : []);
   const every = !!(m && m.everywhere);
-  return `<div class="om-form" data-om-form>
-    <h3>${m ? `Change ${esc(m.title)}` : "Add a manual"}</h3>
-    <div class="fields">
-      <div class="wide"><label for="omTitle">What it is</label>
-        <input id="omTitle" maxlength="160" placeholder="e.g. Fendt 700 Vario Gen7 Operator's Manual" value="${esc(m ? m.title : "")}"></div>
-      <div><label for="omMake">Make (optional)</label><input id="omMake" maxlength="80" placeholder="e.g. Fendt" value="${esc(m ? m.make : "")}"></div>
-      <div><label for="omModel">Model (optional)</label><input id="omModel" maxlength="120" placeholder="e.g. 724 Vario" value="${esc(m ? m.model : "")}"></div>
-      <div class="wide"><label for="omNote">Note (optional)</label><input id="omNote" maxlength="500" placeholder="e.g. Serial numbers from …" value="${esc(m ? m.note : "")}"></div>
-      <div class="wide"><label>Locations</label>
-        <label class="check"><input id="omEvery" type="checkbox"${every ? " checked" : ""}> Every location</label>
-        <div class="om-places">${places.map(l => `<label class="check"><input type="checkbox" data-om-place="${esc(l.id)}"${
-          picked.has(l.id) ? " checked" : ""}${every ? " disabled" : ""}> ${esc(l.name)}</label>`).join("")}</div></div>
-      <div class="wide"><label for="omFile">The PDF${m ? " (choose one only to replace it)" : ""}</label>
-        <input id="omFile" type="file" accept="application/pdf,.pdf">
-        <p class="note">Up to ${MANUAL_MAX_MB} MB. A big one takes a minute to upload; keep this tab open until it says it's saved.</p></div>
-    </div>
-    <div class="row" style="margin-top:12px">
-      <button type="button" data-om-save>${m ? "Save changes" : "Upload it"}</button>
-      <button type="button" class="ghost" data-om-cancel>Cancel</button>
-      <span class="msg" role="status"></span>
-    </div>
-  </div>`;
+  const makes = [...new Set(omManuals.map(x => x.make).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const option = (value, on, title, sub) => `<label class="cs-who-option"><input type="radio" name="omEvery" value="${value}"${on ? " checked" : ""}>
+    <span><b>${title}</b><small>${sub}</small></span></label>`;
+  return `<button type="button" class="cab-back" data-om-act="cancel">${icon("chevronLeft", 16)}All manuals</button>
+    <section class="sx-panel cs-form" id="omEditor" style="${lit(m ? "amber" : "teal")}">
+      <header><h3>${m ? "Change the manual" : "Add a manual"}</h3><span>${m ? esc(m.title) : `A PDF, up to ${MANUAL_MAX_MB} MB`}</span></header>
+      <div class="cab-split">
+        <div>
+          <h4>The PDF</h4>
+          <div class="cab-drop" id="omDrop">${omDropHtml(m)}</div>
+          <input id="omFile" type="file" class="hidden" accept="application/pdf,.pdf">
+          <h4>The machine</h4>
+          <div class="fields">
+            <div class="wide"><label for="omTitle">What it is</label>
+              <input id="omTitle" type="text" maxlength="160" placeholder="Fendt 700 Vario Gen7 Operator's Manual" value="${esc(m ? m.title : "")}"></div>
+            <div><label for="omMake">Make (optional)</label>
+              <input id="omMake" type="text" maxlength="80" list="omMakes" placeholder="Fendt" value="${esc(m ? m.make : "")}">
+              <datalist id="omMakes">${makes.map(x => `<option value="${esc(x)}"></option>`).join("")}</datalist></div>
+            <div><label for="omModel">Model (optional)</label>
+              <input id="omModel" type="text" maxlength="120" placeholder="724 Vario" value="${esc(m ? m.model : "")}"></div>
+            <div class="wide"><label for="omNote">Note (optional)</label>
+              <input id="omNote" type="text" maxlength="500" placeholder="Serial numbers from …" value="${esc(m ? m.note : "")}"></div>
+          </div>
+          <h4>Where it shows</h4>
+          <div class="cab-choices">
+            ${option("yes", every, "Every location", "Everyone sees it, wherever they work")}
+            ${option("no", !every, "Some locations", "Only at those you pick. Anyone can still pick another location")}
+          </div>
+          <div class="om-where${every ? " hidden" : ""}" id="omWhere">
+            <div class="cs-where" role="group" aria-label="Locations">${places.map(l => `<label><input type="checkbox" data-om-place="${esc(l.id)}"${
+              picked.has(l.id) ? " checked" : ""}> ${esc(l.name)}</label>`).join("") || `<span class="note">No locations yet.</span>`}</div>
+          </div>
+        </div>
+        <aside class="cab-preview"><h4>How it looks</h4><div id="omPreview">${omPreviewHtml(m)}</div>
+          <p class="note">In the Support Center's Operator's Manuals, under its make.</p></aside>
+      </div>
+      <div class="row cs-save" id="omSaveRow">
+        <button type="button" data-om-act="save" id="omSaveBtn">${m ? "Save changes" : "Upload it"}</button>
+        <button type="button" class="ghost" data-om-act="cancel">Cancel</button>
+        ${m ? `<button type="button" class="ghost danger" data-om-act="remove">Remove</button>` : ""}
+        <span class="msg" role="status"></span>
+      </div>
+    </section>`;
+}
+
+function omDropHtml(m) {
+  const glyph = (name) => `<span class="cab-well" aria-hidden="true">${icon(name, 20)}</span>`;
+  if (omFile) {
+    return `${glyph("doc")}<span class="cab-drop-text"><b>${esc(omFile.name)}</b>
+        <small>${esc(fileSize(omFile.size))} · ${m ? "replaces the PDF people open now, once you save" : "uploaded when you press Upload it"}</small></span>
+      <span class="cab-drop-do"><button type="button" class="pdf" data-om-act="pick">Choose another</button>
+        <button type="button" class="pdf" data-om-act="unpick">${m ? "Keep the old one" : "Clear"}</button></span>`;
+  }
+  if (m) {
+    return `${glyph("doc")}<span class="cab-drop-text"><b>${esc(m.file_name || "manual.pdf")}</b>
+        <small>${esc(fileSize(m.file_size))} · drop a new PDF here to replace it</small></span>
+      <span class="cab-drop-do"><button type="button" class="pdf" data-om-open="${esc(m.id)}">Open &nearr;</button>
+        <button type="button" class="pdf" data-om-act="pick">Replace it</button></span>`;
+  }
+  return `${glyph("plus")}<span class="cab-drop-text"><b>Drop the PDF here</b>
+      <small>Up to ${MANUAL_MAX_MB} MB. A big one takes a minute to upload: keep this tab open until it says it's saved.</small></span>
+    <span class="cab-drop-do"><button type="button" class="pdf" data-om-act="pick">Choose a PDF</button></span>`;
+}
+
+function omPreviewHtml(m) {
+  const v = (id, was) => $(id) ? $(id).value.trim() : was || "";
+  const title = v("omTitle", m && m.title), make = v("omMake", m && m.make), model = v("omModel", m && m.model), note = v("omNote", m && m.note);
+  const size = omFile ? omFile.size : m ? m.file_size : null;
+  return `<h4 class="cs-month">${esc(make || "No make")}</h4>
+    <div class="om-sheet">${icon("book", 20)}<span><b>${esc(title || "What it is")}</b>
+      ${model || size ? `<span>${esc([model, fileSize(size)].filter(Boolean).join(" · "))}</span>` : ""}
+      ${note ? `<span>${esc(note)}</span>` : ""}</span><span class="cab-tag">PDF</span></div>`;
+}
+
+// A file picked or dropped: checked straight away, and what it is filled in
+// from its name when that's still empty.
+function omTake(file) {
+  const say = (text, bad) => speak($("omSaveRow"), text, bad);
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return say(`${file.name} isn't a PDF.`, true);
+  if (file.size > MANUAL_MAX_MB * 1024 * 1024) {
+    return say(`That PDF is ${fileSize(file.size)}; the most the current plan takes is ${MANUAL_MAX_MB} MB.`, true);
+  }
+  omFile = file;
+  const m = omEditing === "new" ? null : omManuals.find(x => x.id === omEditing);
+  const drop = $("omDrop");
+  drop.innerHTML = omDropHtml(m);
+  drop.classList.add("picked");
+  const title = $("omTitle");
+  if (title && !title.value.trim()) title.value = file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  $("omPreview").innerHTML = omPreviewHtml(m);
+  say("", false);
 }
 
 // A name for the stored file: the uploaded one's, made safe for a path.
@@ -172,21 +341,45 @@ function omFileName(file) {
   return `${base || "manual"}.pdf`;
 }
 
+// Back to the list, the manual lit and what happened said above it.
+function omBack(id, text, bad) {
+  omEditing = null;
+  omFile = null;
+  omJust = id || null;
+  omSaid = text ? { text, bad: !!bad } : null;
+  renderManualsAdmin();
+  const row = id && document.querySelector(`#manualsAdmin [data-om="${CSS.escape(id)}"]`);
+  if (row) row.scrollIntoView({ block: "center" }); else window.scrollTo(0, omScroll);
+  setTimeout(() => { omJust = null; }, 2500);
+}
+
+function omOpenEditor(id) {
+  omScroll = window.scrollY;
+  omEditing = id;
+  omFile = null;
+  renderManualsAdmin();
+  window.scrollTo(0, 0);
+}
+
+function omChanged() {
+  const m = omEditing === "new" ? null : omManuals.find(x => x.id === omEditing);
+  if (!$("omTitle")) return false;
+  if (omFile) return true;
+  const same = (id, was) => $(id).value.trim() === String(was || "");
+  return !(same("omTitle", m && m.title) && same("omMake", m && m.make) && same("omModel", m && m.model) && same("omNote", m && m.note));
+}
+
 async function omSave(button) {
-  const form = button.closest("[data-om-form]");
-  const say = (text, bad) => speak(form, text, bad);
+  const form = $("omEditor");
+  const say = (text, bad) => speak($("omSaveRow"), text, bad);
   const existing = omEditing === "new" ? null : omManuals.find(x => x.id === omEditing);
   const title = $("omTitle").value.trim();
-  if (!title) return say("Say what it is.", true);
-  const everywhere = $("omEvery").checked;
+  const everywhere = (form.querySelector('input[name="omEvery"]:checked') || {}).value === "yes";
   const places = [...form.querySelectorAll("[data-om-place]:checked")].map(b => b.dataset.omPlace);
+  const file = omFile;
+  if (!existing && !file) return say("Drop the PDF on the box, or choose it.", true);
+  if (!title) { $("omTitle").focus(); return say("Say what it is.", true); }
   if (!everywhere && !places.length) return say("Pick at least one location, or Every location.", true);
-  const file = $("omFile").files[0];
-  if (!existing && !file) return say("Choose the PDF.", true);
-  if (file && !/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return say("That isn't a PDF.", true);
-  if (file && file.size > MANUAL_MAX_MB * 1024 * 1024) {
-    return say(`That PDF is ${fileSize(file.size)}; the most the current plan takes is ${MANUAL_MAX_MB} MB.`, true);
-  }
   const fields = { title, make: $("omMake").value.trim(), model: $("omModel").value.trim(), note: $("omNote").value.trim(),
     everywhere, location_ids: everywhere ? [] : places };
   button.disabled = true;
@@ -214,22 +407,26 @@ async function omSave(button) {
   }
   // The old PDF goes once the new one is in its place.
   if (uploaded && existing && existing.file_path) await db.storage.from("operator-manuals").remove([existing.file_path]);
-  omEditing = null;
   await loadManuals();
-  renderManualsAdmin();
+  const where = everywhere ? "everyone" : `everyone at ${cmNames(places.map(p => locations[p] || p))}`;
+  omBack(id, existing ? `Saved ${title}.${file ? " The new PDF is the one people open now." : ""}`
+    : `Added ${title}. It's in the Support Center for ${where} now.`);
 }
 
 async function omRemove(id) {
   const m = omManuals.find(x => x.id === id);
   if (!m || !confirm(`Remove ${m.title}? Nobody can open it any more, and the PDF is deleted. This can't be undone.`)) return;
   const { data, error } = await db.from("operator_manuals").delete().eq("id", id).select("id");
-  if (error || !(data || []).length) return alert(error ? error.message : "Not removed: only owners remove manuals.");
+  if (error || !(data || []).length) {
+    const text = error ? error.message : "Not removed: only owners remove manuals.";
+    return omEditing ? speak($("omSaveRow"), text, true) : omBack(id, text, true);
+  }
   if (m.file_path) await db.storage.from("operator-manuals").remove([m.file_path]);
-  if (omEditing === id) omEditing = null;
   await loadManuals();
-  renderManualsAdmin();
+  omBack(null, `Removed ${m.title}.`);
 }
 
+// The Support Center's list (and Open anywhere).
 document.addEventListener("input", (event) => {
   if (event.target.id !== "omSearch") return;
   omQuery = event.target.value;
@@ -237,25 +434,65 @@ document.addEventListener("input", (event) => {
 });
 document.addEventListener("change", (event) => {
   if (event.target.id === "omPlace") { omPlace = event.target.value; $("omList").innerHTML = omListHtml(); }
-  if (event.target.id === "omEvery") {
-    document.querySelectorAll("[data-om-place]").forEach(b => { b.disabled = event.target.checked; });
-  }
 });
 document.addEventListener("click", (event) => {
-  const t = event.target;
-  const open = t.closest("[data-om-open]");
-  if (open) return omOpen(open.dataset.omOpen);
-  if (t.closest("[data-om-new]")) { omEditing = "new"; renderManualsAdmin(); return $("omTitle") && $("omTitle").focus(); }
-  const edit = t.closest("[data-om-edit]");
-  if (edit) {
-    omEditing = edit.dataset.omEdit; renderManualsAdmin();
-    const form = document.querySelector("[data-om-form]");
-    if (form) form.scrollIntoView({ block: "center" });
-    return;
-  }
-  if (t.closest("[data-om-cancel]")) { omEditing = null; return renderManualsAdmin(); }
-  const save = t.closest("[data-om-save]");
-  if (save) return omSave(save);
-  const remove = t.closest("[data-om-remove]");
-  if (remove) return omRemove(remove.dataset.omRemove);
+  const open = event.target.closest("[data-om-open]");
+  if (open) omOpen(open.dataset.omOpen);
 });
+
+// The admin page's tab.
+$("admin").addEventListener("click", (event) => {
+  const t = event.target;
+  if (!t.closest || !t.closest("#manualsAdmin")) return;
+  const button = t.closest("[data-om-act]");
+  if (!button || button.disabled) return;
+  const card = button.closest("[data-om]");
+  const id = card ? card.dataset.om : omEditing;
+  switch (button.dataset.omAct) {
+    case "new": return omOpenEditor("new");
+    case "edit": return omOpenEditor(id);
+    case "remove": return omRemove(id);
+    case "pick": return $("omFile").click();
+    case "unpick": {
+      omFile = null;
+      const m = omEditing === "new" ? null : omManuals.find(x => x.id === omEditing);
+      $("omDrop").innerHTML = omDropHtml(m);
+      $("omDrop").classList.remove("picked");
+      $("omPreview").innerHTML = omPreviewHtml(m);
+      return;
+    }
+    case "save": return omSave(button);
+    case "cancel":
+      if (omChanged() && !confirm("Leave without saving? What you've changed here will be lost.")) return;
+      return omBack(omEditing === "new" ? null : omEditing, null);
+  }
+});
+
+$("admin").addEventListener("input", (event) => {
+  const t = event.target;
+  if (t.id === "omAdminFind") { omAdminFind = t.value; return omDrawList(); }
+  if (t.closest && t.closest("#omEditor") && $("omPreview")) {
+    $("omPreview").innerHTML = omPreviewHtml(omEditing === "new" ? null : omManuals.find(x => x.id === omEditing));
+  }
+});
+
+$("admin").addEventListener("change", (event) => {
+  const t = event.target;
+  if (t.id === "omAdminPlace") { omAdminPlace = t.value; return omDrawList(); }
+  if (t.id === "omFile") { const file = t.files[0]; t.value = ""; return omTake(file); }
+  if (t.name === "omEvery") $("omWhere").classList.toggle("hidden", t.value === "yes");
+});
+
+["dragenter", "dragover"].forEach(type => $("admin").addEventListener(type, (event) => {
+  const drop = event.target.closest && event.target.closest("#omDrop");
+  if (!drop) return;
+  event.preventDefault();
+  drop.classList.add("over");
+}));
+["dragleave", "drop"].forEach(type => $("admin").addEventListener(type, (event) => {
+  const drop = event.target.closest && event.target.closest("#omDrop");
+  if (!drop) return;
+  if (type === "dragleave" && drop.contains(event.relatedTarget)) return;
+  drop.classList.remove("over");
+  if (type === "drop") { event.preventDefault(); omTake(event.dataTransfer.files[0]); }
+}));

@@ -134,118 +134,303 @@ $("view").addEventListener("click", async (event) => {
 });
 
 // ---------------------------------------------------------------- shared reminders
+//
+// Admin → Reminders, in the cab look: the reminders everyone gets, under
+// Daily, Weekly and Monthly as the app lists them, each a card with Edit, Hide
+// or Show and Delete, and arrows to move it up or down its list. A reminder
+// opens on its own, beside how a phone shows it. Only owners change them; the
+// database decides (a refused change comes back with no rows).
 
 const CADENCES = [
-  ["daily", "Daily — resets every morning"],
-  ["weekly", "Weekly — resets Monday"],
-  ["monthly", "Monthly — resets on the 1st"]
+  ["daily", "Daily", "Starts unticked every morning"],
+  ["weekly", "Weekly", "Starts unticked every Monday"],
+  ["monthly", "Monthly", "Starts unticked on the 1st"]
 ];
 
+// The reminders that tick themselves (0080, 0082, 0111), and the feature each belongs to.
+const RM_TICKERS = {
+  safety_brief: { says: "Ticks itself when someone passes the month's Safety Brief", feature: "safety_desk", name: "the Safety Desk" },
+  safety_report: { says: "Ticks itself when someone sends a Safety Report", feature: "safety_reports", name: "Safety Reports" },
+  fleet_check: { says: "Ticks itself when someone checks their vehicles. Only people who drive a fleet vehicle see it", feature: null }
+};
+
+let rmOpen = null, rmFilter = "all", rmJust = null, rmSaid = null, rmScroll = 0;
+
+const RM_FILTERS = {
+  all: () => true,
+  showing: (r) => r.is_active,
+  hidden: (r) => !r.is_active,
+  ticks: (r) => !!r.ticked_by
+};
+const rmCadence = (r) => r.cadence || "weekly";
+const rmShown = () => allSharedTasks.filter(RM_FILTERS[rmFilter] || RM_FILTERS.all);
+const rmFind = (id) => allSharedTasks.find(r => r.id === id);
+const rmSaidHtml = () => rmSaid ? `<p class="msg ${rmSaid.bad ? "error" : "ok"}" role="status">${esc(rmSaid.text)}</p>` : `<p class="msg" role="status"></p>`;
+
 function renderSharedReminders() {
-  const box = $("sharedReminderList");
+  const box = $("remindersAdmin");
   if (!box) return;
+  box.innerHTML = `<div class="sx cab-admin rmx" style="${lit("amber")}">${rmOpen ? rmEditorHtml() : rmHomeHtml()}</div>`;
+  rmSaid = null;
+}
 
-  if (!allSharedTasks.length) {
-    box.innerHTML = `<p class="note">No shared reminders yet.</p>`;
-    return;
+function rmHomeHtml() {
+  const all = allSharedTasks, showing = all.filter(r => r.is_active).length;
+  const hidden = all.length - showing, ticks = all.filter(r => r.ticked_by).length;
+  const tile = (key, label, value, sub, colour, hot) => cabTile(label, value, sub,
+    { colour, data: `data-rm-filter="${key}"`, on: rmFilter === key, hot });
+  const shown = rmShown();
+  return `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · Reminders</span>
+        <h2>Reminders at ${esc(companyName())}</h2>
+        <p>The checklist everyone at ${esc(companyName())} ticks off in Reminders, in the app and on this page, each day,
+          week or month. A change reaches phones the next time Reminders opens. People's own reminders are theirs and
+          aren't listed here.</p>
+      </div>
+      <button type="button" class="pg-new" data-rm-act="new">${icon("plus", 17)}Add a reminder</button>
+    </section>
+    <div class="sx-tiles" style="--n:4">
+      ${tile("showing", "Showing", showing, "On everyone's list", "green")}
+      ${tile("hidden", "Not showing", hidden, hidden ? "Off every phone, kept here" : "None switched off", "amber", hidden > 0)}
+      ${tile("ticks", "Tick themselves", ticks, "Done by doing the thing", "teal")}
+      ${tile("all", "Every reminder", all.length, "Showing or not", "steel")}
+    </div>
+
+    <section class="sx-panel" style="${lit("amber")}">
+      <header><h3>The list</h3><span>${shown.length === all.length ? all.length : `${shown.length} of ${all.length}`}</span></header>
+      <div class="cs-flash cab-said" id="rmListMsg">${rmSaidHtml()}</div>
+      ${CADENCES.map(([c, name, resets]) => {
+        const here = shown.filter(r => rmCadence(r) === c);
+        return here.length ? `<h4 class="cs-month">${name} · ${resets.toLowerCase()}</h4>
+          <div class="cs-list">${here.map((r, i) => rmRowHtml(r, i, here.length)).join("")}</div>` : "";
+      }).join("") || `<p class="sx-empty">${all.length ? "None of them. Every reminder shows the lot."
+        : "No shared reminders yet. <b>Add a reminder</b> starts the list."}</p>`}
+    </section>
+
+    <section class="sx-panel" style="${lit("slate")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Daily, weekly, monthly</dt><dd>A daily reminder starts unticked every morning, a weekly one every Monday and a monthly
+          one on the 1st. The app lists them under those three, in the order here.</dd></div>
+        <div><dt>Order</dt><dd>The arrows move a reminder up or down its list.</dd></div>
+        <div><dt>Hide</dt><dd>Takes a reminder off every phone and keeps it here, for something seasonal. <b>Show</b> puts it back.</dd></div>
+        <div><dt>Tick themselves</dt><dd>The Safety Brief's, Safety Reports' and the fleet check's can't be ticked by hand: doing the
+          thing ticks them. One whose feature is switched off on Admin → Features shows to nobody.</dd></div>
+        <div><dt>Delete</dt><dd>Gone for good, and anyone who'd hidden it on their own list loses that. Hide is undone with a click;
+          Delete isn't.</dd></div>
+        <div><dt>People's own</dt><dd>Anyone can add their own reminders in the app. They're private, so they aren't listed here.</dd></div>
+      </dl>
+    </section>`;
+}
+
+function rmRowHtml(r, at, count) {
+  const t = RM_TICKERS[r.ticked_by], off = t && t.feature && !companyHas(t.feature);
+  return `<div class="cs-class cab-item${r.is_active ? "" : " cs-draft"}${rmJust === r.id ? " cs-just" : ""}" data-rm="${esc(r.id)}">
+    <span class="cab-well" aria-hidden="true">${icon(t ? "checkCircle" : "reminders", 20)}</span>
+    <div class="cs-main">
+      <div class="cs-head"><b class="cs-title">${esc(r.title)}</b>
+        ${r.is_active ? "" : `<span class="cab-tag cs-tag-draft">Not showing</span>`}
+        ${t ? `<span class="cab-tag cab-tag-teal">Ticks itself</span>` : ""}
+        ${off ? `<span class="cab-tag cab-tag-off">${esc(t.name)} is off</span>` : ""}</div>
+      ${r.detail ? `<div class="cs-where-line">${esc(r.detail)}</div>` : ""}
+      ${t ? `<div class="cs-facts">${esc(t.says)}.${off ? ` ${esc(t.name[0].toUpperCase() + t.name.slice(1))} is switched off on Admin → Features, so nobody sees this.` : ""}</div>` : ""}
+    </div>
+    <div class="cs-actions">
+      <span class="cab-move">
+        <button type="button" class="pdf cab-arrow" data-rm-move="up"${at === 0 ? " disabled" : ""} aria-label="Move ${esc(r.title)} up">&uarr;</button>
+        <button type="button" class="pdf cab-arrow" data-rm-move="down"${at === count - 1 ? " disabled" : ""} aria-label="Move ${esc(r.title)} down">&darr;</button>
+      </span>
+      <button type="button" class="pdf" data-rm-act="edit">Edit</button>
+      <button type="button" class="pdf" data-rm-act="toggle">${r.is_active ? "Hide" : "Show"}</button>
+      <button type="button" class="pdf danger" data-rm-act="delete">Delete</button>
+    </div>
+  </div>`;
+}
+
+function rmEditorHtml() {
+  const r = rmOpen === "new" ? null : rmFind(rmOpen);
+  const d = r || { title: "", detail: "", cadence: "weekly", is_active: true };
+  const t = r && RM_TICKERS[r.ticked_by];
+  const option = (name, value, on, title, sub) => `<label class="cs-who-option"><input type="radio" name="${name}" value="${value}"${on ? " checked" : ""}>
+    <span><b>${title}</b><small>${sub}</small></span></label>`;
+  return `<button type="button" class="cab-back" data-rm-act="cancel">${icon("chevronLeft", 16)}All reminders</button>
+    <section class="sx-panel cs-form" id="rmEditor" style="${lit(r ? "amber" : "green")}">
+      <header><h3>${r ? "Change the reminder" : "Add a reminder"}</h3>
+        <span>${r ? (r.is_active ? "Showing" : "Not showing") : `For everyone at ${esc(companyName())}`}</span></header>
+      <div class="cab-split">
+        <div>
+          <h4>The reminder</h4>
+          <div class="fields">
+            <div class="wide"><label for="rmTitle">What to do</label>
+              <input id="rmTitle" type="text" maxlength="120" value="${esc(d.title)}" placeholder="Walk the shop floor"></div>
+            <div class="wide"><label for="rmDetail">A line under it (optional)</label>
+              <input id="rmDetail" type="text" maxlength="300" value="${esc(d.detail || "")}" placeholder="Look for leaks, trip hazards and blocked exits."></div>
+          </div>
+          ${t ? `<p class="note">${esc(t.says)}, so it can't be ticked by hand.</p>` : ""}
+          <h4>How often</h4>
+          <div class="cab-choices">${CADENCES.map(([c, name, resets]) => option("rmCadence", c, rmCadence(d) === c, name, resets)).join("")}</div>
+          <h4>Who sees it</h4>
+          <div class="cab-choices">
+            ${option("rmShowing", "yes", d.is_active, "Everyone", r && r.ticked_by === "fleet_check" ? "Everyone who drives a fleet vehicle" : "On every phone's list")}
+            ${option("rmShowing", "no", !d.is_active, "Nobody yet", "Kept here, off every phone, until you show it")}
+          </div>
+        </div>
+        <aside class="cab-preview"><h4>How it looks</h4><div id="rmPreview">${rmPreviewHtml(d)}</div>
+          <p class="note">On the list in Reminders, in the app and on this page.</p></aside>
+      </div>
+      <div class="row cs-save" id="rmSaveRow">
+        <button type="button" data-rm-act="save" id="rmSaveBtn">${r ? "Save" : "Add the reminder"}</button>
+        <button type="button" class="ghost" data-rm-act="cancel">Cancel</button>
+        ${r ? `<button type="button" class="ghost danger" data-rm-act="delete">Delete</button>` : ""}
+        <span class="msg" role="status"></span>
+      </div>
+    </section>`;
+}
+
+// What the open reminder's boxes say now, or null before they're drawn.
+function rmRead() {
+  const title = $("rmTitle");
+  if (!title) return null;
+  const pick = (name) => (document.querySelector(`#rmEditor input[name="${name}"]:checked`) || {}).value;
+  return { title: title.value.trim(), detail: $("rmDetail").value.trim() || null,
+    cadence: pick("rmCadence") || "weekly", is_active: pick("rmShowing") !== "no" };
+}
+
+function rmPreviewHtml(d) {
+  const r = rmOpen === "new" ? null : rmFind(rmOpen), t = r && RM_TICKERS[r.ticked_by];
+  const name = (CADENCES.find(([c]) => c === rmCadence(d)) || CADENCES[1])[1];
+  return `<div class="rm-phone${d.is_active ? "" : " off"}"><small>${name}</small>
+    <div class="rm-phone-row"><i></i><span><b>${esc(d.title || "What to do")}</b>${d.detail ? `<span>${esc(d.detail)}</span>` : ""}
+      ${t ? `<em>${esc(t.says.split(".")[0])}</em>` : ""}</span></div></div>
+    ${d.is_active ? "" : `<p class="note">Not showing: nobody sees it yet.</p>`}`;
+}
+
+// Anything typed or picked since the reminder opened.
+function rmChanged() {
+  const now = rmRead();
+  if (!now) return false;
+  const r = rmOpen === "new" ? null : rmFind(rmOpen);
+  const was = r ? { title: r.title, detail: r.detail || null, cadence: rmCadence(r), is_active: r.is_active }
+    : { title: "", detail: null, cadence: "weekly", is_active: true };
+  return JSON.stringify(now) !== JSON.stringify(was);
+}
+
+function rmOpenEditor(id) {
+  rmScroll = window.scrollY;
+  rmOpen = id;
+  renderSharedReminders();
+  window.scrollTo(0, 0);
+  const title = $("rmTitle");
+  if (title && id === "new") title.focus();
+}
+
+// Back to the list, the reminder lit and what happened said above it.
+function rmBack(id, text, bad) {
+  rmOpen = null;
+  rmJust = id || null;
+  rmSaid = text ? { text, bad: !!bad } : null;
+  const r = id && rmFind(id);
+  if (r && !(RM_FILTERS[rmFilter] || RM_FILTERS.all)(r)) rmFilter = "all";
+  renderSharedReminders();
+  const row = id && document.querySelector(`#remindersAdmin [data-rm="${CSS.escape(id)}"]`);
+  if (row) row.scrollIntoView({ block: "center" }); else window.scrollTo(0, rmScroll);
+  setTimeout(() => { rmJust = null; }, 2500);
+}
+
+// A refused change comes back with no rows and no error.
+const rmRefused = (error) => error
+  ? (/row-level|permission/i.test(error.message) ? "Only an owner changes the shared reminders." : error.message)
+  : "Not saved: only an owner changes the shared reminders.";
+
+async function rmSave(button) {
+  const row = $("rmSaveRow"), say = (text, bad) => speak(row, text, bad);
+  const r = rmOpen === "new" ? null : rmFind(rmOpen);
+  const fields = rmRead();
+  if (!fields.title) { $("rmTitle").focus(); return say("Say what to do.", true); }
+  button.disabled = true;
+  say("Saving…", false);
+  const next = Math.max(0, ...allSharedTasks.map(x => Number(x.sort_order) || 0)) + 10;
+  const { data, error } = r
+    ? await db.from("weekly_tasks").update(fields).eq("id", r.id).select()
+    : await db.from("weekly_tasks").insert({ ...fields, sort_order: next }).select();
+  button.disabled = false;
+  if (error || !(data || []).length) return say(rmRefused(error), true);
+  await loadAll();
+  rmBack(data[0].id, r
+    ? `Saved “${fields.title}”. ${fields.is_active ? "Phones show the change the next time Reminders opens." : "It isn't on anyone's list."}`
+    : fields.is_active ? `Added “${fields.title}” to everyone's list.` : `Added “${fields.title}”. It isn't showing yet: Show puts it on everyone's list.`);
+}
+
+async function rmToggle(r) {
+  const { data, error } = await db.from("weekly_tasks").update({ is_active: !r.is_active }).eq("id", r.id).select();
+  if (error || !(data || []).length) return rmBack(r.id, rmRefused(error), true);
+  await loadAll();
+  rmBack(r.id, r.is_active ? `“${r.title}” is off every phone. Show puts it back.` : `“${r.title}” is on everyone's list again.`);
+}
+
+async function rmDelete(r) {
+  const t = RM_TICKERS[r.ticked_by];
+  if (!confirm(`Delete “${r.title}” from every phone?${t ? ` ${t.says}; once it's gone, nobody gets this reminder.` : ""}\n\nThis can't be undone. Hide can be.`)) return;
+  const { data, error } = await db.from("weekly_tasks").delete().eq("id", r.id).select();
+  if (error || !(data || []).length) {
+    if (rmOpen) return speak($("rmSaveRow"), rmRefused(error).replace("Not saved", "Not deleted"), true);
+    return rmBack(r.id, rmRefused(error).replace("Not saved", "Not deleted"), true);
   }
+  await loadAll();
+  rmBack(null, `Deleted “${r.title}”.`);
+}
 
-  box.innerHTML = allSharedTasks.map(r => `
-    <div class="role${r.is_active ? "" : " off"}" style="padding:16px${
-      r.is_active ? "" : ";opacity:.6"}" data-shared-reminder="${esc(r.id)}">
-      <div class="fields">
-        <div class="wide"><label>Reminder</label>
-          <input type="text" data-r="title" value="${esc(r.title)}"></div>
-        <div class="wide"><label>Detail (optional, shown under the title)</label>
-          <input type="text" data-r="detail" value="${esc(r.detail || "")}"></div>
-        <div><label>How often</label>
-          <select data-r="cadence">
-            ${CADENCES.map(([value, label]) => `<option value="${value}"${
-              (r.cadence || "weekly") === value ? " selected" : ""}>${label}</option>`).join("")}
-          </select></div>
-        <div><label>Order</label>
-          <input type="text" data-r="sort_order" value="${esc(r.sort_order)}"></div>
-        <div><label>Showing</label>
-          <select data-r="is_active">
-            <option value="yes"${r.is_active ? " selected" : ""}>Yes</option>
-            <option value="no"${r.is_active ? "" : " selected"}>No</option>
-          </select></div>
-      </div>
-      <div class="row">
-        <button data-act="save-shared-reminder">Save</button>
-        <button class="ghost" data-act="delete-shared-reminder">Delete</button>
-        <span class="msg"></span>
-      </div>
-    </div>`).join("");
+// Moves a reminder past the one above or below it in its list as shown,
+// numbering the whole list again so two that share a number still move.
+async function rmMove(r, way) {
+  const here = rmShown().filter(x => rmCadence(x) === rmCadence(r));
+  const other = here[here.indexOf(r) + (way === "up" ? -1 : 1)];
+  if (!other) return;
+  const order = allSharedTasks.slice();
+  const a = order.indexOf(r), b = order.indexOf(other);
+  order[a] = other; order[b] = r;
+  const moves = order.map((x, i) => ({ x, n: (i + 1) * 10 })).filter(({ x, n }) => Number(x.sort_order) !== n);
+  const results = await Promise.all(moves.map(({ x, n }) => db.from("weekly_tasks").update({ sort_order: n }).eq("id", x.id).select("id")));
+  const failed = results.find(res => res.error || !(res.data || []).length);
+  await loadAll();
+  if (failed) return rmBack(r.id, rmRefused(failed.error).replace("Not saved", "Not moved"), true);
+  rmBack(r.id, null);
 }
 
 $("admin").addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-act]");
-  if (!button) return;
-  const act = button.dataset.act;
-  if (!["add-shared-reminder", "save-shared-reminder",
-        "delete-shared-reminder"].includes(act)) return;
-
-  if (act === "add-shared-reminder") {
-    const { error } = await db.from("weekly_tasks").insert({
-      title: "New reminder",
-      cadence: "weekly",
-      is_active: false,
-      sort_order: (allSharedTasks.length + 1) * 10
-    });
-    if (error) {
-      $("sharedReminderMsg").textContent = error.message.includes("row-level")
-        ? "Only an owner can add shared reminders." : error.message;
-      $("sharedReminderMsg").className = "msg error";
-      return;
-    }
-    // Added switched off, so nobody's phone shows "New reminder" while it's
-    // still being written. Turn Showing to Yes once it reads right.
-    $("sharedReminderMsg").textContent =
-      "Added, not showing yet. Fill it in, set Showing to Yes, and save.";
-    $("sharedReminderMsg").className = "msg ok";
-    await loadAll();
+  const t = event.target;
+  if (!t.closest || !t.closest("#remindersAdmin")) return;
+  const tile = t.closest("[data-rm-filter]");
+  if (tile) {
+    const key = tile.dataset.rmFilter;
+    rmFilter = rmFilter === key && key !== "all" ? "all" : key;
     return renderSharedReminders();
   }
-
-  const box = button.closest("[data-shared-reminder]");
-  const id = box.dataset.sharedReminder;
-  const reminder = allSharedTasks.find(r => r.id === id);
-  const get = (f) => box.querySelector(`[data-r="${f}"]`).value.trim();
-
-  if (act === "delete-shared-reminder") {
-    if (!confirm(`Delete "${reminder.title}" from every phone? ` +
-                 `This can't be undone — "Showing: No" can.`)) return;
-    const { data, error } = await db.from("weekly_tasks")
-      .delete().eq("id", id).select();
-    if (error) return speak(box, error.message, true);
-    // A delete the policy refused matches no rows and reports no error.
-    if (!data || !data.length) {
-      return speak(box, "Nothing deleted — only an owner can remove these.", true);
-    }
-    await loadAll();
-    return renderSharedReminders();
+  const move = t.closest("[data-rm-move]");
+  const button = move || t.closest("[data-rm-act]");
+  if (!button || button.disabled) return;
+  const card = button.closest("[data-rm]");
+  const r = card ? rmFind(card.dataset.rm) : rmOpen && rmOpen !== "new" ? rmFind(rmOpen) : null;
+  if (move) { button.disabled = true; return rmMove(r, move.dataset.rmMove); }
+  switch (button.dataset.rmAct) {
+    case "new": return rmOpenEditor("new");
+    case "edit": return rmOpenEditor(r.id);
+    case "toggle": button.disabled = true; return rmToggle(r);
+    case "delete": return r && rmDelete(r);
+    case "save": return rmSave(button);
+    case "cancel":
+      if (rmChanged() && !confirm("Leave without saving? What you've changed here will be lost.")) return;
+      return rmBack(rmOpen === "new" ? null : rmOpen, null);
   }
-
-  if (!get("title")) return speak(box, "A reminder needs some words.", true);
-
-  speak(box, "Saving…", false);
-  const { data, error } = await db.from("weekly_tasks").update({
-    title: get("title"),
-    detail: get("detail") || null,
-    cadence: get("cadence"),
-    sort_order: parseInt(get("sort_order"), 10) || 0,
-    is_active: get("is_active") === "yes"
-  }).eq("id", id).select();
-
-  if (error) return speak(box, error.message, true);
-  if (!data || !data.length) {
-    return speak(box, "Nothing changed — only an owner can edit these.", true);
-  }
-
-  Object.assign(reminder, data[0]);
-  // Refresh the showing-only list too, so the Reminders view on this page and
-  // the tile's badge agree with what was just saved.
-  await loadAll();
-  renderSharedReminders();
 });
+
+// The phone's list follows what's typed and picked.
+["input", "change"].forEach(type => $("admin").addEventListener(type, (event) => {
+  if (!event.target.closest || !event.target.closest("#rmEditor")) return;
+  const d = rmRead(), box = $("rmPreview");
+  if (d && box) box.innerHTML = rmPreviewHtml(d);
+  const save = $("rmSaveBtn");
+  if (save && rmOpen === "new") save.textContent = d.is_active ? "Add the reminder" : "Add it, not showing";
+}));

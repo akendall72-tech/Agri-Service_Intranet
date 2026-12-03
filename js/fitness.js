@@ -235,6 +235,13 @@ $("view").addEventListener("change", (event) => {
 });
 
 // ---- on the admin page: each month's rules -------------------------------------------
+//
+// In the cab look: this month at a glance; the months as cards to pick between,
+// each saying whether it's set up or carries on with the month before's rules;
+// and the picked month's title, prize, cap and rules beside how they read on
+// Social. Nothing is saved until Save, and leaving a month with changes asks.
+
+let fxAdminLoading = false, fxAdminSaid = null;
 
 // What the editor starts from: the month's own setup, or the one it carries
 // over, or the standard set. Title and prize belong to their own month.
@@ -242,10 +249,32 @@ function fxDraftFor(month) {
   const own = fxChallenges.find(c => c.month === month);
   const before = fxChallenges.filter(c => c.month < month).sort((a, b) => b.month.localeCompare(a.month))[0];
   const from = own || before;
-  return { month, title: own ? own.title : "", prize: own ? own.prize : "",
+  const d = { month, title: own ? own.title || "" : "", prize: own ? own.prize || "" : "",
     daily_cap: from && from.daily_cap ? String(from.daily_cap) : "",
     rules: new Map(((from && from.rules) || FX_DEFAULT).map(r => [r.id, { points: String(r.points), value: r.value == null ? "" : String(r.value) }])),
     own: !!own, carriedFrom: own ? null : before ? before.month : null };
+  d.start = fxDraftKey(d);
+  return d;
+}
+
+const fxDraftKey = (d) => JSON.stringify([d.title, d.prize, d.daily_cap, [...d.rules.entries()]]);
+const fxDirty = () => !!fxDraft && fxDraftKey(fxDraft) !== fxDraft.start;
+
+// The months to pick between: three ahead, then back to the first.
+function fxAdminMonths() {
+  const now = fxThisMonth();
+  return [fxAddMonths(now, 3), fxAddMonths(now, 2), fxAddMonths(now, 1), ...fxMonths()].reverse();
+}
+
+// How a month stands: its own rules, the month before's, or the standard set.
+function fxMonthState(month) {
+  const own = fxChallenges.find(c => c.month === month);
+  if (own) return { own, short: "Set up", long: `Set up${own.updated_by_name ? ` by ${own.updated_by_name}` : ""}.` };
+  const before = fxChallenges.filter(c => c.month < month).sort((a, b) => b.month.localeCompare(a.month))[0];
+  return before
+    ? { short: `${dateOnly(before.month).toLocaleDateString("en-US", { month: "short" })}'s rules`,
+        long: `Not set up: it carries on with ${fxMonthName(before.month)}'s rules. Save to give it its own.` }
+    : { short: "Standard rules", long: "Not set up: it uses the standard rules (rings, 10,000 steps and a week's streak). Save to change them." };
 }
 
 function renderFitnessAdmin() {
@@ -258,48 +287,111 @@ function renderFitnessAdmin() {
   }
   if (!fxAdminMonth) fxAdminMonth = fxThisMonth();
   if (!fxDraft || fxDraft.month !== fxAdminMonth) fxDraft = fxDraftFor(fxAdminMonth);
-  const d = fxDraft, now = fxThisMonth();
-  const months = [fxAddMonths(now, 3), fxAddMonths(now, 2), fxAddMonths(now, 1), ...fxMonths()];
-  const state = d.own ? `Set up for ${fxMonthName(d.month)}${(fxChallenges.find(c => c.month === d.month) || {}).updated_by_name
-      ? ` by ${(fxChallenges.find(c => c.month === d.month)).updated_by_name}` : ""}.`
-    : d.carriedFrom ? `Not set up: ${fxMonthName(d.month)} carries on with ${fxMonthName(d.carriedFrom)}'s rules. Save to give it its own.`
-    : `Not set up yet: ${fxMonthName(d.month)} uses the standard rules (rings, 10,000 steps and a week's streak). Save to change them.`;
+  // The tiles are this month's: Social may have been looking at another.
+  if (fxBoardMonth !== fxThisMonth() && !fxAdminLoading) {
+    fxAdminLoading = true;
+    loadFitness(fxThisMonth()).then(() => { fxAdminLoading = false; renderFitnessAdmin(); });
+  }
+  const said = fxAdminSaid;
+  fxAdminSaid = null;
+  host.innerHTML = `<div class="sx cab-admin fxx" style="${lit("green")}">${fxAdminHtml(said)}</div>`;
+}
+
+function fxAdminHtml(said) {
+  const d = fxDraft, now = fxThisMonth(), current = fxBoardMonth === now;
+  const leader = current && fxBoard[0];
+  const next = fxAddMonths(now, 1), nextSet = fxChallenges.some(c => c.month === next);
+  const state = fxMonthState(d.month);
   const groups = [...new Set(fxKinds.map(k => k.category))];
-  host.innerHTML = `<div class="card fx-admin">
-      <h2>The month</h2>
-      <p class="note">A competition every month, scored from Apple Health, with a fresh leaderboard on the 1st. People
-        join in the app on their iPhone. Pick the month's rules and what each is worth; a month you don't set up carries
-        on with the last one's. Changing a month's rules rescores everyone in it straight away.</p>
-      <div class="fields">
-        <div><label for="fxAdminMonth">Month</label>
-          <select id="fxAdminMonth">${months.map(m => `<option value="${m}"${m === d.month ? " selected" : ""}>${esc(fxMonthName(m))}${
-            m === now ? " (this month)" : m > now ? " (coming up)" : ""}${fxChallenges.some(c => c.month === m) ? "" : " · not set up"}</option>`).join("")}</select></div>
-        <div><label for="fxAdminCap">Most points a day (optional)</label>
-          <input id="fxAdminCap" type="number" min="1" max="100000" step="1" data-fx-field="daily_cap" value="${esc(d.daily_cap)}"
-            placeholder="No limit"></div>
-        <div class="wide"><label for="fxAdminTitle">Title (optional)</label>
-          <input id="fxAdminTitle" type="text" maxlength="80" data-fx-field="title" value="${esc(d.title)}"
-            placeholder="${esc(dateOnly(d.month).toLocaleDateString("en-US", { month: "long" }))} Fitness Challenge"></div>
-        <div class="wide"><label for="fxAdminPrize">Prize (optional)</label>
-          <input id="fxAdminPrize" type="text" maxlength="500" data-fx-field="prize" value="${esc(d.prize)}"
-            placeholder="A Fendt jacket for the winner, and lunch for the top location"></div>
+  return `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · Fitness Challenge</span>
+        <h2>Fitness at ${esc(companyName())}</h2>
+        <p>A competition every month, scored from Apple Health, with a fresh leaderboard on the 1st. People join in the app on
+          their iPhone. Pick a month, then its rules and what each is worth: a month you don't set up carries on with the one before's.</p>
       </div>
-      <p class="fx-state">${esc(state)}</p>
+    </section>
+    <div class="sx-tiles" style="--n:4">
+      ${cabTile(`In ${dateOnly(now).toLocaleDateString("en-US", { month: "long" })}`, current ? sxNum(fxBoard.length) : "—",
+        current ? (fxBoard.length === 1 ? "person has joined" : "people have joined") : "Loading", { colour: "green" })}
+      ${cabTile("Leading", leader ? `${fxNum(leader.points)}<small> pts</small>` : "—",
+        leader ? esc(`${leader.full_name || "Someone"}${leader.location ? `, ${leader.location}` : ""}`) : "Nobody's scored yet", { colour: "amber" })}
+      ${cabTile("Days left", sxNum(fxDaysLeftIn(now)), `Then ${esc(fxMonthName(next))} starts afresh`, { colour: "slate" })}
+      ${cabTile(fxMonthName(next), nextSet ? "Set up" : "Not yet", nextSet ? "Its own rules are ready"
+        : "Carries on with this month's, unless you set it up", { colour: nextSet ? "teal" : "steel", data: `data-fx-pick="${next}"`, on: d.month === next })}
     </div>
-    <div class="card fx-admin">
-      <h2>Rules <span class="fx-count">${d.rules.size} picked</span></h2>
-      <p class="note">Tick the rules for ${esc(fxMonthName(d.month))} and set their points. The cap above limits what the
-        daily and "each" rules add up to on any one day; streaks, weeks and month totals come on top.
-        Rules marked <span class="fx-watch">Apple Watch</span> score nothing for someone with only a phone.</p>
-      ${groups.map(g => `<h3 class="fx-group">${esc(g)}</h3>
-        ${fxKinds.filter(k => k.category === g).map(fxAdminRuleHtml).join("")}`).join("")}
-      <div class="row" style="margin-top:14px">
-        <button type="button" data-fx-act="save">Save ${esc(fxMonthName(d.month))}</button>
-        ${d.own ? `<button type="button" class="ghost" data-fx-act="unset" title="Delete this month's own setup">Carry over the month before instead</button>` : ""}
-        <button type="button" class="ghost" data-fx-act="standard">Start from the standard rules</button>
+
+    <section class="sx-panel" style="${lit("green")}">
+      <header><h3>Months</h3><span>Pick one to see or change its rules</span></header>
+      <div class="fx-months" role="group" aria-label="Months">${fxAdminMonths().map(m => {
+        const st = fxMonthState(m), own = st.own;
+        return `<button type="button" class="fx-mo${m === d.month ? " on" : ""}" data-fx-pick="${m}" aria-pressed="${m === d.month}">
+          <i class="${m === now ? "now" : ""}">${m === now ? "This month" : m > now ? "Coming up" : "Finished"}</i>
+          <b>${esc(dateOnly(m).toLocaleDateString("en-US", { month: "short", year: "numeric" }))}</b>
+          <small>${esc(own ? own.title || plural((own.rules || []).filter(r => Number(r.points) > 0).length, "rule") : st.short)}</small>
+          <small class="${own ? "set" : ""}">${own ? "Set up" : "Not set up"}</small>
+        </button>`; }).join("")}</div>
+    </section>
+
+    <section class="sx-panel cs-form" id="fxEditor" style="${lit(d.own ? "green" : "amber")}">
+      <header><h3>${esc(fxMonthName(d.month))}</h3><span>${d.month === now ? "This month" : d.month > now ? "Coming up" : "Finished"}</span></header>
+      <div class="cab-said${d.own && !said ? " quiet" : ""}" id="fxSaid">${said
+        ? `<p class="msg ${said.bad ? "error" : "ok"}" role="status">${esc(said.text)}</p>`
+        : `<p class="msg${d.own ? "" : " error"}" role="status">${esc(state.long)}${d.month < now ? " It's finished: changing it rescores everyone who took part." : ""}</p>`}</div>
+      <div class="cab-split">
+        <div>
+          <h4>The month</h4>
+          <div class="fields">
+            <div class="wide"><label for="fxAdminTitle">Title (optional)</label>
+              <input id="fxAdminTitle" type="text" maxlength="80" data-fx-field="title" value="${esc(d.title)}"
+                placeholder="${esc(dateOnly(d.month).toLocaleDateString("en-US", { month: "long" }))} Fitness Challenge"></div>
+            <div class="wide"><label for="fxAdminPrize">Prize (optional)</label>
+              <input id="fxAdminPrize" type="text" maxlength="500" data-fx-field="prize" value="${esc(d.prize)}"
+                placeholder="A jacket for the winner, and lunch for the top location"></div>
+            <div><label for="fxAdminCap">Most points a day (optional)</label>
+              <input id="fxAdminCap" type="number" min="1" max="100000" step="1" data-fx-field="daily_cap" value="${esc(d.daily_cap)}"
+                placeholder="No limit"></div>
+          </div>
+          <p class="note">The most a day limits what the daily and "each" rules add up to on any one day; streaks, weeks and the
+            month's total come on top.</p>
+          <h4>Rules <span class="fx-count" id="fxCount">${d.rules.size} picked</span></h4>
+          <p class="note">Tick the rules for ${esc(fxMonthName(d.month))} and set their points. Typing a rule's points or number ticks
+            it. Rules marked <span class="fx-watch">Apple Watch</span> score nothing for someone with only a phone.</p>
+          ${groups.map(g => `<h5 class="fx-group">${esc(g)}</h5>
+            ${fxKinds.filter(k => k.category === g).map(fxAdminRuleHtml).join("")}`).join("")}
+        </div>
+        <aside class="cab-preview"><h4>How it reads</h4><div id="fxPreview">${fxPreviewHtml()}</div>
+          <p class="note">On Social's Fitness Challenge, in the app and on this page.</p></aside>
       </div>
-      <p class="msg" style="margin:8px 0 0"></p>
-    </div>`;
+      <div class="row cs-save" id="fxSaveRow">
+        <button type="button" data-fx-act="save">Save ${esc(fxMonthName(d.month))}</button>
+        <button type="button" class="ghost" data-fx-act="standard">Start from the standard rules</button>
+        ${d.own ? `<button type="button" class="ghost danger" data-fx-act="unset">Carry over the month before instead</button>` : ""}
+        <span class="fx-dirty" id="fxDirty">${fxDirty() ? "Not saved yet" : ""}</span>
+        <span class="msg" role="status"></span>
+      </div>
+    </section>
+
+    <section class="sx-panel" style="${lit("slate")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Every month</dt><dd>A new competition and a fresh leaderboard on the 1st. A month nobody set up carries on with the
+          one before's rules; its title and prize stay with their own month.</dd></div>
+        <div><dt>Scoring</dt><dd>The database scores everyone from their Apple Health totals, so the app and this page always agree.
+          Changing a month's rules rescores everyone in it straight away.</dd></div>
+        <div><dt>Locations</dt><dd>Each location's score is its average per person who joined, so a small location can beat a big one.</dd></div>
+        <div><dt>Apple Watch</dt><dd>Exercise and stand come from a Watch: those rules score nothing for someone with only a phone.</dd></div>
+        <div><dt>Privacy</dt><dd>Coworkers see someone's name, location, points and how they earned them, never their daily numbers.</dd></div>
+        <div><dt>Fair play</dt><dd>Anything typed into the Health app by hand doesn't count.</dd></div>
+      </dl>
+    </section>`;
+}
+
+function fxDaysLeftIn(month) {
+  const start = dateOnly(month), next = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round((next - today) / 86400000));
 }
 
 function fxAdminRuleHtml(k) {
@@ -321,10 +413,50 @@ function fxAdminRuleHtml(k) {
   </div>`;
 }
 
+// The month as Social will show it, with what's picked and typed now.
+function fxPreviewHtml() {
+  const d = fxDraft;
+  const rules = fxKinds.filter(k => d.rules.has(k.id)).map(k => {
+    const r = d.rules.get(k.id);
+    return { id: k.id, points: Number(r.points) || 0, value: r.value === "" ? null : Number(r.value) };
+  }).filter(r => r.points > 0);
+  const cap = Number(d.daily_cap) > 0 ? Number(d.daily_cap) : null;
+  const title = d.title.trim() || `${dateOnly(d.month).toLocaleDateString("en-US", { month: "long" })} Fitness Challenge`;
+  return `<div class="cm-card fx-hero">
+      <p class="cm-eyebrow">${icon("fitness", 15)}Fitness Challenge · ${esc(fxMonthName(d.month))}</p>
+      <h2 class="fx-title">${esc(title)}</h2>
+      ${d.prize.trim() ? `<p class="fx-prize">${icon("trophy", 16)}${esc(d.prize.trim())}</p>` : ""}
+      <div class="fx-rules">
+        ${rules.length ? rules.map(r => { const k = fxKind(r.id) || {};
+          return `<div class="fx-rule-line"><span><b>${esc(fxLabel(r))}</b>${k.detail ? `<small>${esc(k.detail)}</small>` : ""}</span>
+            <em>${esc(fxWorth(r))}</em></div>`; }).join("") : `<p class="fx-none">No rules picked: nobody can score.</p>`}
+        ${cap ? `<p class="fx-foot">At most ${fxNum(cap)} points a day from the daily rules; streaks, weeks and the month's total come on top.</p>` : ""}
+        ${rules.some(r => (fxKind(r.id) || {}).needs_watch) ? `<p class="fx-foot">Exercise and stand come from an Apple Watch.</p>` : ""}
+      </div>
+    </div>`;
+}
+
+function fxRedrawPreview() {
+  if ($("fxPreview")) $("fxPreview").innerHTML = fxPreviewHtml();
+  if ($("fxCount")) $("fxCount").textContent = `${fxDraft.rules.size} picked`;
+  if ($("fxDirty")) $("fxDirty").textContent = fxDirty() ? "Not saved yet" : "";
+}
+
+// Another month, asking first if this one has changes.
+function fxPickMonth(month) {
+  if (month === fxAdminMonth) return;
+  if (fxDirty() && !confirm(`Leave ${fxMonthName(fxAdminMonth)} without saving? What you've changed will be lost.`)) return;
+  fxAdminMonth = month;
+  fxDraft = null;
+  renderFitnessAdmin();
+  const on = document.querySelector("#fitnessAdmin .fx-mo.on");
+  if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
+}
+
 $("admin").addEventListener("input", (event) => {
   const t = event.target, d = fxDraft;
   if (!d || !t.closest || !t.closest("#fitnessAdmin")) return;
-  if (t.dataset.fxField) { d[t.dataset.fxField] = t.value; return; }
+  if (t.dataset.fxField) { d[t.dataset.fxField] = t.value; return fxRedrawPreview(); }
   const id = t.dataset.fxPts || t.dataset.fxVal;
   if (!id) return;
   // Changing a rule's points or number picks it.
@@ -335,19 +467,13 @@ $("admin").addEventListener("input", (event) => {
     d.rules.set(id, row);
     const box = $(`fx-on-${id}`);
     if (box) { box.checked = true; box.closest(".fx-pick").classList.add("on"); }
-    fxCountPicked();
   }
+  fxRedrawPreview();
 });
-
-function fxCountPicked() {
-  const n = document.querySelector("#fitnessAdmin .fx-count");
-  if (n) n.textContent = `${fxDraft.rules.size} picked`;
-}
 
 $("admin").addEventListener("change", (event) => {
   const t = event.target;
   if (!t.closest || !t.closest("#fitnessAdmin")) return;
-  if (t.id === "fxAdminMonth") { fxAdminMonth = t.value; fxDraft = null; return renderFitnessAdmin(); }
   const id = t.dataset.fxOn;
   if (!id) return;
   if (t.checked) {
@@ -358,25 +484,31 @@ $("admin").addEventListener("change", (event) => {
     fxDraft.rules.delete(id);
   }
   t.closest(".fx-pick").classList.toggle("on", t.checked);
-  fxCountPicked();
+  fxRedrawPreview();
 });
 
 $("admin").addEventListener("click", async (event) => {
-  const b = event.target.closest("[data-fx-act]");
+  const t = event.target;
+  if (!t.closest || !t.closest("#fitnessAdmin")) return;
+  const month = t.closest("[data-fx-pick]");
+  if (month) return fxPickMonth(month.dataset.fxPick);
+  const b = t.closest("[data-fx-act]");
   if (!b) return;
-  const card = b.closest(".card"), d = fxDraft;
+  const row = $("fxSaveRow"), d = fxDraft;
+  const say = (text, bad) => speak(row, text, bad);
   if (b.dataset.fxAct === "standard") {
     d.rules = new Map(FX_DEFAULT.map(r => [r.id, { points: String(r.points), value: r.value == null ? "" : String(r.value) }]));
-    return renderFitnessAdmin();
+    renderFitnessAdmin();
+    return speak($("fxSaveRow"), "The standard rules are ticked. Save to use them.", false);
   }
   if (b.dataset.fxAct === "unset") {
     if (!confirm(`Delete ${fxMonthName(d.month)}'s own rules, title and prize? It carries on with the month before's rules instead.`)) return;
-    const { error } = await db.from("fitness_challenges").delete().eq("month", d.month);
-    if (error) return speak(card, error.message, true);
-    await loadFitness(fxMonth || fxThisMonth());
+    const { data, error } = await db.from("fitness_challenges").delete().eq("month", d.month).select("month");
+    if (error || !(data || []).length) return say(error ? error.message : "Not changed: only an owner sets up the Fitness Challenge.", true);
+    await loadFitness(fxThisMonth());
     fxDraft = null;
-    renderFitnessAdmin();
-    return;
+    fxAdminSaid = { text: `${fxMonthName(d.month)} carries on with the month before's rules now.` };
+    return renderFitnessAdmin();
   }
   // Save: every picked rule, in the catalog's order, with its points and number.
   const rules = [];
@@ -385,27 +517,26 @@ $("admin").addEventListener("click", async (event) => {
     if (!r) continue;
     const points = Number(r.points);
     if (r.points === "" || !Number.isFinite(points) || points < 0 || points > 1000) {
-      return speak(card, `Give "${k.label.replace("{value}", "…")}" points from 0 to 1,000.`, true);
+      return say(`Give "${k.label.replace("{value}", "…")}" points from 0 to 1,000.`, true);
     }
     const rule = { id: k.id, points };
     if (k.value_unit) {
       const value = Number(r.value === "" ? k.default_value : r.value);
-      if (!Number.isFinite(value) || value <= 0) return speak(card, `"${k.label.replace("{value}", "…")}" needs a number more than 0.`, true);
+      if (!Number.isFinite(value) || value <= 0) return say(`"${k.label.replace("{value}", "…")}" needs a number more than 0.`, true);
       rule.value = value;
     }
     rules.push(rule);
   }
-  if (!rules.length) return speak(card, "Pick at least one rule.", true);
+  if (!rules.length) return say("Pick at least one rule.", true);
   const cap = d.daily_cap === "" ? null : Math.round(Number(d.daily_cap));
-  if (cap !== null && !(cap >= 1 && cap <= 100000)) return speak(card, "The most points a day must be a whole number from 1, or left empty.", true);
+  if (cap !== null && !(cap >= 1 && cap <= 100000)) return say("The most points a day must be a whole number from 1, or left empty.", true);
   b.disabled = true;
-  const { error } = await db.from("fitness_challenges")
-    .upsert({ month: d.month, title: d.title.trim(), prize: d.prize.trim(), daily_cap: cap, rules }, { onConflict: "company_id,month" });
+  const { data, error } = await db.from("fitness_challenges")
+    .upsert({ month: d.month, title: d.title.trim(), prize: d.prize.trim(), daily_cap: cap, rules }, { onConflict: "company_id,month" }).select("month");
   b.disabled = false;
-  if (error) return speak(card, error.message, true);
-  await loadFitness(fxMonth || fxThisMonth());
+  if (error || !(data || []).length) return say(error ? error.message : "Not saved: only an owner sets up the Fitness Challenge.", true);
+  await loadFitness(fxThisMonth());
   fxDraft = null;
+  fxAdminSaid = { text: `Saved. ${fxMonthName(d.month)} ${d.month < fxThisMonth() ? "is rescored" : "scores"} with these rules now.` };
   renderFitnessAdmin();
-  const again = document.querySelector("#fitnessAdmin [data-fx-act='save']");
-  if (again) speak(again.closest(".card"), `Saved. ${fxMonthName(d.month)} scores with these rules now.`, false);
 });

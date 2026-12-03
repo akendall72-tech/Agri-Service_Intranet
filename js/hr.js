@@ -349,40 +349,111 @@ function renderDirectory() {
 // One PDF in the company-docs bucket, and one row in company_documents
 // (migration 0046). A new upload is stored under a new name so phones can tell
 // it apart from the copy they already saved; the old file is then removed.
+// The admin tab, in the cab look: the PDF people read now and a box to drop a
+// new one on, its wording, and how its card looks in HR.
+
+const HANDBOOK_MAX_MB = 40;
+let hbSaid = null;
 
 function renderHandbook() {
-  const box = $("handbookLive");
+  const box = $("handbookAdmin");
   if (!box) return;
+  const handbook = companyDocs.find(d => d.id === "handbook");
+  const said = hbSaid;
+  hbSaid = null;
   if (companyDocsError) {
-    box.innerHTML = `<p class="error">${/does not exist|schema cache/i.test(companyDocsError)
-      ? "Run migration 0046_company_documents.sql in the SQL editor, then reload this page."
-      : esc(companyDocsError)}</p>`;
+    box.innerHTML = `<div class="card"><p class="error">${/does not exist|schema cache/i.test(companyDocsError)
+      ? "Run migration 0046_company_documents.sql in the SQL editor, then reload this page." : esc(companyDocsError)}</p></div>`;
     return;
   }
+  const when = handbook && handbook.updated_at ? new Date(handbook.updated_at) : null;
+  const days = when ? Math.floor((Date.now() - when) / 864e5) : null;
+  box.innerHTML = `<div class="sx cab-admin hbx" style="${lit("green")}">
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · Employee Handbook</span>
+        <h2>The employee handbook</h2>
+        <p>One PDF everyone at ${esc(companyName())} reads in the app's HR tab and on this page. Phones keep a copy to read
+          offline, and fetch the new one the next time the handbook opens with signal.</p>
+      </div>
+    </section>
+    <div class="sx-tiles" style="--n:3">
+      ${cabTile("The handbook", handbook ? "Up" : "Not yet", handbook ? esc(handbook.title || "Employee Handbook") : "Nobody can read it until it's uploaded",
+        { colour: handbook ? "green" : "amber", hot: !handbook })}
+      ${cabTile("Uploaded", when ? esc(when.toLocaleDateString("en-US", { month: "short", day: "numeric" })) : "—",
+        when ? esc(`${when.getFullYear()} · ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`) : "Nothing yet", { colour: "slate" })}
+      ${cabTile("Size", handbook ? esc(fileSize(handbook.file_size) || "—") : "—", `Up to ${HANDBOOK_MAX_MB} MB`, { colour: "steel" })}
+    </div>
+
+    <section class="sx-panel cs-form" id="hbEditor" style="${lit("green")}">
+      <header><h3>${handbook ? "The handbook people read" : "Upload the handbook"}</h3>
+        <span>${handbook ? esc([fileSize(handbook.file_size), when ? `uploaded ${when.toLocaleString()}` : ""].filter(Boolean).join(" · ")) : "A PDF"}</span></header>
+      <div class="cab-said" id="hbSaid">${said ? `<p class="msg ${said.bad ? "error" : "ok"}" role="status">${esc(said.text)}</p>` : `<p class="msg" role="status"></p>`}</div>
+      <div class="cab-split">
+        <div>
+          <h4>The PDF</h4>
+          <div class="cab-drop" id="handbookDrop">
+            <span class="cab-well" aria-hidden="true">${icon(handbook ? "doc" : "plus", 20)}</span>
+            <span class="cab-drop-text"><b>${handbook ? "Drop a new handbook here to replace it" : "Drop the handbook PDF here"}</b>
+              <small>Up to ${HANDBOOK_MAX_MB} MB. It goes up as soon as it's dropped${handbook ? ", and replaces the one people read now, everywhere" : ""}.</small></span>
+            <span class="cab-drop-do">
+              ${handbook && handbookURL ? `<a class="pdf" href="${esc(handbookURL)}" target="_blank" rel="noopener">Open the one people read &nearr;</a>` : ""}
+              <button type="button" class="pdf" data-act="handbook-pick">${handbook ? "Replace it" : "Choose a PDF"}</button></span>
+          </div>
+          <input id="handbookFile" type="file" class="hidden" accept="application/pdf,.pdf">
+          <h4>The wording</h4>
+          <div class="fields">
+            <div class="wide"><label for="handbookTitle">Title</label>
+              <input type="text" id="handbookTitle" maxlength="120" placeholder="Employee Handbook" value="${esc(handbook ? handbook.title : "")}"></div>
+            <div class="wide"><label for="handbookSummary">A line under it</label>
+              <input type="text" id="handbookSummary" maxlength="300" placeholder="Pay, time off, conduct and benefits." value="${esc(handbook ? handbook.summary : "")}"></div>
+          </div>
+          ${handbook ? "" : `<p class="note">Saved with the PDF when it's uploaded.</p>`}
+        </div>
+        <aside class="cab-preview"><h4>How it looks</h4><div id="hbPreview">${hbPreviewHtml(true)}</div>
+          <p class="note">The card in HR, in the app and on this page.</p></aside>
+      </div>
+      <div class="row cs-save" id="hbSaveRow">
+        ${handbook ? `<button type="button" data-act="handbook-save-text" id="hbSaveBtn" disabled>Save the wording</button>` : ""}
+        <span class="msg" id="handbookMsg" role="status"></span>
+      </div>
+    </section>
+
+    <section class="sx-panel" style="${lit("slate")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>One handbook</dt><dd>There's one at a time. A new upload replaces it for everyone, and the old PDF is deleted.</dd></div>
+        <div><dt>Phones</dt><dd>The app keeps a copy to read offline, and fetches the new one the next time the handbook opens with signal.</dd></div>
+        <div><dt>Searching it</dt><dd>It opens as the PDF itself, so the phone's or the browser's own search finds a word in it.</dd></div>
+        <div><dt>The wording</dt><dd>The title and the line under it are what the card in HR says; changing them leaves the PDF as it is.</dd></div>
+      </dl>
+    </section>
+  </div>`;
+}
+
+// The card in HR, as it reads with what's typed now.
+function hbPreviewHtml(saved) {
   const handbook = companyDocs.find(d => d.id === "handbook");
-  const title = $("handbookTitle"), summary = $("handbookSummary");
-  if (handbook && title && document.activeElement !== title) title.value = handbook.title || "";
-  if (handbook && summary && document.activeElement !== summary) summary.value = handbook.summary || "";
-  box.innerHTML = handbook
-    ? `<div class="role" style="padding:14px 16px"><b>${esc(handbook.title || "Employee Handbook")}</b>
-        <div class="note">${esc(fileSize(handbook.file_size))}${handbook.updated_at
-          ? ` · uploaded ${esc(new Date(handbook.updated_at).toLocaleString())}` : ""}</div>
-        ${handbookURL ? `<div class="row" style="margin-top:10px">
-          <a class="pdf" href="${esc(handbookURL)}" target="_blank" rel="noopener">Open the current PDF &nearr;</a>
-        </div>` : ""}</div>`
-    : `<p class="note">Nothing uploaded yet.</p>`;
+  const typed = !saved && $("handbookTitle");
+  const title = (typed ? $("handbookTitle").value.trim() : handbook && handbook.title) || "Employee Handbook";
+  const summary = typed ? $("handbookSummary").value.trim() : handbook ? handbook.summary || "" : "";
+  const updated = handbook && handbook.updated_at ? `Updated ${new Date(handbook.updated_at).toLocaleDateString()}` : "";
+  return `<div class="hb-card${handbook ? "" : " none"}">${icon("doc", 22)}<span><b>${esc(title)}</b>
+    <span>${esc([summary, updated, handbook ? fileSize(handbook.file_size) : ""].filter(Boolean).join(" · ") || "Not uploaded yet")}</span>
+    <span class="go">Open the handbook &nearr;</span></span></div>`;
 }
 
 async function uploadHandbook(file) {
-  const say = (text, bad) => { const m = $("handbookMsg"); m.textContent = text; m.className = "msg " + (bad ? "error" : "ok"); };
+  const say = (text, bad) => speak($("hbSaveRow"), text, bad);
   if (!/pdf$/i.test(file.name) && file.type !== "application/pdf") {
-    return say("The handbook needs to be a PDF.", true);
+    return say(`${file.name} isn't a PDF. The handbook needs to be one.`, true);
   }
-  if (file.size > 40 * 1024 * 1024) return say("That file is over 40 MB.", true);
+  if (file.size > HANDBOOK_MAX_MB * 1024 * 1024) return say(`That file is ${fileSize(file.size)}; the most is ${HANDBOOK_MAX_MB} MB.`, true);
 
   const previous = companyDocs.find(d => d.id === "handbook");
   const path = `handbook/${Date.now()}.pdf`;
-  say("Uploading…", false);
+  $("handbookDrop").classList.add("picked");
+  say(`Uploading ${file.name} (${fileSize(file.size)})…`, false);
   const { error: uploadError } = await db.storage.from("company-docs")
     .upload(path, file, { contentType: "application/pdf", upsert: false });
   if (uploadError) return say(uploadError.message, true);
@@ -397,45 +468,67 @@ async function uploadHandbook(file) {
   const { data, error } = await db.from("company_documents").upsert(row, { onConflict: "company_id,id" }).select();
   if (error || !data || !data.length) {
     await db.storage.from("company-docs").remove([path]);
-    return say(error ? error.message : "Not saved — only an owner can upload the handbook.", true);
+    return say(error ? error.message : "Not saved: only an owner can upload the handbook.", true);
   }
   if (previous && previous.file_path && previous.file_path !== path) {
     await db.storage.from("company-docs").remove([previous.file_path]);
   }
   await loadCompanyDocs();
+  hbSaid = { text: previous ? `Uploaded ${file.name}. It's the handbook everyone reads now; phones pick it up the next time it opens.`
+    : `Uploaded ${file.name}. Everyone can read it in HR now.` };
   renderHandbook();
-  say("Uploaded. Phones pick it up the next time the handbook is opened.", false);
 }
 
-$("handbookFile").addEventListener("change", (event) => {
+// Typing changes the card beside it, and the wording can be saved once it differs.
+$("admin").addEventListener("input", (event) => {
+  if (event.target.id !== "handbookTitle" && event.target.id !== "handbookSummary") return;
+  $("hbPreview").innerHTML = hbPreviewHtml();
+  const handbook = companyDocs.find(d => d.id === "handbook"), save = $("hbSaveBtn");
+  if (handbook && save) {
+    save.disabled = $("handbookTitle").value.trim() === (handbook.title || "") && $("handbookSummary").value.trim() === (handbook.summary || "");
+  }
+});
+
+$("admin").addEventListener("change", (event) => {
+  if (event.target.id !== "handbookFile") return;
   const file = event.target.files[0];
   event.target.value = "";
   if (file) uploadHandbook(file);
 });
-["dragenter", "dragover"].forEach(type =>
-  $("handbookDrop").addEventListener(type, (e) => { e.preventDefault(); $("handbookDrop").classList.add("over"); }));
-["dragleave", "drop"].forEach(type =>
-  $("handbookDrop").addEventListener(type, () => $("handbookDrop").classList.remove("over")));
-$("handbookDrop").addEventListener("drop", (e) => {
-  e.preventDefault();
-  const file = e.dataTransfer.files[0];
+["dragenter", "dragover"].forEach(type => $("admin").addEventListener(type, (event) => {
+  const drop = event.target.closest && event.target.closest("#handbookDrop");
+  if (!drop) return;
+  event.preventDefault();
+  drop.classList.add("over");
+}));
+["dragleave", "drop"].forEach(type => $("admin").addEventListener(type, (event) => {
+  const drop = event.target.closest && event.target.closest("#handbookDrop");
+  if (!drop) return;
+  if (type === "dragleave" && drop.contains(event.relatedTarget)) return;
+  drop.classList.remove("over");
+  if (type !== "drop") return;
+  event.preventDefault();
+  const file = event.dataTransfer.files[0];
   if (file) uploadHandbook(file);
-});
+}));
 
 $("admin").addEventListener("click", async (event) => {
+  if (event.target.closest('button[data-act="handbook-pick"]')) return $("handbookFile").click();
   const button = event.target.closest('button[data-act="handbook-save-text"]');
   if (!button) return;
-  const say = (text, bad) => { const m = $("handbookMsg"); m.textContent = text; m.className = "msg " + (bad ? "error" : "ok"); };
+  const say = (text, bad) => speak($("hbSaveRow"), text, bad);
   const handbook = companyDocs.find(d => d.id === "handbook");
   if (!handbook) return say("Upload the handbook first.", true);
+  button.disabled = true;
   const { data, error } = await db.from("company_documents").update({
     title: ($("handbookTitle").value || "").trim() || "Employee Handbook",
     summary: ($("handbookSummary").value || "").trim()
   }).eq("id", "handbook").select();
   if (error || !data || !data.length) {
-    return say(error ? error.message : "Not saved — only an owner can change this.", true);
+    button.disabled = false;
+    return say(error ? error.message : "Not saved: only an owner can change this.", true);
   }
   await loadCompanyDocs();
+  hbSaid = { text: "Saved the wording. The card in HR says it now." };
   renderHandbook();
-  say("Saved.", false);
 });
