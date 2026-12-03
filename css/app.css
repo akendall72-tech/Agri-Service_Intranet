@@ -4688,3 +4688,6 @@ button.ev-cal-later-row:hover { border-color: color-mix(in srgb, var(--accent) 4
 .ev-cal-later-row small { color: var(--cab-sub); font-size: 12.5px; white-space: nowrap; }
 .ev-cal-later-row em { font-style: normal; font-size: 18px; color: var(--cab-detail); }
 .ev-cal-later-more { color: var(--cab-sub); font-size: 12.5px; padding: 2px 10px 0; }
+/* The month's calendar: the days of the months either side, faded. */
+button.ev-cal-day.other { opacity: .38; background: transparent; }
+button.ev-cal-day.other:hover { opacity: .7; }
