@@ -767,11 +767,11 @@ function inspectionView() {
   }).join("");
 }
 
-// ---- Field Ready (0162) ----------------------------------------------------------
+// ---- Field Status Pro (0162) -----------------------------------------------------
 //
-// For someone with the tick at a company linked to it: Open Field Ready asks
+// For someone with the tick at a company linked to it: Open Field Status Pro asks
 // the inspect-link function for a one-time sign-in link, and opens it in a new
-// tab, where Field Ready's website signs them in. The tab is opened inside the
+// tab, where Field Status Pro's website signs them in. The tab is opened inside the
 // click, so the browser doesn't block it, and pointed at the link once it's
 // back. Their tick is read on its own, so this works before 0162 has run.
 

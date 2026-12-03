@@ -112,7 +112,7 @@ function renderPeople() {
           `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select>` : ""}</div>`;
   };
 
-  // The Field Ready tick (0162), at a company linked to it: owners give it
+  // The Field Status Pro tick (0162), at a company linked to it: owners give it
   // here; a location's admins give it to their employees on their dashboard.
   const inspectCell = (r) => {
     if (!companyLinkedToInspect()) return "";
@@ -366,7 +366,7 @@ document.addEventListener("change", async (event) => {
   speak(card, picked ? `${who} is at ${to}.` : `${who} has no location set.`, false);
 });
 
-// The Field Ready tick (0162): who has it, loaded on its own so the page
+// The Field Status Pro tick (0162): who has it, loaded on its own so the page
 // works before the migration has run, and only at a linked company.
 let inspectTicks = null, inspectTicksLoading = false;
 async function loadInspectTicks() {
