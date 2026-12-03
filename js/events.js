@@ -624,9 +624,9 @@ function evCalendarHtml(published, upcoming) {
   const dayEvents = byDay.get(picked) || [];
   const next = upcoming[0];
   // What's coming after these six weeks, so nothing coming up is out of sight:
-  // the first, to jump to, and how many more.
+  // the next three, each to jump to, and how many more.
   const later = upcoming.filter(e => eventDayKeys(e)[0] > last);
-  const laterDay = later.length ? eventDayKeys(later[0])[0] : null;
+  const LATER_SHOWN = 3;
   return `<div class="ev-cal" style="${lit("red")}">
       <div class="ev-cal-head">
         <button type="button" class="ev-cal-nav" data-ev-shift="-1" aria-label="Earlier weeks">${icon("chevronLeft", 18)}</button>
@@ -638,12 +638,14 @@ function evCalendarHtml(published, upcoming) {
         ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w, i) => `<span class="ev-cal-wd${i > 4 ? " weekend" : ""}" aria-hidden="true">${w}</span>`).join("")}
         ${days.map(cell).join("")}
       </div>
-      ${later.length ? `<button type="button" class="ev-cal-later" data-ev-jump="${laterDay}" style="${eventAccent(later[0])}">
-        <span>Next after ${esc(say(last, { month: "short", day: "numeric" }))}</span>
-        <b>${esc(later[0].title)} · ${esc(say(laterDay, { weekday: "short", month: "short", day: "numeric" }))}</b>
-        ${later.length > 1 ? `<small>and ${later.length - 1} more after that</small>` : ""}
-        <em aria-hidden="true">&rsaquo;</em>
-      </button>` : ""}
+      ${later.length ? `<div class="ev-cal-later">
+        <span class="ev-cal-later-head">Coming up after ${esc(say(last, { month: "short", day: "numeric" }))}</span>
+        ${later.slice(0, LATER_SHOWN).map(e => { const day = eventDayKeys(e)[0];
+          return `<button type="button" class="ev-cal-later-row" data-ev-jump="${day}" style="${eventAccent(e)}">
+            <i aria-hidden="true"></i><b>${esc(e.title)}</b><small>${esc(say(day, { weekday: "short", month: "short", day: "numeric" }))}</small>
+            <em aria-hidden="true">&rsaquo;</em></button>`; }).join("")}
+        ${later.length > LATER_SHOWN ? `<span class="ev-cal-later-more">and ${later.length - LATER_SHOWN} more after that</span>` : ""}
+      </div>` : ""}
     </div>
     <div class="group-title">${esc(say(picked, { weekday: "long", month: "long", day: "numeric" }))}${
       dayEvents.length > 1 ? `<span class="ev-count">${dayEvents.length} events</span>` : ""}</div>
