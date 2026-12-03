@@ -272,26 +272,156 @@ document.addEventListener("click", async (event) => {
 });
 
 // ---- admin ------------------------------------------------------------------------
+//
+// Admin → News in the cab look: the stories under their months, with a box at
+// the top to share an article or write a post; a story opens on its own, the
+// form beside a preview of its card.
+
+// Whether the form is open; the story just saved, lit on the list; which
+// stories are listed (a tile picks), and what's typed in Find.
+let newsFormOpen = false, newsJust = null, newsFilter = "all", newsFind = "";
+
+const NEWS_FILTERS = {
+  all: () => true,
+  showing: (p) => p.is_published,
+  hidden: (p) => !p.is_published,
+  recent: (p) => String(p.published_on) >= sinceDay(30)
+};
 
 function renderNewsAdmin() {
-  const list = $("newsAdminList");
-  if (!list) return;
+  const editor = $("newsEditor");
+  if (!editor) return;
+  const box = $("newsList");
+  editor.classList.toggle("hidden", !newsFormOpen);
+  $("newsBack").classList.toggle("hidden", !newsFormOpen);
+  box.classList.toggle("hidden", newsFormOpen);
+  if (newsFormOpen) return;
+
   if (newsError) {
-    list.innerHTML = `<p class="error">${/does not exist|schema cache/i.test(newsError)
-      ? "Run migration 0041_news.sql in the SQL editor, then reload this page." : esc(newsError)}</p>`;
+    box.innerHTML = `<section class="sx-panel"><p class="error">${/does not exist|schema cache/i.test(newsError)
+      ? "Run migration 0041_news.sql in the SQL editor, then reload this page." : esc(newsError)}</p></section>`;
     return;
   }
-  list.innerHTML = newsPosts.length ? newsPosts.map(p => `
-    <div class="role news-admin-row${p.is_published ? "" : " off"}" data-news-row="${esc(p.id)}">
-      ${newsPicture(p, "thumb")}
-      <div style="flex:1;min-width:0">
-        <b>${esc(p.title)}</b>${p.is_published ? "" : ` <span class="badge b-none">Hidden</span>`}
-        <div class="note">${p.kind === "post" ? "Post" : "Link"} · ${esc(newsSource(p))} · ${esc(newsDate(p.published_on))}</div>
+
+  // What's been typed survives a redraw.
+  const typed = $("newsUrl") ? $("newsUrl").value : "";
+  const showing = newsPosts.filter(p => p.is_published);
+  const hidden = newsPosts.filter(p => !p.is_published);
+  const recent = newsPosts.filter(NEWS_FILTERS.recent);
+  const newest = showing.slice().sort(newsNewestFirst)[0];
+  const day = (iso) => esc(new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }));
+
+  box.innerHTML = `
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">App content · News</span>
+        <h2>News at ${esc(companyName())}</h2>
+        <p>The stories everyone at ${esc(companyName())} reads on News, in the app and on this page. Share an article from
+          anywhere and its title, summary and picture fill themselves in, or write a post of your own.</p>
       </div>
-      ${newsLink(p) ? `<a class="pdf" href="${esc(newsLink(p))}" target="_blank" rel="noopener noreferrer"
-          style="font-size:13px">Open &nearr;</a>` : ""}
-      <button class="pdf" data-act="news-edit">Edit</button>
-    </div>`).join("") + newsOlderHtml() : `<p class="note">No stories yet. Paste a link above to add the first one.</p>` + newsOlderHtml();
+    </section>
+    <section class="sx-panel nw-start" style="${lit("slate")}">
+      <header><h3>Add a story</h3></header>
+      <div class="nw-ways">
+        <div class="nw-way">
+          <b>Share an article</b>
+          <span class="note">Fendt, PTx, AGCO, a farm magazine, a video: paste its link.</span>
+          <div class="row nw-paste">
+            <input type="text" inputmode="url" id="newsUrl" autocomplete="off" aria-label="The article's link"
+                   placeholder="https://…" value="${esc(typed)}">
+            <button type="button" data-act="news-fetch">Fill in from the link</button>
+          </div>
+          <p class="msg" role="status"></p>
+        </div>
+        <div class="nw-way">
+          <b>Write a post</b>
+          <span class="note">Your own news, read on News in the app and on this page.</span>
+          <button type="button" class="ghost" data-act="news-write">${icon("plus", 16)}Start writing</button>
+        </div>
+      </div>
+    </section>
+    <div class="sx-tiles" style="--n:4">
+      ${cabTile("Showing", sxNum(showing.length), newest ? `Newest ${day(newest.published_on)}` : "Nothing showing",
+        { colour: "green", data: `data-news-filter="showing"`, on: newsFilter === "showing" })}
+      ${cabTile("Hidden", sxNum(hidden.length), "Only owners see them",
+        { colour: "amber", data: `data-news-filter="hidden"`, on: newsFilter === "hidden", hot: hidden.length > 0 })}
+      ${cabTile("Last 30 days", sxNum(recent.length), recent.length === 1 ? "Story" : "Stories",
+        { colour: "slate", data: `data-news-filter="recent"`, on: newsFilter === "recent" })}
+      ${cabTile("Every story", sxNum(newsPosts.length), newsAll ? "Ever posted" : "In the last 12 months",
+        { colour: "steel", data: `data-news-filter="all"`, on: newsFilter === "all" })}
+    </div>
+    <section class="sx-panel" style="${lit(newsFilter === "hidden" ? "amber" : newsFilter === "showing" ? "green" : "slate")}">
+      <header><h3>${{ all: "Stories", showing: "Showing", hidden: "Hidden", recent: "Last 30 days" }[newsFilter]}</h3>
+        <span id="newsShownCount"></span>
+        <input type="search" class="cab-search" id="newsFind" placeholder="Find a story" aria-label="Find a story"
+               value="${esc(newsFind)}" autocomplete="off"></header>
+      <div class="row cs-flash"><span class="msg" id="newsListMsg" role="status"></span></div>
+      <div id="newsStories"></div>
+      ${newsOlderHtml()}
+    </section>
+    <section class="sx-panel" style="${lit("steel")}">
+      <header><h3>How it works</h3></header>
+      <dl class="cab-rules">
+        <div><dt>Articles</dt><dd>The title, summary and picture are read from the article's page; change any of them before
+          publishing. Tapping the story opens the article on its own site.</dd></div>
+        <div><dt>Posts</dt><dd>Written here and read here and in the app. Leave a blank line between paragraphs; web
+          addresses become links.</dd></div>
+        <div><dt>Hidden</dt><dd>Faded here and seen by nobody else. <b>Show</b> puts it on News, marked new;
+          <b>Hide</b> takes it off without deleting it.</dd></div>
+        <div><dt>Phones</dt><dd>A new story shows the next time News is opened, with a count on News until it's read.</dd></div>
+        <div><dt>Pins</dt><dd>Anyone can pin a story to read later. Pins are each person's own; deleting a story takes it out
+          of them.</dd></div>
+        <div><dt>Older</dt><dd>Stories from the last 12 months are listed. <b>Show older stories</b> brings back the rest.</dd></div>
+      </dl>
+    </section>`;
+  drawNewsStories();
+}
+
+// The stories under their months, narrowed by the tile picked and what's typed.
+function drawNewsStories() {
+  const box = $("newsStories");
+  if (!box) return;
+  const words = newsFind.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = newsPosts.filter(NEWS_FILTERS[newsFilter])
+    .filter(p => words.every(w => [p.title, p.summary, newsSource(p), p.url].join(" ").toLowerCase().includes(w)))
+    .sort(newsNewestFirst);
+  $("newsShownCount").textContent = list.length;
+  if (!list.length) {
+    box.innerHTML = `<p class="sx-empty">${words.length ? "No story matches that."
+      : newsFilter === "hidden" ? "Nothing hidden: every story is showing."
+      : newsFilter === "showing" ? "Nothing is showing yet."
+      : newsFilter === "recent" ? "Nothing added in the last 30 days."
+      : "No stories yet. Paste a link above to share the first one."}</p>`;
+    return;
+  }
+  const months = [];
+  list.forEach(p => {
+    const label = new Date(p.published_on + "T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    if (!months.length || months[months.length - 1].label !== label) months.push({ label, stories: [] });
+    months[months.length - 1].stories.push(p);
+  });
+  box.innerHTML = months.map(m => `<h4 class="cs-month">${esc(m.label)}</h4>
+    <div class="cs-list">${m.stories.map(newsAdminRowHtml).join("")}</div>`).join("");
+}
+
+function newsAdminRowHtml(p) {
+  const link = newsLink(p);
+  return `<div class="cs-class nw-story${p.is_published ? "" : " cs-draft"}${p.id === newsJust ? " cs-just" : ""}" data-news-row="${esc(p.id)}">
+      ${newsPicture(p, "nw-thumb")}
+      <div class="cs-main">
+        <div class="cs-head"><b class="cs-title">${esc(p.title)}</b>
+          <span class="cab-tag${p.kind === "post" ? " nw-tag-post" : ""}">${p.kind === "post" ? "Post" : "Article"}</span>
+          ${p.is_published ? "" : `<span class="cab-tag cs-tag-draft">Hidden</span>`}</div>
+        <div class="cs-when">${esc(newsSource(p))} · ${esc(newsDate(p.published_on))}${link
+          ? ` · <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(newsHost(link))} &nearr;</a>` : ""}</div>
+        ${p.summary ? `<div class="cs-where-line nw-summary">${esc(p.summary)}</div>` : ""}
+      </div>
+      <div class="cs-actions">
+        <button type="button" class="pdf" data-act="news-edit">Edit</button>
+        <button type="button" class="pdf" data-act="news-toggle">${p.is_published ? "Hide" : "Show"}</button>
+        <button type="button" class="pdf" data-act="news-delete">Delete</button>
+      </div>
+    </div>`;
 }
 
 function newsUuid() {
@@ -299,6 +429,10 @@ function newsUuid() {
   return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c =>
     (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 }
+
+// Says something at the top of the form, or beside its buttons.
+const newsSayTop = (text, bad) => speak($("newsFormTop"), text, bad);
+const newsSay = (text, bad) => speak($("newsSaveRow"), text, bad);
 
 function openNewsEditor(story) {
   const editor = $("newsEditor");
@@ -314,29 +448,46 @@ function openNewsEditor(story) {
   };
   const set = (f, v) => { editor.querySelector(`[data-n="${f}"]`).value = v ?? ""; };
   ["url", "title", "summary", "body", "source_name", "published_on"].forEach(f => set(f, newsDraft[f]));
-  set("is_published", newsDraft.is_published ? "yes" : "no");
+  editor.querySelectorAll('[data-n="is_published"]').forEach(r => {
+    r.checked = r.value === (newsDraft.is_published ? "yes" : "no");
+  });
   editor.querySelectorAll("[data-news-kind]").forEach(el =>
     el.classList.toggle("hidden", el.dataset.newsKind !== newsDraft.kind));
-  $("newsEditorTitle").textContent = story.id
-    ? (story.kind === "post" ? "Edit post" : "Edit link")
-    : (story.kind === "post" ? "Write a post" : "New link");
+  const post = story.kind === "post";
+  $("newsEditorTitle").textContent = story.id ? (post ? "Edit the post" : "Edit the article")
+    : (post ? "Write a post" : "Share an article");
+  $("newsEditorSub").textContent = story.id
+    ? `${story.is_published ? "Showing" : "Hidden"} · ${newsDate(story.published_on)}`
+    : "On News, in the app and on this page";
   editor.querySelector('[data-act="news-delete"]').classList.toggle("hidden", !story.id);
   $("newsPictureFile").value = "";
   newsDirty = false;
-  speak(editor, "", false);
+  newsSayTop("", false);
+  newsSay("", false);
   drawNewsPreview();
-  editor.classList.remove("hidden");
-  editor.scrollIntoView({ behavior: "smooth", block: "start" });
+  newsFormOpen = true;
+  renderNewsAdmin();
+  window.scrollTo(0, 0);
+}
+
+function closeNewsEditor() {
+  if (newsDraft && newsDraft.fileUrl) URL.revokeObjectURL(newsDraft.fileUrl);
+  newsDraft = null;
+  newsDirty = false;
+  newsFormOpen = false;
+  renderNewsAdmin();
+  window.scrollTo(0, 0);
 }
 
 // The fields typed so far, over what the editor opened with.
 function readNewsEditor() {
   const editor = $("newsEditor");
   const get = (f) => editor.querySelector(`[data-n="${f}"]`).value;
+  const shown = editor.querySelector('[data-n="is_published"]:checked');
   Object.assign(newsDraft, {
     url: get("url").trim(), title: get("title").trim(), summary: get("summary").trim(),
     body: get("body").replace(/\s+$/, ""), source_name: get("source_name").trim(),
-    published_on: get("published_on") || todayISO(), is_published: get("is_published") === "yes"
+    published_on: get("published_on") || todayISO(), is_published: !shown || shown.value === "yes"
   });
   return newsDraft;
 }
@@ -345,9 +496,10 @@ function drawNewsPreview() {
   const d = readNewsEditor();
   $("newsSaveBtn").textContent = d.is_published ? (d.id ? "Save" : "Publish") : "Save hidden";
   $("newsPictureNote").textContent = d.file ? "A new picture, uploaded when you save."
-    : d.image_path ? "Uploaded."
-    : d.image_url ? "From the article's page. Upload one to use a different picture."
-    : `None — a plain ${d.kind === "post" ? "red" : "blue"} tile shows instead. Wide pictures work best.`;
+    : d.image_path ? "Uploaded. Drop or choose another to change it."
+    : d.image_url ? "From the article's page. Drop or choose one to use a different picture."
+    : `None: a plain ${d.kind === "post" ? "red" : "blue"} tile shows instead. Wide pictures work best.`;
+  $("newsDrop").querySelector('[data-act="news-no-picture"]').disabled = !(d.file || d.image_path || d.image_url);
   $("newsPreview").innerHTML = newsCard(d, { preview: true, pictureOverride: d.fileUrl });
 }
 
@@ -357,8 +509,16 @@ $("newsEditor").addEventListener("input", (event) => {
   drawNewsPreview();
 });
 
-$("newsUrl").addEventListener("keydown", (event) => {
-  if (event.key === "Enter") { event.preventDefault(); fetchNewsLink(); }
+// Enter in the link box fills in, as the button does; typing in Find narrows
+// the list as it goes.
+$("admin").addEventListener("keydown", (event) => {
+  if (event.target.id === "newsUrl" && event.key === "Enter") { event.preventDefault(); fetchNewsLink(); }
+  if (event.target.id === "newsFieldUrl" && event.key === "Enter") { event.preventDefault(); refetchNewsLink(); }
+});
+$("admin").addEventListener("input", (event) => {
+  if (event.target.id !== "newsFind") return;
+  newsFind = event.target.value;
+  drawNewsStories();
 });
 
 // Shrunk in the browser to 1600 pixels on the long side, so a phone photo
@@ -373,10 +533,9 @@ async function shrinkNewsPicture(file) {
   return await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
 }
 
-$("newsPictureFile").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
+async function takeNewsPicture(file) {
   if (!file || !newsDraft) return;
-  const editor = $("newsEditor");
+  if (!/^image\//.test(file.type)) return newsSay("That isn't a picture. Use a JPEG or PNG.", true);
   try {
     const blob = await shrinkNewsPicture(file);
     if (!blob) throw new Error("no picture");
@@ -384,30 +543,34 @@ $("newsPictureFile").addEventListener("change", async (event) => {
     newsDraft.file = blob;
     newsDraft.fileUrl = URL.createObjectURL(blob);
     newsDirty = true;
-    speak(editor, "", false);
+    newsSay("", false);
     drawNewsPreview();
   } catch {
-    speak(editor, "That picture couldn't be opened. Use a JPEG or PNG.", true);
+    newsSay("That picture couldn't be opened. Use a JPEG or PNG.", true);
   }
+}
+
+$("newsPictureFile").addEventListener("change", (event) => takeNewsPicture(event.target.files[0]));
+
+// A picture dragged onto the box.
+const newsDrop = $("newsDrop");
+["dragenter", "dragover"].forEach(type => newsDrop.addEventListener(type, (event) => {
+  event.preventDefault();
+  newsDrop.classList.add("over");
+}));
+["dragleave", "drop"].forEach(type => newsDrop.addEventListener(type, (event) => {
+  if (type === "dragleave" && newsDrop.contains(event.relatedTarget)) return;
+  newsDrop.classList.remove("over");
+}));
+newsDrop.addEventListener("drop", (event) => {
+  event.preventDefault();
+  takeNewsPicture(event.dataTransfer && event.dataTransfer.files[0]);
 });
 
-async function fetchNewsLink() {
-  const box = $("newsAdd");
-  const url = $("newsUrl").value.trim();
-  if (!/^https?:\/\/[^\s/]+\.[^\s]+/i.test(url)) {
-    return speak(box, "Paste the article's full web address — it starts with https://", true);
-  }
-  if (newsDirty && !$("newsEditor").classList.contains("hidden")
-      && !confirm("Leave the story you're editing? Changes you haven't saved will be lost.")) return;
+const NEWS_ADDRESS = /^https?:\/\/[^\s/]+\.[^\s]+/i;
 
-  const same = newsPosts.find(p => p.url && p.url.replace(/[#?].*$/, "").replace(/\/$/, "")
-    === url.replace(/[#?].*$/, "").replace(/\/$/, ""));
-
-  const fetchButton = box.querySelector('[data-act="news-fetch"]');
-  fetchButton.disabled = true;
-  speak(box, "Reading the page…", false);
-
-  let preview = {}, problem = null;
+// What the link-preview function reads from an article's page.
+async function readNewsLink(url) {
   try {
     const { data, error } = await db.functions.invoke("link-preview", { body: { url } });
     if (error) {
@@ -416,22 +579,37 @@ async function fetchNewsLink() {
         const body = await error.context.json();
         if (body && body.error) message = body.error;
       } catch { /* no body to read */ }
-      problem = /failed to send|fetch|404|not found/i.test(message)
-        ? "The link reader isn't switched on yet." : message;
-    } else if (data && data.error) {
-      problem = data.error;
-    } else {
-      preview = data || {};
+      return { preview: {}, problem: /failed to send|fetch|404|not found/i.test(message)
+        ? "The link reader isn't switched on yet." : message };
     }
+    if (data && data.error) return { preview: {}, problem: data.error };
+    return { preview: data || {}, problem: null };
   } catch {
-    problem = "The page couldn't be read.";
+    return { preview: {}, problem: "The page couldn't be read." };
   }
+}
+
+async function fetchNewsLink() {
+  const box = document.querySelector("#newsList .nw-start");
+  const url = ($("newsUrl") ? $("newsUrl").value : "").trim();
+  if (!NEWS_ADDRESS.test(url)) {
+    return speak(box, "Paste the article's full web address: it starts with https://", true);
+  }
+  const same = newsPosts.find(p => p.url && p.url.replace(/[#?].*$/, "").replace(/\/$/, "")
+    === url.replace(/[#?].*$/, "").replace(/\/$/, ""));
+
+  const fetchButton = box.querySelector('[data-act="news-fetch"]');
+  fetchButton.disabled = true;
+  speak(box, "Reading the page…", false);
+  const { preview, problem } = await readNewsLink(url);
   fetchButton.disabled = false;
+  speak(box, "", false);
 
   // A site posted from before keeps the name it was given then.
   const host = newsHost(preview.url || url);
   const earlier = newsPosts.find(p => p.kind === "link" && p.source_name && newsHost(p.url) === host);
 
+  $("newsUrl").value = "";
   openNewsEditor({
     kind: "link", url: preview.url || url,
     title: preview.title || "", summary: preview.summary || "",
@@ -440,25 +618,56 @@ async function fetchNewsLink() {
     image_url: preview.image_url || null
   });
   newsDirty = true;
-  $("newsUrl").value = "";
 
-  if (problem) speak(box, `${problem} Fill in the title and summary by hand.`, true);
-  else if (same) speak(box, `Heads up: this link was already posted on ${newsDate(same.published_on)} as "${same.title}".`, true);
-  else speak(box, "Filled in. Check it over, change anything you like, then publish.", false);
+  if (problem) newsSayTop(`${problem} Fill in the title and summary by hand.`, true);
+  else if (same) newsSayTop(`Heads up: this link was already posted on ${newsDate(same.published_on)} as "${same.title}".`, true);
+  else newsSayTop(`Filled in from ${host}. Check it over, change anything you like, then publish.`, false);
+  $("newsFieldTitle").focus();
+}
+
+// The link changed, or the page did: read it again into the story.
+async function refetchNewsLink() {
+  const d = readNewsEditor();
+  if (!NEWS_ADDRESS.test(d.url)) return newsSayTop("The link needs to be a full web address, starting with https://", true);
+  const button = $("newsEditor").querySelector('[data-act="news-refetch"]');
+  button.disabled = true;
+  newsSayTop("Reading the page…", false);
+  const { preview, problem } = await readNewsLink(d.url);
+  button.disabled = false;
+  if (problem) return newsSayTop(`${problem} The story is as it was.`, true);
+  const editor = $("newsEditor");
+  const set = (f, v) => { if (v) editor.querySelector(`[data-n="${f}"]`).value = v; };
+  set("url", preview.url);
+  set("title", preview.title);
+  set("summary", preview.summary);
+  if (preview.image_url && !newsDraft.file) Object.assign(newsDraft, { image_url: preview.image_url, image_path: null });
+  newsDirty = true;
+  drawNewsPreview();
+  newsSayTop(`Filled in again from ${newsHost(preview.url || d.url)}.`, false);
+}
+
+// Back on the list, the story lit and a line about what happened.
+async function backToNewsList(id, said) {
+  await loadNews();
+  newsJust = id;
+  if (newsFormOpen) closeNewsEditor(); else renderNewsAdmin();
+  newsJust = null;
+  if (said && $("newsListMsg")) speak($("newsListMsg").parentElement, said, false);
+  const row = id && document.querySelector(`#newsList [data-news-row="${id}"]`);
+  if (row) row.scrollIntoView({ block: "center" });
 }
 
 async function saveNews() {
-  const editor = $("newsEditor");
   const d = readNewsEditor();
-  if (d.kind === "link" && !/^https?:\/\/[^\s/]+\.[^\s]+/i.test(d.url)) {
-    return speak(editor, "The link needs to be a full web address, starting with https://", true);
+  if (d.kind === "link" && !NEWS_ADDRESS.test(d.url)) {
+    return newsSay("The link needs to be a full web address, starting with https://", true);
   }
-  if (!d.title) return speak(editor, "The story needs a title.", true);
-  if (d.kind === "post" && !d.body.trim()) return speak(editor, "Write the post before publishing it.", true);
+  if (!d.title) { $("newsFieldTitle").focus(); return newsSay("The story needs a title.", true); }
+  if (d.kind === "post" && !d.body.trim()) { $("newsFieldBody").focus(); return newsSay("Write the post before publishing it.", true); }
 
   const button = $("newsSaveBtn");
   button.disabled = true;
-  speak(editor, "Saving…", false);
+  newsSay("Saving…", false);
   const id = d.id || newsUuid();
 
   let uploaded = null;
@@ -468,7 +677,7 @@ async function saveNews() {
       .upload(uploaded, d.file, { contentType: "image/jpeg", upsert: false });
     if (error) {
       button.disabled = false;
-      return speak(editor, `The picture didn't upload. ${error.message}`, true);
+      return newsSay(`The picture didn't upload. ${error.message}`, true);
     }
   }
 
@@ -488,7 +697,7 @@ async function saveNews() {
 
   if (error || !data || !data.length) {
     if (uploaded) await db.storage.from("news-images").remove([uploaded]);
-    return speak(editor, error ? error.message : "Nothing saved — only an owner can post news.", true);
+    return newsSay(error ? error.message : "Nothing saved: only an owner can post news.", true);
   }
 
   // The picture this one replaced or took away.
@@ -496,41 +705,54 @@ async function saveNews() {
     await db.storage.from("news-images").remove([d.savedImagePath]);
   }
 
-  newsDirty = false;
-  if (d.fileUrl) URL.revokeObjectURL(d.fileUrl);
-  newsDraft = null;
-  editor.classList.add("hidden");
-  await loadNews();
-  renderNewsAdmin();
-  speak($("newsAdd"), row.is_published
+  // Listed where it can be seen.
+  if (!NEWS_FILTERS[newsFilter](row)) newsFilter = "all";
+  newsFind = "";
+  await backToNewsList(id, row.is_published
     ? `${d.id ? "Saved" : "Published"}: "${row.title}". Phones show it the next time News is opened.`
-    : `Saved "${row.title}", hidden — it isn't showing anywhere yet.`, false);
-  $("newsAdd").scrollIntoView({ behavior: "smooth", block: "start" });
+    : `Saved "${row.title}", hidden: it isn't showing anywhere yet.`);
+}
+
+async function deleteNews(story) {
+  if (!story || !confirm(`Delete "${story.title}"? It comes off the app and this page, and out of everyone's pins.`)) return;
+  const say = (text) => newsFormOpen ? newsSay(text, true) : alert(text);
+  const { data, error } = await db.from("news_posts").delete().eq("id", story.id).select();
+  if (error) return say(error.message);
+  if (!data || !data.length) return say("Nothing deleted: only an owner can remove news.");
+  if (story.image_path) await db.storage.from("news-images").remove([story.image_path]);
+  await backToNewsList(null, `Deleted "${story.title}".`);
+}
+
+// Show or Hide, straight from the list.
+async function toggleNews(story) {
+  const { data, error } = await db.from("news_posts").update({ is_published: !story.is_published }).eq("id", story.id).select();
+  if (error || !data || !data.length) {
+    return alert(error ? error.message : "Nothing changed: only an owner can show or hide news.");
+  }
+  if (!NEWS_FILTERS[newsFilter](data[0])) newsFilter = "all";
+  await backToNewsList(story.id, story.is_published
+    ? `"${story.title}" is hidden. Nobody else sees it now; nothing was deleted.`
+    : `"${story.title}" is showing, on News in the app and on this page.`);
 }
 
 $("admin").addEventListener("click", async (event) => {
+  const tile = event.target.closest("[data-news-filter]");
+  if (tile) {
+    newsFilter = newsFilter === tile.dataset.newsFilter ? "all" : tile.dataset.newsFilter;
+    return renderNewsAdmin();
+  }
   const button = event.target.closest("button[data-act]");
   if (!button || !button.dataset.act.startsWith("news-")) return;
   const act = button.dataset.act;
-  const editor = $("newsEditor");
-  const leaving = () => !newsDirty || editor.classList.contains("hidden")
-    || confirm("Leave the story you're editing? Changes you haven't saved will be lost.");
+  const row = button.closest("[data-news-row]");
+  const story = row ? newsPosts.find(p => p.id === row.dataset.newsRow) : null;
 
   if (act === "news-fetch") return fetchNewsLink();
-
-  if (act === "news-write") {
-    if (!leaving()) return;
-    speak($("newsAdd"), "", false);
-    return openNewsEditor({ kind: "post", source_name: companyName() });
-  }
-
-  if (act === "news-edit") {
-    if (!leaving()) return;
-    const row = button.closest("[data-news-row]");
-    const story = newsPosts.find(p => p.id === row.dataset.newsRow);
-    if (story) openNewsEditor(story);
-    return;
-  }
+  if (act === "news-refetch") return refetchNewsLink();
+  if (act === "news-write") return openNewsEditor({ kind: "post", source_name: companyName() });
+  if (act === "news-edit") return story && openNewsEditor(story);
+  if (act === "news-toggle") return story && toggleNews(story);
+  if (act === "news-pick") return $("newsPictureFile").click();
 
   if (act === "news-no-picture") {
     if (!newsDraft) return;
@@ -543,26 +765,11 @@ $("admin").addEventListener("click", async (event) => {
 
   if (act === "news-cancel") {
     if (newsDirty && !confirm("Throw away the changes to this story?")) return;
-    if (newsDraft && newsDraft.fileUrl) URL.revokeObjectURL(newsDraft.fileUrl);
-    newsDraft = null;
-    newsDirty = false;
-    editor.classList.add("hidden");
-    return;
+    return closeNewsEditor();
   }
 
   if (act === "news-delete") {
-    const story = newsDraft && newsPosts.find(p => p.id === newsDraft.id);
-    if (!story || !confirm(`Delete "${story.title}"? It comes off the app and this page, and out of everyone's pins.`)) return;
-    const { data, error } = await db.from("news_posts").delete().eq("id", story.id).select();
-    if (error) return speak(editor, error.message, true);
-    if (!data || !data.length) return speak(editor, "Nothing deleted — only an owner can remove news.", true);
-    if (story.image_path) await db.storage.from("news-images").remove([story.image_path]);
-    newsDraft = null;
-    newsDirty = false;
-    editor.classList.add("hidden");
-    await loadNews();
-    renderNewsAdmin();
-    return speak($("newsAdd"), `Deleted "${story.title}".`, false);
+    return deleteNews(story || (newsDraft && newsPosts.find(p => p.id === newsDraft.id)));
   }
 
   if (act === "news-save") return saveNews();

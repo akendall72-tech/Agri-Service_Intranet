@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-03.d75de8f">
+<meta name="app-version" content="2026-12-03.1b46302">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=c0981dad0f">
+<link rel="stylesheet" href="css/app.css?v=f3e48bfcce">
 </head>
 <body>
 
@@ -446,73 +446,83 @@
 
     <!-- News -->
     <section id="tab-news" class="hidden">
-      <div class="card" id="newsAdd">
-        <h2>Add a story</h2>
-        <p class="note">Paste the address of any article — Fendt, PTx, AGCO, a farm magazine, a video —
-          and the title, summary and picture are filled in from the page. Check them over, change
-          anything, then publish. Or write a post of your own, which is only in the app and on this page.</p>
-        <div class="row">
-          <input type="text" inputmode="url" id="newsUrl" autocomplete="off"
-                 placeholder="Paste a link — https://…" style="flex:1;min-width:240px;margin-bottom:0">
-          <button data-act="news-fetch">Fill in from the link</button>
-          <button class="ghost" data-act="news-write">Write a post</button>
-        </div>
-        <p class="msg" style="margin:8px 0 0"></p>
-      </div>
+      <!-- News in the cab look: the stories (drawn into #newsList by
+           renderNewsAdmin), and a story on its own, shut until Share an
+           article, Write a post or Edit opens it. The form stays here so its
+           fields keep their places. -->
+      <div class="sx cab-admin nwx" style="--accent:var(--lit-slate)">
+        <div id="newsList"></div>
+        <button type="button" class="cab-back hidden" data-act="news-cancel" id="newsBack"><svg width="16" height="16" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All news</button>
+        <section class="sx-panel cs-form hidden" id="newsEditor" style="--accent:var(--lit-slate)">
+          <header><h3 id="newsEditorTitle">Share an article</h3><span id="newsEditorSub">On News, in the app and on this page</span></header>
+          <div class="nw-said" id="newsFormTop"><p class="msg" role="status"></p></div>
+          <div class="news-editor">
+            <div class="nw-fields">
+              <div data-news-kind="link">
+                <h4>The article</h4>
+                <label for="newsFieldUrl">Link</label>
+                <div class="row nw-link">
+                  <input type="text" inputmode="url" id="newsFieldUrl" data-n="url" autocomplete="off">
+                  <button type="button" class="pdf" data-act="news-refetch">Fill in again</button>
+                </div>
+                <p class="note">Tapping the story opens this page. <b>Fill in again</b> reads it afresh and replaces the title,
+                  summary and picture.</p>
+              </div>
 
-      <div class="card hidden" id="newsEditor">
-        <h2 id="newsEditorTitle">New story</h2>
-        <div class="news-editor">
-          <div>
-            <div class="fields">
-              <div class="wide" data-news-kind="link"><label for="newsFieldUrl">Link</label>
-                <input type="text" inputmode="url" id="newsFieldUrl" data-n="url"></div>
-              <div class="wide"><label for="newsFieldTitle">Title</label>
-                <input type="text" id="newsFieldTitle" data-n="title" maxlength="200"></div>
-              <div class="wide"><label for="newsFieldSummary">Summary — a line or two under the title</label>
-                <textarea id="newsFieldSummary" data-n="summary" rows="3" maxlength="600"></textarea></div>
-              <div class="wide" data-news-kind="post"><label for="newsFieldBody">The post</label>
-                <p class="note" style="margin:0 0 5px">Plain text. Leave a blank line between paragraphs;
-                  web addresses become links.</p>
-                <textarea id="newsFieldBody" data-n="body" rows="12" maxlength="20000"></textarea></div>
-              <div><label for="newsFieldSource">From</label>
-                <input type="text" id="newsFieldSource" data-n="source_name" maxlength="80"
-                       placeholder="Fendt, PTx, your company…"></div>
-              <div><label for="newsFieldDate">Date</label>
-                <input type="date" id="newsFieldDate" data-n="published_on"></div>
-              <div><label for="newsFieldShowing">Showing</label>
-                <select id="newsFieldShowing" data-n="is_published">
-                  <option value="yes">Yes — in the app and on this page</option>
-                  <option value="no">No — hidden for now</option>
-                </select></div>
+              <h4>The story</h4>
+              <div class="fields">
+                <div class="wide"><label for="newsFieldTitle">Title</label>
+                  <input type="text" id="newsFieldTitle" data-n="title" maxlength="200"></div>
+                <div class="wide"><label for="newsFieldSummary">Summary <span class="nw-hint">a line or two, under the title</span></label>
+                  <textarea id="newsFieldSummary" data-n="summary" rows="3" maxlength="600"></textarea></div>
+                <div class="wide" data-news-kind="post"><label for="newsFieldBody">The post <span class="nw-hint">plain text: a blank
+                  line between paragraphs, and web addresses become links</span></label>
+                  <textarea id="newsFieldBody" data-n="body" rows="12" maxlength="20000"></textarea></div>
+              </div>
+
+              <h4>Picture</h4>
+              <div class="nw-drop" id="newsDrop">
+                <span class="nw-drop-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span>
+                <span class="nw-drop-text"><b>Drop a picture here</b><small id="newsPictureNote"></small></span>
+                <span class="nw-drop-do">
+                  <button type="button" class="pdf" data-act="news-pick">Choose a picture</button>
+                  <button type="button" class="pdf" data-act="news-no-picture">No picture</button>
+                </span>
+                <input type="file" id="newsPictureFile" class="hidden" accept="image/jpeg,image/png,image/webp">
+              </div>
+
+              <h4>From and when</h4>
+              <div class="fields">
+                <div><label for="newsFieldSource">From</label>
+                  <input type="text" id="newsFieldSource" data-n="source_name" maxlength="80"
+                         placeholder="Fendt, PTx, your company…"></div>
+                <div><label for="newsFieldDate">Date</label>
+                  <input type="date" id="newsFieldDate" data-n="published_on"></div>
+              </div>
+
+              <h4>Who sees it</h4>
+              <div class="nw-show" role="radiogroup" aria-label="Who sees it">
+                <label class="cs-who-option"><input type="radio" name="newsShowing" value="yes" data-n="is_published">
+                  <span><b>Everyone</b><small>On News, in the app and on this page</small></span></label>
+                <label class="cs-who-option"><input type="radio" name="newsShowing" value="no" data-n="is_published">
+                  <span><b>Nobody yet</b><small>Hidden: kept here until it's ready</small></span></label>
+              </div>
             </div>
-            <label>Picture</label>
-            <p class="note" style="margin:0 0 8px" id="newsPictureNote"></p>
-            <div class="row">
-              <label class="chip" style="cursor:pointer;margin:0">Upload a picture
-                <input type="file" id="newsPictureFile" class="hidden"
-                       accept="image/jpeg,image/png,image/webp"></label>
-              <button type="button" class="pdf" data-act="news-no-picture">No picture</button>
+            <div class="news-preview">
+              <h4>How it looks</h4>
+              <div id="newsPreview"></div>
+              <p class="note">The card on News. A phone shows the same, the next time News is opened.</p>
             </div>
           </div>
-          <div class="news-preview">
-            <label>How it looks</label>
-            <div id="newsPreview"></div>
+          <div class="row cs-save" id="newsSaveRow">
+            <button data-act="news-save" id="newsSaveBtn">Publish</button>
+            <button type="button" class="ghost" data-act="news-cancel">Cancel</button>
+            <button type="button" class="ghost" data-act="news-delete">Delete</button>
+            <span class="msg"></span>
           </div>
-        </div>
-        <div class="row" style="margin-top:16px">
-          <button data-act="news-save" id="newsSaveBtn">Publish</button>
-          <button class="ghost" data-act="news-cancel">Cancel</button>
-          <button class="ghost" data-act="news-delete">Delete</button>
-          <span class="msg"></span>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Stories</h2>
-        <p class="note">Newest first. Everyone signed in sees the ones showing, and can pin any of them to
-          read later — pins are private to each person.</p>
-        <div id="newsAdminList"></div>
+        </section>
       </div>
     </section>
 
@@ -1289,7 +1299,7 @@
 <script src="js/shared-logins.js?v=7d349137ec"></script>
 <script src="js/skills.js?v=70ef36b134"></script>
 <script src="js/training-articles.js?v=2eb9234aaf"></script>
-<script src="js/news.js?v=7666f3dcf1"></script>
+<script src="js/news.js?v=fc03dc6e46"></script>
 <script src="js/agco-map.js?v=6346d1735d"></script>
 <script src="js/agco-catalog.js?v=bba7e7a6c2"></script>
 <script src="js/my-classes.js?v=632c8ac9a0"></script>
