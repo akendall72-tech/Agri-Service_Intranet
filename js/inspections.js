@@ -767,15 +767,32 @@ function inspectionView() {
   }).join("");
 }
 
-// ---- Field Status Pro (0162) -----------------------------------------------------
+// ---- Field Status (0162) ---------------------------------------------------------
 //
-// For someone with the tick at a company linked to it: Open Field Status Pro asks
+// For someone with the tick at a company linked to it: Open Field Status asks
 // the inspect-link function for a one-time sign-in link, and opens it in a new
-// tab, where Field Status Pro's website signs them in. The tab is opened inside the
+// tab, where Field Status's website signs them in. The tab is opened inside the
 // click, so the browser doesn't block it, and pointed at the link once it's
 // back. Their tick is read on its own, so this works before 0162 has run.
+//
+// The other way round: Sign In with Agri-Barn on Field Status's website comes
+// here as ?open=inspect-app. It's kept for this tab through signing in
+// (Microsoft's round trip included) and taken off the address; once they're
+// in, start() calls openInspectAppWhenAsked(), which asks for the link and
+// goes there in this same tab, or shows the Inspection Center saying why not.
 
-let myInspectAccess = null, myInspectLoading = false, inspectAppProblem = "";
+let myInspectAccess = null, myInspectLoading = false, inspectAppProblem = "", inspectAppOpening = false;
+const INSPECT_ASKED_KEY = "agri.openInspectApp";
+
+(function inspectAppAsked() {
+  if (new URLSearchParams(location.search).get("open") !== "inspect-app") return;
+  try { sessionStorage.setItem(INSPECT_ASKED_KEY, "1"); } catch { window.inspectAppAsked = true; }
+  history.replaceState(null, "", location.pathname);
+  if (!$("authError").textContent) {
+    $("authError").textContent = `Sign in, and ${INSPECT_APP_NAME} opens signed in as you.`;
+    $("authError").className = "co-ok";
+  }
+})();
 
 async function loadMyInspectAccess() {
   myInspectLoading = true;
@@ -785,13 +802,46 @@ async function loadMyInspectAccess() {
   if (myInspectAccess && viewShown === "inspection") showView("inspection");
 }
 
+// The one-time link, or the function's own words on why not.
+async function askInspectLink() {
+  const { data, error } = await db.functions.invoke("inspect-link", { body: { action: "open" } });
+  if (!error) return data;
+  return error.context && error.context.json ? error.context.json().catch(() => null) : null;
+}
+
+async function openInspectAppWhenAsked() {
+  let asked = !!window.inspectAppAsked;
+  try {
+    asked = asked || sessionStorage.getItem(INSPECT_ASKED_KEY) === "1";
+    sessionStorage.removeItem(INSPECT_ASKED_KEY);
+  } catch { /* private window: the flag above */ }
+  window.inspectAppAsked = false;
+  if (!asked) return;
+  inspectAppProblem = "";
+  inspectAppOpening = true;
+  showView("inspection");
+  const said = await askInspectLink();
+  if (said && said.url) {
+    location.replace(said.url);
+    return;
+  }
+  inspectAppOpening = false;
+  inspectAppProblem = (said && said.error) || `${INSPECT_APP_NAME} didn't open. Try again in a moment.`;
+  showView("inspection");
+}
+
 function inspectAppCard() {
-  if (!companyLinkedToInspect() || !me) return "";
+  // Said whether or not the card shows: someone sent here from Field Status
+  // without the tick is told why.
+  const said = inspectAppOpening
+    ? `<p class="note" role="status" style="margin:0 4px 14px">Opening ${esc(INSPECT_APP_NAME)}…</p>`
+    : inspectAppProblem ? `<p class="error" role="alert" style="margin:-4px 4px 14px">${esc(inspectAppProblem)}</p>` : "";
+  if (!companyLinkedToInspect() || !me) return said;
   if (myInspectAccess === null) {
     if (!myInspectLoading) loadMyInspectAccess();
-    return "";
+    return said;
   }
-  if (!myInspectAccess) return "";
+  if (!myInspectAccess) return said;
   return `<div class="link-grid" style="margin-bottom:14px">
       <button type="button" class="link-card" data-inspect-open style="width:100%;text-align:left;${lit("green")}">
         <span class="well">${icon("inspection")}</span>
@@ -800,16 +850,14 @@ function inspectAppCard() {
             signed in as you.</span>
           <span class="go">Open ${esc(INSPECT_APP_NAME)} &nearr;</span></span>
       </button></div>
-    ${inspectAppProblem ? `<p class="error" role="alert" style="margin:-4px 4px 14px">${esc(inspectAppProblem)}</p>` : ""}`;
+    ${said}`;
 }
 
 document.addEventListener("click", async (event) => {
   if (!event.target.closest("[data-inspect-open]")) return;
   inspectAppProblem = "";
   const tab = window.open("", "_blank");
-  const { data, error } = await db.functions.invoke("inspect-link", { body: { action: "open" } });
-  let said = data;
-  if (error) said = await (error.context && error.context.json ? error.context.json().catch(() => null) : null);
+  const said = await askInspectLink();
   if (said && said.url && tab) {
     tab.opener = null;
     tab.location = said.url;

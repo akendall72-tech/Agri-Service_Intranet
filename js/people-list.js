@@ -249,7 +249,7 @@ function renderLocationSlips() {
   const here = plRows.filter(e => e.here && e.location_id === loc);
   const waiting = here.filter(e => !plAccount(e) && (e.employee_number || e.email));
   const withAccount = here.filter(e => plAccount(e)).length;
-  // The Field Status Pro tick (0162), for an employee here with an account, at a
+  // The Field Status tick (0162), for an employee here with an account, at a
   // company linked to it: an admin gives it to their location's employees.
   const tickCell = (a) => {
     if (!a || a.deactivated_at || a.role !== "employee" || !companyLinkedToInspect()) return "";

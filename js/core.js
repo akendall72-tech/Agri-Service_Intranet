@@ -494,6 +494,8 @@ async function start() {
     document.querySelector('.tabs button[data-tab="company"]').click();
     setTimeout(() => $("coMicrosoft") && $("coMicrosoft").scrollIntoView({ block: "center" }), 0);
   } else showHome();
+  // Sent from Field Status's Sign In with Agri-Barn: on there (inspections.js).
+  openInspectAppWhenAsked();
   // The rest, once it's in: the screen showing is drawn again with it, unless
   // something on it has been typed into or picked since it opened.
   rest.then(() => { refreshShown(); agcoRepairMaps(); }, (error) => console.error("loading the rest of the page", error));
@@ -581,10 +583,10 @@ const companyHas = (feature) => COMPANY_SWITCHABLE.includes(feature)
 // What a company can switch on, as company_features() says.
 const COMPANY_FEATURES = ["agco", "apparel"];
 
-// The inspection app, Field Status Pro (0162; once Field Ready): its name in
+// The inspection app, Field Status (0162; once Field Ready): its name in
 // one place, so a rename is one line, and whether this company is linked to it.
 // Only the platform links a company; owners then tick who may open it.
-const INSPECT_APP_NAME = "Field Status Pro";
+const INSPECT_APP_NAME = "Field Status";
 const companyLinkedToInspect = () => !!company.inspect_org;
 
 // The company's IT mailbox for Submit an IT Ticket (0144), or "" for none.

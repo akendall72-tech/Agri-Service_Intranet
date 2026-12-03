@@ -142,7 +142,7 @@ function pfActiveSection(c) {
     </div>`;
 }
 
-// The company's organization in Field Status Pro (0162). Field Status Pro names the
+// The company's organization in Field Status (0162). Field Status names the
 // company back (its setup/agri_barn_link.sql prints the organization's id);
 // both have to, before anyone opens it from Agri-Barn. Empty unlinks.
 function pfInspectSection(c) {
