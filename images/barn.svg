@@ -1,10 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <path d="M8 61V32l10-13.5L32 11.5l14 7L56 32v29z" fill="#CC0033"/>
-  <path d="M3 34 16 15 32 7l16 8 13 19h-5.5L45.5 19.4 32 12.6l-13.5 6.8L8.5 34z" fill="#7A0020"/>
-  <path d="M27 21h10v8H27z" fill="#fff"/>
-  <path d="M19.5 36.5h25v24.5h-25z" fill="#fff"/>
-  <path d="M23 40h18v21H23z" fill="#CC0033"/>
-  <path d="M23 40h3l15 17.5V61h-3L23 43.5z" fill="#fff"/>
-  <path d="M41 40h-3L23 57.5V61h3l15-17.5z" fill="#fff"/>
-  <path d="M1 60h62v3H1z" fill="#3E8E2E"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#323C43"/>
+      <stop offset="1" stop-color="#1A2024"/>
+    </linearGradient>
+    <radialGradient id="warm" cx="563" cy="532" r="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF2A57" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#FF2A57" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14" result="blur"/>
+      <feFlood flood-color="#CC0033" flood-opacity="0.95"/>
+      <feComposite in2="blur" operator="in" result="halo"/>
+      <feMerge><feMergeNode in="halo"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="door">
+      <rect x="492.9" y="590.8" width="174.2" height="174.2"/>
+    </clipPath>
+  </defs>
+  <rect width="1024" height="1024" rx="229" fill="url(#slate)"/>
+  <rect width="1024" height="1024" rx="229" fill="url(#warm)"/>
+  <rect x="133" y="172" width="34" height="680" rx="17" fill="#FF2A57" filter="url(#glow)"/>
+  <g fill="none" stroke="#FF2A57" filter="url(#glow)">
+    <path stroke-width="50" stroke-linecap="round" stroke-linejoin="round"
+          d="M467.9 790H320.4V503.8L403 341.8 580 250 757 341.8 839.6 503.8V790H692.1M467.9 790V565.8H692.1V790Z"/>
+    <path stroke-width="36" clip-path="url(#door)" d="M492.9 590.8 667.1 765M667.1 590.8 492.9 765"/>
+    <rect x="532.8" y="376.1" width="94.4" height="82.6" rx="17.5" stroke-width="40"/>
+  </g>
 </svg>
