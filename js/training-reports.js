@@ -20,7 +20,7 @@
 // are the credits report's own year: that report only carries the current one.
 
 let rpAgcoStore = "all";
-let rpClass = { picked: [], search: "", kind: "calendar", year: null, techs: true, store: "all", show: "all" };
+let rpClass = { picked: [], search: "", kind: "calendar", year: null, techs: true, store: "all", show: "any" };
 
 const rpJob = (p) => (p.job || "").replace(/^\d+\s*-\s*/, "");
 const rpPct = (n, d) => d ? Math.round(n / d * 1000) / 10 : 0;
@@ -224,15 +224,34 @@ function rpClassModel() {
     return { store, people: here.length, all: here.filter(r => picked.length && r.n === picked.length).length,
       any: here.filter(r => r.n > 0).length, perClass: picked.map((_, i) => here.filter(r => r.done[i]).length) };
   });
-  // Only the people who completed one or more of the classes in the period.
-  const completers = rows.filter(r => r.n > 0);
-  const shown = completers.filter(r => rpClass.show === "all" || (rpClass.show === "done") === (r.n === picked.length));
-  return { m, per, picked, pool, rows, completers, perClass, allN, anyN, byStore, shown, stores,
+  const noneN = rows.filter(r => r.n === 0).length;
+  byStore.forEach(s => { s.none = s.people - s.any; });
+  // Who the list shows: the buttons under it pick (rpShows).
+  const show = rpShowNow(picked.length), k = picked.length;
+  const shown = rows.filter(r => ({ any: r.n > 0, all: r.n === k, short: r.n < k, none: r.n === 0, everyone: true })[show]);
+  return { m, per, picked, pool, rows, perClass, allN, anyN, noneN, byStore, shown, show, stores,
     noun: rpClass.techs ? "technicians" : "people" };
 }
 
-// With more than one class, which completers to show.
-const rpShowLabels = () => [["all", "Any of them"], ["done", "All of them"], ["missing", "Some of them"]];
+// Who the list shows, and what each choice is called. With one class, at
+// least one and all are the same, as are not all and none, so it has three.
+function rpShows(k) {
+  return k === 1
+    ? [["all", "Took it"], ["none", "Hasn't taken it"], ["everyone", "Everyone"]]
+    : [["any", "Took at least one"], ["all", "Took all"], ["short", "Hasn't taken them all"], ["none", "Took none"], ["everyone", "Everyone"]];
+}
+function rpShowNow(k) {
+  const show = k === 1 ? ({ any: "all", short: "none" })[rpClass.show] || rpClass.show : rpClass.show;
+  return rpShows(k).some(([id]) => id === show) ? show : rpShows(k)[0][0];
+}
+const rpShowLabel = (k, show) => (rpShows(k).find(([id]) => id === show) || ["", ""])[1];
+// "took none of the classes": the PDF's words for who it lists.
+function rpShowSentence(r) {
+  const k = r.picked.length, them = k === 1 ? "the class" : "the classes";
+  return ({ any: `took at least one of ${them}`, all: k === 1 ? "took the class" : "took all of the classes",
+    short: `haven't taken all of ${them}`, none: k === 1 ? "haven't taken the class" : `took none of ${them}`,
+    everyone: "are counted" })[r.show];
+}
 
 function renderRpClass() {
   const host = $("rpClass");
@@ -311,10 +330,9 @@ function rpDrawClassReport() {
       aria-label="Take ${esc(c)} off the report">&times;</button></span>`).join("")}</div>
     <div class="rp-boxes">
       ${box(r.noun[0].toUpperCase() + r.noun.slice(1), r.pool.length, rpClass.store === "all" ? "across the company" : `at ${rpClass.store}`)}
-      ${k > 1 ? box("Took all", rpPctText(r.allN, r.pool.length), `${r.allN} of ${r.pool.length}`)
-        : box("Took it", rpPctText(r.allN, r.pool.length), `${r.allN} of ${r.pool.length}`)}
+      ${box(k > 1 ? "Took all" : "Took it", rpPctText(r.allN, r.pool.length), `${r.allN} of ${r.pool.length}`)}
       ${k > 1 ? box("Took at least one", rpPctText(r.anyN, r.pool.length), `${r.anyN} of ${r.pool.length}`) : ""}
-      ${box("Classes", k, k === 1 ? "picked" : "picked together")}
+      ${box(k > 1 ? "Took none" : "Hasn't taken it", rpPctText(r.noneN, r.pool.length), `${r.noneN} of ${r.pool.length}`)}
     </div>
     <h3 class="rp-sub">By class</h3>
     <div class="rp-scroll"><table class="rp-table">
@@ -327,27 +345,31 @@ function rpDrawClassReport() {
     <h3 class="rp-sub">By location</h3>
     <div class="rp-scroll"><table class="rp-table">
       <thead><tr><th>Location</th><th class="num">${esc(r.noun[0].toUpperCase() + r.noun.slice(1))}</th>${k > 1
-        ? `<th class="num">Took all</th><th class="num">Percent</th><th class="num">At least one</th>`
-        : `<th class="num">Took it</th><th class="num">Percent</th>`}</tr></thead>
+        ? `<th class="num">Took all</th><th class="num">Percent</th><th class="num">At least one</th><th class="num">Took none</th>`
+        : `<th class="num">Took it</th><th class="num">Percent</th><th class="num">Hasn't taken it</th>`}</tr></thead>
       <tbody>${r.byStore.map(s => `<tr><td><b>${esc(s.store)}</b></td><td class="num">${s.people}</td><td class="num">${s.all}</td>
-        <td class="num">${rpPctText(s.all, s.people)}</td>${k > 1 ? `<td class="num">${s.any}</td>` : ""}</tr>`).join("")}</tbody>
+        <td class="num">${rpPctText(s.all, s.people)}</td>${k > 1 ? `<td class="num">${s.any}</td>` : ""}<td class="num">${s.none}</td></tr>`).join("")}</tbody>
       <tfoot><tr><td>${rpClass.store === "all" ? "Whole company" : esc(rpClass.store)}</td><td class="num">${r.pool.length}</td>
-        <td class="num">${r.allN}</td><td class="num">${rpPctText(r.allN, r.pool.length)}</td>${k > 1 ? `<td class="num">${r.anyN}</td>` : ""}</tr></tfoot>
+        <td class="num">${r.allN}</td><td class="num">${rpPctText(r.allN, r.pool.length)}</td>${k > 1 ? `<td class="num">${r.anyN}</td>` : ""}<td class="num">${r.noneN}</td></tr></tfoot>
     </table></div>
-    <h3 class="rp-sub">Completed <span>${r.shown.length}</span></h3>
-    ${k > 1 ? `<div class="chips">${rpShowLabels().map(([id, label]) =>
-      `<button type="button" class="chip${rpClass.show === id ? " on" : ""}" data-rp-show="${id}">${label}</button>`).join("")}</div>` : ""}
+    <h3 class="rp-sub">${esc(rpShowLabel(k, r.show))} <span>${r.shown.length}</span></h3>
+    <div class="chips">${rpShows(k).map(([id, label]) =>
+      `<button type="button" class="chip${r.show === id ? " on" : ""}" data-rp-show="${id}">${esc(label)}</button>`).join("")}</div>
     ${r.shown.length ? `<div class="rp-scroll"><table class="rp-table">
       <thead><tr><th>Name</th><th>Location</th><th>Job</th>${r.picked.map(c => `<th class="rp-classcol">${esc(c)}</th>`).join("")}${
         k > 1 ? `<th class="num">Done</th>` : ""}</tr></thead>
       <tbody>${r.shown.map(row => `<tr><td><b>${esc(row.p.name)}</b></td><td>${esc(row.p.store)}</td><td class="note">${esc(rpJob(row.p))}</td>
         ${row.done.map((d, i) => dateCell(d, row.outside[i])).join("")}${k > 1 ? `<td class="num ${row.n === k ? "ok" : ""}">${row.n} of ${k}</td>` : ""}</tr>`).join("")}</tbody>
-    </table></div>` : `<p class="note">${r.completers.length ? "Nobody matches." : `Nobody completed ${k === 1 ? "this class" : "these classes"}
+    </table></div>` : `<p class="note">${!r.pool.length ? `No ${r.noun} here.`
+      : r.show === "none" ? `Every one of the ${r.pool.length} ${r.noun} took ${k === 1 ? "it" : "at least one"}.`
+      : r.show === "short" ? `Every one of the ${r.pool.length} ${r.noun} took them all.`
+      : r.anyN ? `Nobody took all ${k} of them.`
+      : `Nobody completed ${k === 1 ? "this class" : "these classes"}
       in ${esc(r.per.label.toLowerCase())} (${esc(r.per.range)}).${(n => n ? ` ${n} ${n === 1 ? "person" : "people"} took ${k === 1 ? "it" : "them"}
       outside those dates; the By class table counts them. Try another year.` : "")(r.rows.filter(x => x.outside.some(Boolean)).length)}`}</p>`}
-    <p class="note" style="margin:14px 0 0">Only the people who completed ${k === 1 ? "the class" : "one or more of the classes"} in
-      ${esc(r.per.label.toLowerCase())} (${esc(r.per.range)}) are listed; the percentages count all ${r.pool.length} ${r.noun}. A class taken outside those dates shows in
-      grey, marked Earlier or Later, and isn't counted.${k > 1 ? " The PDF and the Excel file list every completer, whichever of Any, All or Some is showing." : ""}</p>
+    <p class="note" style="margin:14px 0 0">The buttons pick who's listed: who took ${k === 1 ? "the class" : "the classes"} in
+      ${esc(r.per.label.toLowerCase())} (${esc(r.per.range)}), who hasn't, or everyone. The percentages count all ${r.pool.length} ${r.noun}. A class taken outside those dates shows in
+      grey, marked Earlier or Later, and isn't counted. The PDF lists who's showing; the Excel file lists everyone, with whether they took ${k === 1 ? "it" : "them"}.</p>
   </div>`;
 }
 
@@ -363,27 +385,28 @@ function rpClassPdf() {
     [Noun.toUpperCase(), String(r.pool.length), rpClass.store === "all" ? "Whole company" : rpClass.store],
     [k > 1 ? "TOOK ALL" : "TOOK IT", rpPctText(r.allN, r.pool.length), `${r.allN} of ${r.pool.length}`],
     ...(k > 1 ? [["AT LEAST ONE", rpPctText(r.anyN, r.pool.length), `${r.anyN} of ${r.pool.length}`]] : []),
-    ["CLASSES", String(k), k === 1 ? "picked" : "picked together"]
+    [k > 1 ? "TOOK NONE" : "HASN'T TAKEN IT", rpPctText(r.noneN, r.pool.length), `${r.noneN} of ${r.pool.length}`]
   ]);
   pdf.section("By class");
   pdf.table([["Class", pdf.width - 270], ["Completed", 90, "r"], ["Percent", 80, "r"], ["Outside the year", 100, "r"]],
     r.perClass.map(c => [c.name, `${c.n} of ${r.pool.length}`, `${c.pct}%`, c.outside ? String(c.outside) : "-"]), { bold: 0 });
   pdf.section("By location");
   pdf.table(k > 1
-      ? [["Location", pdf.width - 320], [Noun, 80, "r"], ["Took all", 80, "r"], ["Percent", 80, "r"], ["At least one", 80, "r"]]
-      : [["Location", pdf.width - 240], [Noun, 80, "r"], ["Took it", 80, "r"], ["Percent", 80, "r"]],
-    r.byStore.map(s => [s.store, String(s.people), String(s.all), rpPctText(s.all, s.people), ...(k > 1 ? [String(s.any)] : [])])
+      ? [["Location", pdf.width - 400], [Noun, 80, "r"], ["Took all", 80, "r"], ["Percent", 80, "r"], ["At least one", 80, "r"], ["Took none", 80, "r"]]
+      : [["Location", pdf.width - 340], [Noun, 80, "r"], ["Took it", 80, "r"], ["Percent", 80, "r"], ["Hasn't taken it", 100, "r"]],
+    r.byStore.map(s => [s.store, String(s.people), String(s.all), rpPctText(s.all, s.people), ...(k > 1 ? [String(s.any)] : []), String(s.none)])
       .concat([[rpClass.store === "all" ? "Whole company" : rpClass.store, String(r.pool.length), String(r.allN),
-        rpPctText(r.allN, r.pool.length), ...(k > 1 ? [String(r.anyN)] : [])]]),
+        rpPctText(r.allN, r.pool.length), ...(k > 1 ? [String(r.anyN)] : []), String(r.noneN)]]),
     { bold: 0, total: true });
-  pdf.section("Completed", `${r.completers.length} ${r.completers.length === 1 ? "person" : "people"} who completed ` +
-    `${k === 1 ? "the class" : "one or more of the classes"} in ${r.per.label.toLowerCase()}, by location. ` +
+  pdf.section(rpShowLabel(k, r.show), r.show === "everyone"
+    ? `All ${r.pool.length} ${r.noun}, by location, with the date of each class they took in ${r.per.label.toLowerCase()}. `
+    : `${r.shown.length} ${r.shown.length === 1 ? "person" : "people"} who ${rpShowSentence(r)} in ${r.per.label.toLowerCase()}, by location. ` +
     `"Earlier" or "Later" is a class they took outside the year, which isn't counted.`);
   // A column a class while they fit; past that, one column listing them.
   const fixed = [["Name", 120], ["Location", 80], ["Job", wide ? 110 : 90]];
   const left = pdf.width - fixed.reduce((t, c) => t + c[1], 0) - (k > 1 ? 44 : 0);
   const perCol = left / k;
-  const listed = r.completers;
+  const listed = r.shown;
   const rowsOut = listed.map(row => [row.p.name, row.p.store, rpJob(row.p)]);
   let cols;
   if (perCol >= 74) {
@@ -417,17 +440,21 @@ function rpClassXlsx() {
   rpXlsx(`Class Report ${r.per.label}${rpClass.store === "all" ? "" : ` ${rpClass.store}`}.xlsx`, [
     { name: "By class", widths: [44, 12, 10, 10, 16], rows: head.concat([["Class", "Completed", Noun, "Percent", "Outside the year"],
       ...r.perClass.map(c => [c.name, c.n, r.pool.length, c.pct, c.outside]),
-      ...(k > 1 ? [[], ["Took all", r.allN, r.pool.length, rpPct(r.allN, r.pool.length)],
-        ["Took at least one", r.anyN, r.pool.length, rpPct(r.anyN, r.pool.length)]] : [])]) },
-    { name: "By location", widths: [22, 12, 10, 10, ...(k > 1 ? [13] : []), ...r.picked.map(() => 14)],
-      rows: head.concat([["Location", Noun, k > 1 ? "Took all" : "Took it", "Percent", ...(k > 1 ? ["At least one"] : []), ...r.picked],
-        ...r.byStore.map(s => [s.store, s.people, s.all, rpPct(s.all, s.people), ...(k > 1 ? [s.any] : []), ...s.perClass]),
+      [], [k > 1 ? "Took all" : "Took it", r.allN, r.pool.length, rpPct(r.allN, r.pool.length)],
+      ...(k > 1 ? [["Took at least one", r.anyN, r.pool.length, rpPct(r.anyN, r.pool.length)]] : []),
+      [k > 1 ? "Took none" : "Hasn't taken it", r.noneN, r.pool.length, rpPct(r.noneN, r.pool.length)]]) },
+    { name: "By location", widths: [22, 12, 10, 10, ...(k > 1 ? [13] : []), 14, ...r.picked.map(() => 14)],
+      rows: head.concat([["Location", Noun, k > 1 ? "Took all" : "Took it", "Percent", ...(k > 1 ? ["At least one"] : []),
+        k > 1 ? "Took none" : "Hasn't taken it", ...r.picked],
+        ...r.byStore.map(s => [s.store, s.people, s.all, rpPct(s.all, s.people), ...(k > 1 ? [s.any] : []), s.none, ...s.perClass]),
         [rpClass.store === "all" ? "Whole company" : rpClass.store, r.pool.length, r.allN, rpPct(r.allN, r.pool.length),
-          ...(k > 1 ? [r.anyN] : []), ...r.perClass.map(c => c.n)]]) },
-    { name: "Completed", widths: [24, 16, 28, ...r.picked.map(() => 16), ...(k > 1 ? [8] : [])],
-      rows: head.concat([["Name", "Location", "Job", ...r.picked, ...(k > 1 ? ["Done"] : [])],
-        ...r.completers.map(row => [row.p.name, row.p.store, rpJob(row.p), ...row.done.map((d, j) => d ? dateOnly(d.completed)
-          : row.outside[j] ? rpOutsideText(row.outside[j]) : ""),
+          ...(k > 1 ? [r.anyN] : []), r.noneN, ...r.perClass.map(c => c.n)]]) },
+    // Everyone, whichever list is showing, so it can be sorted and filtered there.
+    { name: "People", widths: [24, 16, 28, 20, ...r.picked.map(() => 16), ...(k > 1 ? [8] : [])],
+      rows: head.concat([["Name", "Location", "Job", k === 1 ? "Took it" : "Took", ...r.picked, ...(k > 1 ? ["Done"] : [])],
+        ...r.rows.map(row => [row.p.name, row.p.store, rpJob(row.p),
+          k === 1 ? (row.n ? "Yes" : "No") : row.n === k ? "All" : row.n ? "Some" : "None",
+          ...row.done.map((d, j) => d ? dateOnly(d.completed) : row.outside[j] ? rpOutsideText(row.outside[j]) : ""),
           ...(k > 1 ? [row.n] : [])])]) }
   ]);
 }

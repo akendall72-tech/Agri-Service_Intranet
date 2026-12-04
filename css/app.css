@@ -655,6 +655,10 @@ button.ca-add { flex: none; gap: 8px; height: auto; padding: 11px 18px; border-r
 .ts-n { opacity: .6; margin-left: 2px; font-weight: 500; }
 .ts-entries { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .ts-tabs { justify-content: space-between; }
+.ts-tabs-end { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ts-tabs-end:empty, #tsYearPick:empty { display: none; }
+select.ts-year-pick { width: auto; margin: 0; padding: 6px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.ts-year-note { margin: -4px 2px 12px; }
 .ts-year { display: flex; gap: 8px; align-items: baseline; font-weight: 700; margin: 14px 0 6px; }
 .ts-year:first-of-type { margin-top: 0; }
 .ts-year span { font-weight: 500; color: var(--muted); font-size: 13px; }

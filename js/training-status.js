@@ -29,14 +29,24 @@ let tsPeople = [], tsSources = null, tsRaw = null, trainingStatusError = null;
 // forklift_eligible_people(). The same list the app uses.
 let evalPeople = [];
 // The Training Manager's hand ticks (0153): technicians planned to get to the
-// hours some other way, such as credit from outside. One plan for the company,
-// by person key; only the Training Manager changes it.
+// hours some other way, such as credit from outside. One plan for the company
+// a year (0179), by person key; only the Training Manager changes it. These
+// two are this year's; tsMarksAll is every year's.
 let tsPlan = new Set();
 let tsPlanMarks = new Map();       // person key -> { marked_by_name, marked_at }
+let tsMarksAll = [];
 // Each technician's AGCO hours they're registered for this year and haven't
 // earned yet, with the classes (0152), by person key. Empty before 0152.
 let tsRegistered = new Map();
-let tsState = { tab: "summary", filter: "all", store: null, everyone: false, year: null };
+// Another AGCO year on Training Status (0179): next year's plan, or how a past
+// one ended. Its hours and registrations load when it's picked, into tsYears
+// (year -> { hours, registered, error }); the dashboards keep to this year.
+// tsAgcoYears: the years anyone has AGCO hours in, for the picker.
+const tsYears = new Map();
+let tsAgcoYears = [];
+// agcoYear: the AGCO year Summary, Technicians and Planning show; null is this
+// one. year is the History tab's class year.
+let tsState = { tab: "summary", filter: "all", store: null, everyone: false, year: null, agcoYear: null };
 let tsPending = { employees: null, credits: null, history: null };
 
 // The dealer metric: the share of technicians who need 24+ AGCO hours. AGCO
@@ -58,13 +68,14 @@ const tsRequiredHours = () => {
 const tsGoal = () => tsGoalPercent() / 100;
 
 async function loadTrainingStatus() {
-  const [people, sources, plan, raw, evaluable, registered] = await Promise.all([
+  const [people, sources, plan, raw, evaluable, registered, agcoYears] = await Promise.all([
     allRows(() => db.from("training_status_people").select("*").order("person_key")),
     db.rpc("training_status_sources"),
-    allRows(() => db.from("training_plan_marks").select("person_key, marked_by_name, marked_at").order("person_key")),
+    allRows(() => db.from("training_plan_marks").select("*").order("person_key").order("id")),
     db.from("training_status").select("*").eq("id", "current").maybeSingle(),
     db.rpc("forklift_eligible_people"),
-    db.rpc("training_plan_registrations")
+    db.rpc("training_plan_registrations"),
+    db.rpc("training_agco_years")
   ]);
   trainingStatusError = people.error ? people.error.message : null;
   tsPeople = people.data || [];
@@ -74,12 +85,89 @@ async function loadTrainingStatus() {
   evalPeople = (evaluable.data || [])
     .filter(r => (r.email || "").toLowerCase() !== mine);
   tsSources = sources.error ? null : sources.data;
-  const marks = plan.error ? [] : plan.data || [];
-  tsPlanMarks = new Map(marks.map(r => [r.person_key, r]));
-  tsPlan = new Set(tsPlanMarks.keys());
-  tsRegistered = new Map((registered.error ? [] : registered.data || [])
-    .map(r => [r.person_key, { hours: Number(r.hours) || 0, classes: r.classes || [] }]));
+  tsMarksAll = plan.error ? [] : plan.data || [];
+  tsThisYearsMarks();
+  tsRegistered = tsRegistrations(registered);
+  tsAgcoYears = agcoYears.error ? [] : (agcoYears.data || []).map(Number);
+  // Another year's hours are as fresh as this load.
+  tsYears.clear();
   tsRaw = raw.error ? null : raw.data;   // owners only
+}
+
+const tsRegistrations = (answer) => new Map((answer.error ? [] : answer.data || [])
+  .map(r => [r.person_key, { hours: Number(r.hours) || 0, classes: r.classes || [] }]));
+
+// ---- the year -------------------------------------------------------------------------------
+//
+// This AGCO year is the calendar year the records are built for (0125); the
+// picker offers next year, this one, and any year with hours.
+const tsThisYear = () => Number(tsPeriod()) || new Date().getFullYear();
+const tsShownYear = () => tsState.agcoYear || tsThisYear();
+// A tick with no year (before 0179) is this year's.
+const tsMarkYear = (r) => Number(r.plan_year) || tsThisYear();
+const tsMarksOf = (y) => new Map(tsMarksAll.filter(r => tsMarkYear(r) === y).map(r => [r.person_key, r]));
+function tsThisYearsMarks() {
+  tsPlanMarks = tsMarksOf(tsThisYear());
+  tsPlan = new Set(tsPlanMarks.keys());
+}
+
+async function tsLoadYear(y) {
+  tsYears.set(y, { loading: true });
+  const [hours, registered] = await Promise.all([
+    db.rpc("training_agco_year", { plan_year: y }),
+    db.rpc("training_plan_registrations", { plan_year: y })
+  ]);
+  tsYears.set(y, {
+    error: hours.error ? (/does not exist|schema cache/i.test(hours.error.message)
+      ? "Run migration 0179_training_years.sql in the SQL editor to see another year." : hours.error.message) : null,
+    hours: new Map((hours.data || []).map(r => [r.person_key, { hours: Number(r.agco_hours) || 0, entries: r.agco_entries || [] }])),
+    registered: tsRegistrations(registered)
+  });
+  if (tsShownYear() === y) tsRedraw();
+}
+
+// Draws one of Training Status's tabs for the year picked: that year's hours,
+// registrations and ticks stand in for this year's while it's drawn.
+function tsInShownYear(fn) {
+  const y = tsShownYear(), data = tsYears.get(y);
+  if (y === tsThisYear()) return fn(tsModel());
+  const kept = [tsPlan, tsPlanMarks, tsRegistered];
+  tsPlanMarks = tsMarksOf(y);
+  tsPlan = new Set(tsPlanMarks.keys());
+  tsRegistered = data.registered;
+  try {
+    return fn(tsModel(tsPeople.map(r => {
+      const h = data.hours.get(r.person_key);
+      return { ...r, agco_hours: h ? h.hours : 0, agco_entries: h ? h.entries : [], in_credits: true };
+    })));
+  } finally {
+    [tsPlan, tsPlanMarks, tsRegistered] = kept;
+  }
+}
+
+const tsYearTab = () => companyHas("agco") && ["summary", "techs", "plan"].includes(tsState.tab);
+
+function tsYearPick() {
+  if (!tsYearTab()) return "";
+  const now = tsThisYear(), y = tsShownYear();
+  const years = [...new Set([now + 1, now, y, ...tsAgcoYears])].filter(v => v >= 2000 && v <= now + 1).sort((a, b) => b - a);
+  return `<select data-ts-agco-year aria-label="AGCO year" class="ts-year-pick">${years.map(v =>
+    `<option value="${v}"${v === y ? " selected" : ""}>${v}${v === now ? " (this year)" : v === now + 1 ? " (next year)" : ""}</option>`).join("")}</select>`;
+}
+
+// The tab, for the year picked.
+function tsShownBody() {
+  if (!tsYearTab()) return tsBody(tsModel());
+  const y = tsShownYear(), now = tsThisYear();
+  if (y === now) return tsBody(tsModel());
+  const data = tsYears.get(y);
+  if (!data) tsLoadYear(y);
+  if (!data || data.loading) return `<div class="card"><p class="note" style="margin:0">Loading ${y}…</p></div>`;
+  if (data.error) return `<div class="card"><p class="note" style="margin:0">${esc(data.error)}</p></div>`;
+  const note = y > now
+    ? `${y} hasn't begun, so nobody has hours toward it yet. Planning shows who's registered for its classes and who's ticked.`
+    : `${y} is over: each technician's AGCO hours for it, as their records have them now.`;
+  return `<p class="note ts-year-note">${note}</p>` + tsInShownYear(m => tsBody(m));
 }
 
 // ---- the plan ------------------------------------------------------------------------------
@@ -370,7 +458,7 @@ function tsModel(rows = tsPeople) {
 
 // "2026", the year the AGCO hours count toward.
 const tsPeriod = () => (tsSources && tsSources.credits && tsSources.credits.period) || "";
-const tsHoursHead = () => `AGCO hours${tsPeriod() ? ` (${esc(tsPeriod())})` : ""}`;
+const tsHoursHead = () => `AGCO hours (${tsShownYear()})`;
 
 // A course or credit the Training Manager gave by hand (0121), not from UKG.
 // Credits this system wrote (0121): given by hand, or from a completed class (0124).
@@ -416,8 +504,8 @@ function trainingStatusView() {
   return intro + `<div id="tsPage">
     <div class="row ts-tabs"><div class="chips" style="margin:0">${tabs.map(([id, label]) =>
       `<button class="chip${tsState.tab === id ? " on" : ""}" data-ts-tab="${id}">${label}</button>`).join("")}</div>
-      <span class="pill">${scope}</span></div>
-    <div id="tsBody">${tsBody(model)}</div></div>`;
+      <span class="ts-tabs-end"><span id="tsYearPick">${tsYearPick()}</span><span class="pill">${scope}</span></span></div>
+    <div id="tsBody">${tsShownBody()}</div></div>`;
 }
 
 // An employee's own record: hours toward 24, 609, and what they've taken.
@@ -486,7 +574,7 @@ function tsSummaryTab(m) {
   }).join("");
   return `<div class="ts-cards">
       <div class="card ts-kpi">
-        <small>Technicians with ${tsRequiredHours()}+ AGCO training hours</small>
+        <small>Technicians with ${tsRequiredHours()}+ AGCO training hours in ${tsShownYear()}</small>
         <strong class="${m.pct >= tsGoal() ? "ok" : "short"}">${tsPct(m.pct)}</strong>
         ${tsMeter(m.pct)}
         <span>${m.metCount} of ${m.techs.length} technicians. ${m.neededForGoal
@@ -588,6 +676,11 @@ function tsPlanNote(t) {
 }
 
 function tsPlanTab(m) {
+  const y = tsShownYear();
+  if (y < tsThisYear()) {
+    return `<div class="card"><p class="note" style="margin:0">${y} is over, so there's nothing left to plan.
+      Summary and Technicians show how it ended.</p></div>`;
+  }
   const n = tsPlanNumbers(m);
   const groups = m.stores.map(store => {
     const techs = m.techs.filter(t => t.store === store);
@@ -595,7 +688,7 @@ function tsPlanTab(m) {
     return `<tr class="ts-group"><td colspan="3">${esc(store)} <span>${techs.filter(t => t.met).length} of ${techs.length} met</span></td></tr>` +
       techs.map(t => `<tr class="${t.met ? "ts-met" : ""}">
         <td><label class="check" style="margin:0"><input type="checkbox" data-ts-plan="${esc(t.key)}"
-          ${t.met || tsPlanned(t) ? "checked" : ""} ${t.met || tsByRegistration(t) || !isTrainingManager() ? "disabled" : ""}> <b>${esc(t.name)}</b></label></td>
+          data-ts-plan-year="${y}" ${t.met || tsPlanned(t) ? "checked" : ""} ${t.met || tsByRegistration(t) || !isTrainingManager() ? "disabled" : ""}> <b>${esc(t.name)}</b></label></td>
         <td>${tsHoursCell(t)}</td>
         <td>${t.met ? `<span class="badge b-current">Met</span>` : (() => { const n = tsPlanNote(t);
           return n.kind === "registered" ? `<span class="badge b-current" title="${esc(n.title)}">Registered</span>
@@ -615,7 +708,7 @@ function tsPlanTab(m) {
           : `That reaches ${tsGoalPercent()}%.`}</span></div>
     </div>
     <div class="row" style="margin:0 0 12px">
-      <span class="note" style="flex:1">Anyone registered for AGCO classes this year that get them to ${tsRequiredHours()} hours is
+      <span class="note" style="flex:1">Anyone registered for AGCO classes in ${y} that get them to ${tsRequiredHours()} hours is
         planned by themselves, and stays planned while they're registered. ${tsPlanHandNote()}</span>
       ${isTrainingManager() ? `<button class="ghost" data-ts-clear ${tsPlan.size ? "" : "disabled"}>Clear the hand ticks</button>` : ""}
       <span class="msg" id="tsPlanMsg"></span></div>
@@ -627,8 +720,10 @@ function tsPlanTab(m) {
 function tsRedraw() {
   const body = $("tsBody");
   if (!body) return;
-  body.innerHTML = tsBody(tsModel());
+  body.innerHTML = tsShownBody();
   document.querySelectorAll("[data-ts-tab]").forEach(b => b.classList.toggle("on", b.dataset.tsTab === tsState.tab));
+  const pick = $("tsYearPick");
+  if (pick) pick.innerHTML = tsYearPick();
 }
 
 // Who ticks by hand, in words for whoever's looking.
@@ -649,21 +744,28 @@ function tsPlanSaid(text, bad) {
   else if (bad) alert(text);
 }
 
-// A tick saves at once, to the one plan (0153). The database holds it to the
-// Training Manager; the boxes are only there for them.
-async function tsSetPlanned(key, on) {
+// A tick, or untick, for a year, as it shows until the database says otherwise.
+function tsMark(key, year, on) {
+  tsMarksAll = tsMarksAll.filter(r => !(r.person_key === key && tsMarkYear(r) === year));
+  if (on) tsMarksAll.push({ person_key: key, plan_year: year, marked_by_name: (profile && profile.full_name) || "",
+    marked_at: new Date().toISOString() });
+  tsThisYearsMarks();
+}
+
+// A tick saves at once, to that year's plan (0153, 0179). The database holds
+// it to the Training Manager; the boxes are only there for them.
+async function tsSetPlanned(key, on, year) {
   if (!isTrainingManager()) return;
   const { error } = on
-    ? await db.from("training_plan_marks").insert({ person_key: key })
-    : await db.from("training_plan_marks").delete().eq("person_key", key);
+    ? await db.from("training_plan_marks").insert({ person_key: key, plan_year: year })
+    : await db.from("training_plan_marks").delete().eq("person_key", key).eq("plan_year", year);
   if (error && !(on && /duplicate/i.test(error.message))) {
-    if (on) { tsPlan.delete(key); tsPlanMarks.delete(key); } else tsPlan.add(key);
+    tsMark(key, year, !on);
     tsPlanChanged();
     return tsPlanSaid(/row-level|permission/i.test(error.message) ? "Only the Training Manager ticks the plan."
-      : /does not exist|schema cache/i.test(error.message) ? "Run migration 0153_training_manager_plan.sql in the SQL editor first."
+      : /plan_year|does not exist|schema cache/i.test(error.message) ? "Run migration 0179_training_years.sql in the SQL editor first."
       : `Not saved: ${error.message}`, true);
   }
-  if (on) tsPlanMarks.set(key, { marked_by_name: (profile && profile.full_name) || "", marked_at: new Date().toISOString() });
   tsPlanSaid("Saved", false);
 }
 
@@ -675,13 +777,15 @@ document.addEventListener("click", (event) => {
   const store = event.target.closest("[data-ts-store]");
   if (store) { tsState.store = store.dataset.tsStore; return tsRedraw(); }
   if (event.target.closest("[data-ts-clear]")) {
-    if (!isTrainingManager() || !tsPlan.size) return;
-    if (!confirm(`Clear all ${tsPlan.size} hand ticks from the plan, for everyone? Anyone registered for classes that get them there stays planned.`)) return;
-    const keys = [...tsPlan];
-    tsPlan.clear(); tsPlanMarks.clear();
+    // The year showing: Clear on next year's plan leaves this year's alone.
+    const year = tsShownYear(), kept = tsMarksAll, keys = [...tsMarksOf(year).keys()];
+    if (!isTrainingManager() || !keys.length) return;
+    if (!confirm(`Clear all ${keys.length} hand ticks from the ${year} plan, for everyone? Anyone registered for classes that get them there stays planned.`)) return;
+    tsMarksAll = tsMarksAll.filter(r => tsMarkYear(r) !== year);
+    tsThisYearsMarks();
     tsPlanChanged();
-    db.from("training_plan_marks").delete().in("person_key", keys).then(({ error }) => {
-      if (error) { keys.forEach(k => tsPlan.add(k)); tsPlanChanged(); tsPlanSaid(`Not cleared: ${error.message}`, true); }
+    db.from("training_plan_marks").delete().in("person_key", keys).eq("plan_year", year).then(({ error }) => {
+      if (error) { tsMarksAll = kept; tsThisYearsMarks(); tsPlanChanged(); tsPlanSaid(`Not cleared: ${error.message}`, true); }
       else tsPlanSaid("Cleared", false);
     });
   }
@@ -690,11 +794,17 @@ document.addEventListener("click", (event) => {
 document.addEventListener("change", (event) => {
   const box = event.target.closest("[data-ts-plan]");
   if (box) {
-    const key = box.dataset.tsPlan;
+    // Training Status's Planning says which year; the dashboards plan this one.
+    const key = box.dataset.tsPlan, year = Number(box.dataset.tsPlanYear) || tsThisYear();
     if (!isTrainingManager()) { box.checked = !box.checked; return; }
-    if (box.checked) tsPlan.add(key); else { tsPlan.delete(key); tsPlanMarks.delete(key); }
+    tsMark(key, year, box.checked);
     tsPlanChanged();
-    return tsSetPlanned(key, box.checked);
+    return tsSetPlanned(key, box.checked, year);
+  }
+  if (event.target.matches("[data-ts-agco-year]")) {
+    const y = Number(event.target.value);
+    tsState.agcoYear = y === tsThisYear() ? null : y;
+    return tsRedraw();
   }
   if (event.target.matches("[data-ts-everyone]")) { tsState.everyone = event.target.checked; return tsRedraw(); }
   if (event.target.matches("[data-ts-year]")) { tsState.year = event.target.value; return tsRedraw(); }
