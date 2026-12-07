@@ -102,7 +102,7 @@ function renderJobs() {
       </div>
     </section>
     ${jobKindsError ? `<p class="error">${esc(jobKindsError)}</p>` : ""}
-    <div class="sx-tiles six" style="--n:6">
+    <div class="sx-tiles six">
       ${tile("all", "Titles", all.length, `${sxNum(all.reduce((n, t) => n + t.people, 0))} people`, "slate")}
       ${JOB_KINDS.map(k => { const n = all.filter(t => t.kind === k.id).length;
         return tile(k.id, k.plural, peopleOf(k.id), `${n} ${n === 1 ? "title" : "titles"}`, k.colour); }).join("")}

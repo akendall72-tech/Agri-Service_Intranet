@@ -1,11 +1,11 @@
 // Training reports
 //
-// The Training dashboard's Reports: AGCO Training Hours and the Class
-// Report, with their PDFs and workbooks.
+// The Training dashboard's Reports: AGCO Training Hours, the Class Report and
+// In-Person Training, with their PDFs and workbooks.
 
 // ---- Reports, on the Training dashboard --------------------------------------------------
 //
-// Two reports for Training Managers, on screen and as a PDF or an Excel
+// Three reports for Training Managers, on screen and as a PDF or an Excel
 // workbook, from the same Training Status uploads as the rest of the page:
 //
 //   AGCO Training Hours  the dealer metric for the credits report's calendar
@@ -15,6 +15,10 @@
 //                        year (April 1 to March 31): who took them, and what
 //                        share of the people did, class by class and location
 //                        by location.
+//   In-Person Training   every in-person class completed in a calendar year,
+//                        to today in this one: the hours, the averages for
+//                        everyone and each kind of job, by month, location
+//                        and class.
 //
 // A class counts when it was completed inside the year picked. The AGCO hours
 // are the credits report's own year: that report only carries the current one.
@@ -34,6 +38,7 @@ const rpStamp = () => `Prepared ${new Date().toLocaleDateString("en-US", { month
 function renderReports() {
   renderRpAgco();
   renderRpClass();
+  renderRpYtd();
 }
 
 // ---- AGCO Training Hours -----------------------------------------------------------------
@@ -459,6 +464,326 @@ function rpClassXlsx() {
   ]);
 }
 
+// ---- In-Person Training ------------------------------------------------------------------
+//
+// Every in-person class completed in a calendar year, to today in this one,
+// for the whole company or one location: the hours, the share of people who
+// took one, the average for everyone and for each kind of job (Admin → People
+// → Jobs), month by month, location by location and class by class. Nothing to
+// set up. A class on someone's record counts as in person when
+//   it was graded on the Class Schedule (0124) or given by hand (0121),
+//   its name is a Course Catalog course's (its title or its name on the record), or
+//   its name says ILT, as UKG names its in-person classes;
+// and never when its name says OLT, UKG's online ones. Its hours are the
+// credit's own, else its catalog course's, else none, which the report says.
+// What was left out is listed under the report, so nothing goes missing unseen.
+// The averages count everyone, someone with no class as 0 hours.
+
+let rpYtd = { year: null, store: "all" };
+const RP_YTD_FROM = { class: "Class Schedule", hand: "Given by hand", ukg: "UKG history" };
+const RP_YTD_KINDS = ["technician", "parts", "sales"];
+const rpYtdKind = (id) => JOB_KINDS.find(k => k.id === id) || JOB_KINDS[JOB_KINDS.length - 1];
+const rpYtdMonth = (i) => new Date(2000, i, 1).toLocaleDateString("en-US", { month: "short" });
+const rpYtdAvg = (x) => x === null ? "—" : fmtHours(x);
+
+// January 1 to today this year; the whole of any year before.
+function rpYtdPeriod() {
+  const thisYear = new Date().getFullYear(), year = Number(rpYtd.year) || thisYear;
+  const toDate = year === thisYear, end = toDate ? todayISO() : `${year}-12-31`;
+  const through = newsDate(end).replace(/,? \d{4}$/, "");
+  return { year, start: `${year}-01-01`, end, toDate, through, kicker: toDate ? "Year to date" : "Full year",
+    range: `Jan 1 – ${through}, ${year}` };
+}
+
+// Every year anyone's record has a class in, to this one, none skipped.
+function rpYtdYears(m) {
+  const now = new Date().getFullYear();
+  const first = Math.min(now, ...m.years.map(Number).filter(y => y > 1990 && y <= now));
+  const out = [];
+  for (let y = now; y >= first; y--) out.push(y);
+  return out;
+}
+
+// The Course Catalog's courses by the names a record can carry them under.
+function rpYtdCatalog() {
+  const by = new Map();
+  (allCourses || []).forEach(c => [c.title, c.record_name].forEach(n => {
+    const k = craneCourseKey(n);
+    if (k && !by.has(k)) by.set(k, c);
+  }));
+  return by;
+}
+// "Air Conditioning ILT" is the catalog's "Air Conditioning".
+const rpYtdBare = (name) => String(name || "").replace(/[\s\-–—:(]*\bILT\b\)?\s*$/i, "");
+
+// One class on a record: in person or not, how that's known, and its hours.
+function rpYtdClass(c, by) {
+  const name = tsText(c.course);
+  const course = by.get(craneCourseKey(name)) || by.get(craneCourseKey(rpYtdBare(name))) || null;
+  const online = /\bOLT\b/i.test(name), given = c.source === "manual";
+  const from = online ? null : given ? (c.kind === "class" ? "class" : "hand") : course || /\bILT\b/i.test(name) ? "ukg" : null;
+  const own = Number(c.hours) || 0, listed = course ? Number(course.training_hours) || 0 : 0;
+  return { name, course, from, hours: own > 0 ? own : listed,
+    hoursFrom: own > 0 ? "The record" : listed > 0 ? "Course Catalog" : "None",
+    why: from ? "" : online ? "Online (OLT)" : "Not in the Course Catalog and not marked ILT",
+    group: course ? `c:${course.id}` : `n:${craneCourseKey(name)}`, label: course ? course.title : name };
+}
+
+// The in-person classes each of `pool` completed from `start` to `end`, a
+// class once a day (one given by hand that UKG also reported counts once,
+// with the hours of whichever has them), and the classes left out.
+function rpYtdTake(pool, start, end, by) {
+  const taken = [], skipped = [];
+  pool.forEach(p => {
+    const seen = new Map();
+    (p.classes || []).forEach(c => {
+      const day = String(c.completed || "").slice(0, 10);
+      if (!day || day < start || day > end) return;
+      const x = rpYtdClass(c, by);
+      if (!x.from) { skipped.push({ p, day, ...x }); return; }
+      const key = `${x.group}|${day}`, was = seen.get(key);
+      if (was && was.hours >= x.hours) return;
+      const row = { p, day, ...x };
+      if (was) taken[taken.indexOf(was)] = row; else taken.push(row);
+      seen.set(key, row);
+    });
+  });
+  return { taken, skipped };
+}
+
+function rpYtdModel() {
+  const m = tsModel(), per = rpYtdPeriod(), by = rpYtdCatalog();
+  const stores = [...new Set(m.people.map(p => p.store))].sort(rpStoreOrder);
+  if (rpYtd.store !== "all" && !stores.includes(rpYtd.store)) rpYtd.store = "all";
+  const one = rpYtd.store !== "all", here = one ? rpYtd.store : "Whole company";
+  const pool = m.people.filter(p => !one || p.store === rpYtd.store).sort(rpByPlace);
+  const { taken, skipped } = rpYtdTake(pool, per.start, per.end, by);
+  // The same dates a year before, for the hours tile.
+  const before = rpYtdTake(pool, `${per.year - 1}-01-01`, `${per.year - 1}${per.end.slice(4)}`, by).taken;
+  // Technicians are who Training Status counts; parts and sales are the Jobs map's.
+  const kindOf = (p) => p.isTech ? "technician" : (k => k === "technician" ? "other" : k)(jobKind(p.job));
+  const mine = new Map();
+  taken.forEach(t => { if (!mine.has(t.p.key)) mine.set(t.p.key, []); mine.get(t.p.key).push(t); });
+  const hoursOf = (p) => (mine.get(p.key) || []).reduce((s, t) => s + t.hours, 0);
+  const sum = (list) => list.reduce((s, p) => s + hoursOf(p), 0);
+  const avg = (list) => list.length ? sum(list) / list.length : null;
+  const line = (store, list) => {
+    const trained = list.filter(p => mine.has(p.key)).length;
+    const kinds = Object.fromEntries(RP_YTD_KINDS.map(k => {
+      const of = list.filter(p => kindOf(p) === k);
+      return [k, { n: of.length, hours: sum(of), avg: avg(of), trained: of.filter(p => mine.has(p.key)).length }];
+    }));
+    return { store, people: list.length, trained, pct: rpPct(trained, list.length), hours: sum(list), avg: avg(list), kinds,
+      classes: list.reduce((s, p) => s + (mine.get(p.key) || []).length, 0) };
+  };
+  const byStore = stores.filter(s => !one || s === rpYtd.store).map(s => line(s, pool.filter(p => p.store === s)));
+  const all = line(here, pool);
+  const lastMonth = per.toDate ? Number(per.end.slice(5, 7)) - 1 : 11;
+  const months = Array.from({ length: 12 }, (_, i) => ({ i, label: rpYtdMonth(i), hours: 0, classes: 0, later: i > lastMonth }));
+  taken.forEach(t => { const mo = months[Number(t.day.slice(5, 7)) - 1]; mo.hours += t.hours; mo.classes += 1; });
+  const courses = [...taken.reduce((map, t) => {
+    const c = map.get(t.group) || { label: t.label, from: new Set(), done: 0, people: new Set(), each: new Set(), hours: 0, last: "", none: 0 };
+    c.from.add(t.from); c.done += 1; c.people.add(t.p.key); c.each.add(t.hours); c.hours += t.hours;
+    if (t.day > c.last) c.last = t.day;
+    if (!t.hours) c.none += 1;
+    return map.set(t.group, c);
+  }, new Map()).values()].sort((a, b) => b.hours - a.hours || b.done - a.done || a.label.localeCompare(b.label));
+  const left = [...skipped.reduce((map, s) => {
+    const k = `${s.why}|${s.name}`, x = map.get(k) || { name: s.name, why: s.why, done: 0, people: new Set(), last: "" };
+    x.done += 1; x.people.add(s.p.key);
+    if (s.day > x.last) x.last = s.day;
+    return map.set(k, x);
+  }, new Map()).values()].sort((a, b) => b.done - a.done || a.name.localeCompare(b.name));
+  const people = pool.map(p => ({ p, kind: kindOf(p), list: (mine.get(p.key) || []).sort((a, b) => a.day.localeCompare(b.day)), hours: hoursOf(p) }));
+  return { m, per, one, here, stores, pool, taken, all, byStore, months, courses, left, people,
+    noHours: taken.filter(t => !t.hours).length, before: before.reduce((s, t) => s + t.hours, 0) };
+}
+
+// "4", "4–8", or "None" for a class with no hours on the record or in the catalog.
+function rpYtdEach(c) {
+  const each = [...c.each].sort((a, b) => a - b);
+  return each.length === 1 ? (each[0] ? fmtHours(each[0]) : "None") : `${fmtHours(each[0])}–${fmtHours(each[each.length - 1])}`;
+}
+const rpYtdFromText = (c) => [...c.from].map(f => RP_YTD_FROM[f]).join(", ");
+// "Average per technician" tile's words, or that nobody's job counts as one.
+const rpYtdKindSub = (k, g) => !g.n ? `Nobody's job counts as ${k === "technician" ? "a technician" : k}`
+  : `${k === "technician" ? `${g.n} ${g.n === 1 ? "technician" : "technicians"}` : `${g.n} in ${k}`} · ${g.trained} took a class`;
+const RP_YTD_TILE = { technician: "Per technician", parts: "Per parts person", sales: "Per salesperson" };
+
+// The year's tiles, for the page and the PDF alike.
+function rpYtdTiles(r) {
+  const a = r.all, per = r.per;
+  const last = `${per.year - 1}: ${fmtHours(r.before)}${per.toDate ? ` by ${per.through}` : ""}`;
+  return [
+    { label: "In-person hours", value: fmtHours(a.hours), unit: "hrs", sub: `${a.classes} ${a.classes === 1 ? "class" : "classes"} · ${last}`, colour: "ember" },
+    { label: "People trained", value: `${a.pct}`, unit: "%", sub: `${a.trained} of ${a.people} took a class`, colour: "green" },
+    { label: "Per person", value: rpYtdAvg(a.avg), unit: a.avg === null ? "" : "hrs", sub: `Everyone, ${a.people} ${a.people === 1 ? "person" : "people"}`, colour: "slate" },
+    ...RP_YTD_KINDS.map(k => ({ label: RP_YTD_TILE[k], value: rpYtdAvg(a.kinds[k].avg), unit: a.kinds[k].avg === null ? "" : "hrs",
+      sub: rpYtdKindSub(k, a.kinds[k]), colour: rpYtdKind(k).colour }))
+  ];
+}
+
+function renderRpYtd() {
+  const host = $("rpYtd");
+  if (!host) return;
+  if (trainingStatusError) { host.innerHTML = `<div class="card"><p class="error">${esc(trainingStatusError)}</p></div>`; return; }
+  const r = rpYtdModel(), a = r.all, per = r.per;
+  const years = rpYtdYears(r.m);
+  const top = Math.max(1, ...r.months.map(x => x.hours));
+  const cell = (x) => x === null ? `<td class="num lc-none">—</td>` : `<td class="num">${fmtHours(x)}</td>`;
+  const storeRow = (s, tag = "td") => `<tr><${tag} class="lc-who"><b>${esc(s.store)}</b></${tag}><td class="num">${s.people}</td>
+    <td class="num">${s.trained}</td><td class="num">${s.pct}%</td><td class="num">${s.classes}</td><td class="num"><b>${fmtHours(s.hours)}</b></td>
+    ${cell(s.avg)}${RP_YTD_KINDS.map(k => cell(s.kinds[k].avg)).join("")}</tr>`;
+  host.innerHTML = `<div class="sx cab-admin ytd" style="${lit("teal")}">
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">${esc(per.kicker)} · ${esc(per.range)}</span>
+        <h2>In-person training ${per.year}</h2>
+        <p>Every in-person class completed ${per.toDate ? "so far this year" : `in ${per.year}`}${r.one ? ` at ${esc(r.here)}` : ""}:
+          classes graded on the Class Schedule, credit given by hand, and the UKG history's classes named in the Course Catalog or
+          marked ILT. Hours are the record's, else the catalog's.</p>
+      </div>
+      <div class="ytd-tools">
+        <select id="rpYtdYear" aria-label="Year">${years.map(y => `<option value="${y}"${y === per.year ? " selected" : ""}>${
+          y === years[0] ? `${y} to date` : y}</option>`).join("")}</select>
+        <select id="rpYtdStore" aria-label="Location"><option value="all">Whole company</option>${r.stores.map(s =>
+          `<option${s === rpYtd.store ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
+        <button type="button" class="pdf" data-rp="ytd-pdf">${icon("doc", 15)}PDF</button>
+        <button type="button" class="pdf" data-rp="ytd-xlsx">${icon("doc", 15)}Excel</button>
+      </div>
+    </section>
+    <div class="sx-tiles six">${rpYtdTiles(r).map(t => cabTile(t.label,
+      `${esc(t.value)}${t.unit ? `<small>${esc(t.unit)}</small>` : ""}`, esc(t.sub), { colour: t.colour, data: 'data-sx-go=""' })).join("")}</div>
+    <section class="sx-panel" style="${lit("ember")}">
+      <header><h3>Hours by month</h3><span>${esc(per.range)}</span></header>
+      <div class="sx-chart ytd-chart" role="img" aria-label="In-person hours by month">${r.months.map(x =>
+        `<div class="sx-col${x.later ? " later" : ""}" title="${esc(rpYtdMonth(x.i))} ${per.year}: ${x.later ? "still to come"
+          : `${fmtHours(x.hours)} hours, ${x.classes} ${x.classes === 1 ? "class" : "classes"}`}">
+          <span class="sx-val">${x.hours ? fmtHours(x.hours) : ""}</span>
+          <span class="sx-stack" style="height:${x.hours ? Math.max(2, Math.round(x.hours / top * 78)) : 0}%"><i style="flex:1"></i></span>
+          <small>${esc(x.label)}</small></div>`).join("")}</div>
+    </section>
+    ${r.one ? rpYtdPeopleHtml(r) : `<section class="sx-panel" style="${lit("slate")}">
+      <header><h3>By location</h3><span>${r.byStore.length} locations · averages count everyone, 0 for no class</span></header>
+      <div class="lc-scroll"><table class="lc-table ytd-table">
+        <thead><tr><th>Location</th><th class="num">People</th><th class="num">Trained</th><th class="num">Percent</th>
+          <th class="num">Classes</th><th class="num">Hours</th><th class="num">Per person</th><th class="num">Per tech</th>
+          <th class="num">Per parts</th><th class="num">Per sales</th></tr></thead>
+        <tbody>${r.byStore.map(s => storeRow(s)).join("")}</tbody>
+        <tfoot>${storeRow(a)}</tfoot>
+      </table></div>
+    </section>`}
+    <section class="sx-panel" style="${lit("teal")}">
+      <header><h3>In-person classes</h3><span>${r.courses.length} ${r.courses.length === 1 ? "class" : "classes"} · ${a.classes} completed</span></header>
+      ${r.courses.length ? `<div class="lc-scroll"><table class="lc-table ytd-table">
+        <thead><tr><th>Class</th><th>From</th><th class="num">Completed</th><th class="num">People</th><th class="num">Hours each</th>
+          <th class="num">Total hours</th><th>Last</th></tr></thead>
+        <tbody>${r.courses.map(c => `<tr><td class="lc-who"><b>${esc(c.label)}</b></td><td><small>${esc(rpYtdFromText(c))}</small></td>
+          <td class="num">${c.done}</td><td class="num">${c.people.size}</td>
+          <td class="num${c.none ? " lc-warn" : ""}"${c.none ? ` title="No hours on the record or in the Course Catalog"` : ""}>${esc(rpYtdEach(c))}</td>
+          <td class="num"><b>${fmtHours(c.hours)}</b></td><td>${esc(newsDate(c.last))}</td></tr>`).join("")}</tbody>
+      </table></div>` : `<p class="sx-empty">No in-person class completed ${r.one ? `at ${esc(r.here)} ` : ""}between ${esc(per.range)}.</p>`}
+      ${r.noHours ? `<p class="sx-sub ytd-warn">${r.noHours} ${r.noHours === 1 ? "completion has" : "completions have"} no hours, on the record
+        or in the Course Catalog, and ${r.noHours === 1 ? "counts" : "count"} as 0. Give the course its hours in the Course Catalog and they count.</p>` : ""}
+    </section>
+    ${r.left.length ? `<section class="sx-panel" style="${lit("steel")}">
+      <details class="ytd-left">
+        <summary><h3>Not counted</h3><span>${r.left.reduce((s, x) => s + x.done, 0)} on records in these dates, not in person</span></summary>
+        <p class="sx-sub">Online classes (OLT), and classes from the UKG history that aren't in the Course Catalog and aren't marked ILT.
+          One that's taught in person counts once it's in the Course Catalog, under its name here.</p>
+        <div class="lc-scroll"><table class="lc-table ytd-table">
+          <thead><tr><th>Class</th><th>Why</th><th class="num">Completed</th><th class="num">People</th><th>Last</th></tr></thead>
+          <tbody>${r.left.map(x => `<tr><td class="lc-who"><b>${esc(x.name)}</b></td><td><small>${esc(x.why)}</small></td>
+            <td class="num">${x.done}</td><td class="num">${x.people.size}</td><td>${esc(newsDate(x.last))}</td></tr>`).join("")}</tbody>
+        </table></div>
+      </details>
+    </section>` : ""}
+  </div>`;
+}
+
+// A location's people, in place of the locations, with what they took.
+function rpYtdPeopleHtml(r) {
+  return `<section class="sx-panel" style="${lit("slate")}">
+    <header><h3>People at ${esc(r.here)}</h3><span>${r.all.trained} of ${r.all.people} took a class</span></header>
+    <div class="lc-scroll"><table class="lc-table ytd-table">
+      <thead><tr><th>Name</th><th>Counts as</th><th>In-person classes</th><th class="num">Hours</th></tr></thead>
+      <tbody>${r.people.map(x => `<tr><td class="lc-who"><b>${esc(x.p.name)}</b><small>${esc(rpJob(x.p) || "No job")}</small></td>
+        <td><small>${esc(rpYtdKind(x.kind).label)}</small></td>
+        <td class="ytd-took">${x.list.map(t => `<span>${esc(t.label)} <small>${esc(newsDate(t.day).replace(/,? \d{4}$/, ""))}</small></span>`).join("")
+          || `<span class="lc-none">—</span>`}</td>
+        <td class="num"><b>${fmtHours(x.hours)}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td class="lc-who"><b>${esc(r.here)}</b></td><td></td><td>${r.all.classes} ${r.all.classes === 1 ? "class" : "classes"}</td>
+        <td class="num"><b>${fmtHours(r.all.hours)}</b></td></tr></tfoot>
+    </table></div>
+  </section>`;
+}
+
+function rpYtdPdf() {
+  const r = rpYtdModel(), a = r.all, per = r.per;
+  const pdf = rpCabPdf({ title: "In-Person Training", period: String(per.year), range: `${per.kicker} · ${per.range} · ${r.here}` });
+  pdf.tiles(rpYtdTiles(r));
+  pdf.chart("Hours by month", r.months.map(x => ({ label: x.label, value: x.hours, text: x.hours ? fmtHours(x.hours) : "", dim: x.later })));
+  const avg = (x) => x === null ? "-" : fmtHours(x);
+  if (r.one) {
+    pdf.section(`People at ${r.here}`, `${a.trained} of ${a.people} took an in-person class. Each class with the day it was completed.`, "slate");
+    pdf.table([["Name", 120], ["Job", 118], ["Counts as", 62], ["In-person classes", pdf.width - 346], ["Hours", 46, "r"]],
+      r.people.map(x => [x.p.name, rpJob(x.p), rpYtdKind(x.kind).label,
+        x.list.map(t => `${t.label} (${newsDate(t.day).replace(/,? \d{4}$/, "")})`).join("\n") || "-", fmtHours(x.hours)])
+        .concat([[r.here, "", "", `${a.classes} ${a.classes === 1 ? "class" : "classes"}`, fmtHours(a.hours)]]),
+      { bold: 0, total: true, color: (row, i) => i === 3 && row[3] === "-" ? "muted" : null });
+  } else {
+    pdf.section("By location", "Averages count everyone at the location, someone with no in-person class as 0 hours.", "slate");
+    pdf.table([["Location", pdf.width - 420], ["People", 42, "r"], ["Trained", 44, "r"], ["Percent", 46, "r"], ["Classes", 44, "r"],
+      ["Hours", 48, "r"], ["Per person", 49, "r"], ["Per tech", 49, "r"], ["Per parts", 49, "r"], ["Per sales", 49, "r"]],
+      r.byStore.concat([a]).map(s => [s.store, String(s.people), String(s.trained), `${s.pct}%`, String(s.classes), fmtHours(s.hours),
+        avg(s.avg), ...RP_YTD_KINDS.map(k => avg(s.kinds[k].avg))]),
+      { bold: 0, total: true, color: (row, i) => i > 5 && row[i] === "-" ? "muted" : null });
+  }
+  pdf.section("In-person classes", `${r.courses.length} ${r.courses.length === 1 ? "class" : "classes"}, ${a.classes} completed, the most hours first.` +
+    (r.noHours ? ` ${r.noHours} ${r.noHours === 1 ? "completion has" : "completions have"} no hours on the record or in the Course Catalog and count as 0.` : ""), "teal");
+  pdf.table([["Class", pdf.width - 330], ["From", 84], ["Completed", 60, "r"], ["People", 42, "r"], ["Hours each", 46, "r"],
+    ["Total hours", 46, "r"], ["Last", 52]],
+    r.courses.map(c => [c.label, rpYtdFromText(c), String(c.done), String(c.people.size), rpYtdEach(c), fmtHours(c.hours),
+      newsDate(c.last).replace(/,? \d{4}$/, "")]),
+    { bold: 0, empty: `No in-person class was completed ${per.range}.`, color: (row, i) => i === 4 && row[4] === "None" ? "warn" : null });
+  if (r.left.length) {
+    pdf.section("Not counted", "On records in these dates, but not in person: online classes (OLT), and UKG classes that aren't in the " +
+      "Course Catalog and aren't marked ILT. One taught in person counts once it's in the Course Catalog under this name.", "steel");
+    pdf.table([["Class", pdf.width - 280], ["Why", 130], ["Completed", 60, "r"], ["People", 42, "r"], ["Last", 48]],
+      r.left.map(x => [x.name, x.why, String(x.done), String(x.people.size), newsDate(x.last).replace(/,? \d{4}$/, "")]), { color: () => "muted" });
+  }
+  pdf.note("In person: a class graded on the Class Schedule, credit given by hand, or a class from the UKG history whose name is a Course " +
+    "Catalog course's or says ILT. Hours are the record's, else the Course Catalog's. A class given by hand that UKG also reported counts once.");
+  pdf.save(`In-Person Training ${per.year}${r.one ? ` ${r.here}` : ""}.pdf`);
+}
+
+function rpYtdXlsx() {
+  const r = rpYtdModel(), a = r.all, per = r.per;
+  const num = (x) => x === null ? "" : Number(fmtHours(x));
+  const head = [[`In-Person Training ${per.year}`], [`${companyLegal()} · ${per.kicker} · ${per.range} · ${r.here} · ${rpStamp()}`],
+    ["In-person classes completed in these dates. The averages count everyone, someone with no class as 0 hours."], []];
+  const store = (s) => [s.store, s.people, s.trained, s.pct, s.classes, num(s.hours), num(s.avg), ...RP_YTD_KINDS.map(k => num(s.kinds[k].avg))];
+  rpXlsx(`In-Person Training ${per.year}${r.one ? ` ${r.here}` : ""}.xlsx`, [
+    { name: "By location", widths: [22, 9, 9, 9, 9, 10, 11, 14, 16, 15], rows: head.concat([
+      ["Location", "People", "Trained", "Percent", "Classes", "Hours", "Per person", "Per technician", "Per parts person", "Per salesperson"],
+      ...r.byStore.map(store), ...(r.one ? [] : [store(a)])]) },
+    { name: "Classes", widths: [44, 30, 11, 9, 11, 12, 14], rows: head.concat([
+      ["Class", "From", "Completed", "People", "Hours each", "Total hours", "Last completed"],
+      ...r.courses.map(c => [c.label, rpYtdFromText(c), c.done, c.people.size, c.each.size === 1 ? num([...c.each][0]) : rpYtdEach(c),
+        num(c.hours), dateOnly(c.last)])]) },
+    { name: "People", widths: [24, 16, 28, 14, 9, 9], rows: head.concat([
+      ["Name", "Location", "Job", "Counts as", "Classes", "Hours"],
+      ...r.people.map(x => [x.p.name, x.p.store, rpJob(x.p), rpYtdKind(x.kind).label, x.list.length, num(x.hours)])]) },
+    { name: "Completions", widths: [24, 16, 40, 14, 8, 16, 16], rows: head.concat([
+      ["Name", "Location", "Class", "Completed", "Hours", "Hours from", "From"],
+      ...r.taken.slice().sort((x, y) => rpByPlace(x.p, y.p) || x.day.localeCompare(y.day))
+        .map(t => [t.p.name, t.p.store, t.label, dateOnly(t.day), num(t.hours), t.hoursFrom, RP_YTD_FROM[t.from]])]) },
+    { name: "Not counted", widths: [44, 40, 11, 9, 14], rows: head.concat([
+      ["Class", "Why", "Completed", "People", "Last completed"],
+      ...r.left.map(x => [x.name, x.why, x.done, x.people.size, dateOnly(x.last)])]) }
+  ]);
+}
+
 // ---- the PDF and the workbook --------------------------------------------------------------
 
 // The look of the Monthly Safety Report: the red band, boxes for the headline
@@ -567,6 +892,193 @@ function rpPdf({ title, period, orientation = "portrait" }) {
   };
 }
 
+// A report on paper in the Cab look: the slate band with its lit red stripe,
+// the headline numbers as slate tiles, the months as lit bars on a slate
+// panel, then light tables (cheaper on ink than slate) whose dark header comes
+// again on every page they run onto. Letter, portrait. jsPDF's fonts are
+// Latin-1, so dashes and quotes become plain ones.
+function rpCabPdf({ title, period, range }) {
+  const latin = (t) => String(t ?? "").replace(/[–—]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/…/g, "...").replace(/→/g, "->").replace(/[^\x00-\xFF]/g, "").trim();
+  const doc = new jspdf.jsPDF({ unit: "pt", format: "letter", compress: true });
+  const W = 612, H = 792, M = 40, CW = W - M * 2, BOTTOM = H - M - 24;
+  const C = {
+    top: [43, 52, 58], bottom: [27, 34, 39], tile: [43, 52, 58], edge: [64, 76, 85], white: [255, 255, 255],
+    sub: [163, 174, 181], detail: [134, 146, 154], ink: [35, 42, 48], grey: [96, 106, 113],
+    zebra: [244, 246, 247], rule: [222, 227, 230], total: [228, 233, 236],
+    ok: [23, 122, 52], warn: [170, 98, 0], muted: [128, 137, 143],
+    lit: { red: [255, 26, 83], ember: [255, 103, 40], amber: [255, 172, 42], green: [69, 255, 98], slate: [90, 176, 255],
+      teal: [62, 211, 198], violet: [156, 143, 224], steel: [165, 185, 201] }
+  };
+  let y = 0;
+  const say = (str, x, top, { size = 9, style = "normal", color = C.ink, align, space } = {}) => {
+    doc.setFont("helvetica", style); doc.setFontSize(size); doc.setTextColor(...color);
+    doc.text(latin(str), x, top, align ? { align } : space ? { charSpace: space } : {});
+  };
+  // Cut to a width with "...".
+  const fit = (str, width, size, style = "normal") => {
+    doc.setFont("helvetica", style); doc.setFontSize(size);
+    let t = latin(str);
+    if (doc.getTextWidth(t) <= width) return t;
+    while (t.length > 1 && doc.getTextWidth(`${t}...`) > width) t = t.slice(0, -1);
+    return `${t.trimEnd()}...`;
+  };
+  // A lit stripe, with the glow the app gives it.
+  const stripe = (colour, x, top, w, h) => {
+    if (doc.GState) {
+      [[5, .07], [3, .12], [1.5, .22]].forEach(([g, o]) => {
+        doc.setGState(new doc.GState({ opacity: o })); doc.setFillColor(...colour);
+        doc.roundedRect(x - g, top - g, w + g * 2, h + g * 2, w / 2 + g, w / 2 + g, "F");
+      });
+      doc.setGState(new doc.GState({ opacity: 1 }));
+    }
+    doc.setFillColor(...colour); doc.roundedRect(x, top, w, h, w / 2, w / 2, "F");
+  };
+  // The slate, darkening downwards.
+  const band = (h) => {
+    const n = 28;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      doc.setFillColor(...C.top.map((v, j) => Math.round(v + (C.bottom[j] - v) * t)));
+      doc.rect(0, h * i / n, W, h / n + 0.8, "F");
+    }
+  };
+  const smallHead = () => {
+    band(30);
+    stripe(C.lit.red, M, 9, 3, 12);
+    say(`${companyCaps()}  ·  ${title.toUpperCase()}  ·  ${period}`, M + 11, 18.5, { size: 7.3, style: "bold", color: C.sub, space: 0.8 });
+    y = 54;
+  };
+  const ensure = (h, then) => { if (y + h > BOTTOM) { doc.addPage(); smallHead(); if (then) then(); } };
+
+  band(112);
+  stripe(C.lit.red, M, 24, 4, 64);
+  say(`${companyCaps()}  ·  TRAINING REPORT`, M + 16, 34, { size: 7.5, style: "bold", color: C.sub, space: 1.2 });
+  say(title.toUpperCase(), M + 16, 63, { size: 26, style: "bold", color: C.white, space: 0.3 });
+  say(range, M + 16, 83, { size: 9.5, color: C.sub });
+  say(period, W - M, 64, { size: 40, style: "bold", color: C.lit.teal, align: "right" });
+  say(rpStamp(), W - M, 83, { size: 8, color: C.detail, align: "right" });
+  y = 134;
+
+  return {
+    width: CW,
+    // [{label, value, unit, sub, colour}], three to a row.
+    tiles(list, per = 3) {
+      const gap = 10, tw = (CW - gap * (per - 1)) / per, th = 64;
+      for (let i = 0; i < list.length; i += per) {
+        ensure(th + gap);
+        list.slice(i, i + per).forEach(({ label, value, unit, sub, colour }, j) => {
+          const x = M + j * (tw + gap);
+          doc.setFillColor(...C.tile); doc.setDrawColor(...C.edge); doc.setLineWidth(0.8);
+          doc.roundedRect(x, y, tw, th, 7, 7, "FD");
+          stripe(C.lit[colour] || C.lit.slate, x + 10, y + 12, 3, th - 24);
+          say(label.toUpperCase(), x + 21, y + 18, { size: 6.8, style: "bold", color: C.sub, space: 0.9 });
+          say(value, x + 21, y + 42, { size: 22, style: "bold", color: C.white });
+          if (unit) {
+            doc.setFont("helvetica", "bold"); doc.setFontSize(22);
+            say(unit, x + 21 + doc.getTextWidth(latin(value)) + (unit === "%" ? 1 : 3), y + 42, { size: 10, style: "bold", color: C.sub });
+          }
+          say(fit(sub, tw - 30, 7.6), x + 21, y + 55, { size: 7.6, color: C.detail });
+        });
+        y += th + gap;
+      }
+      y += 2;
+    },
+    // [{label, value, text, dim}]: one bar each, on one scale from 0.
+    chart(name, cols, colour = "ember") {
+      const ph = 172;
+      ensure(ph + 10);
+      doc.setFillColor(...C.tile); doc.setDrawColor(...C.edge); doc.setLineWidth(0.8);
+      doc.roundedRect(M, y, CW, ph, 8, 8, "FD");
+      stripe(C.lit[colour], M + 11, y + 15, 3, ph - 30);
+      say(name.toUpperCase(), M + 24, y + 25, { size: 11, style: "bold", color: C.white, space: 0.6 });
+      const top = Math.max(1, ...cols.map(c => c.value));
+      const x0 = M + 26, x1 = M + CW - 14, base = y + ph - 26, room = 96;
+      const cw = (x1 - x0) / cols.length, bw = Math.min(24, cw * 0.56);
+      doc.setDrawColor(...C.edge); doc.setLineWidth(0.6); doc.line(x0, base, x1, base);
+      cols.forEach((c, i) => {
+        const cx = x0 + cw * i + cw / 2, h = c.value ? Math.max(2, c.value / top * room) : 0;
+        if (h) {
+          const r = Math.min(3, h / 2);
+          doc.setFillColor(...C.lit[colour]);
+          doc.roundedRect(cx - bw / 2, base - h, bw, h, r, r, "F");
+          doc.rect(cx - bw / 2, base - r, bw, r, "F");
+          say(c.text, cx, base - h - 5, { size: 7.5, style: "bold", color: C.sub, align: "center" });
+        }
+        say(c.label.toUpperCase(), cx, base + 14, { size: 7, style: "bold", color: c.dim ? C.edge : C.detail, align: "center" });
+      });
+      y += ph + 8;
+    },
+    section(name, sub, colour = "teal") {
+      ensure(96); y += 18;
+      stripe(C.lit[colour] || C.lit.slate, M, y - 10, 3, 13);
+      say(name.toUpperCase(), M + 10, y + 1, { size: 12, style: "bold", color: C.ink, space: 0.5 });
+      y += 7;
+      if (sub) {
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8.6); doc.setTextColor(...C.grey);
+        doc.splitTextToSize(latin(sub), CW).forEach(l => { y += 11; doc.text(l, M, y); });
+      }
+      y += 9;
+    },
+    // cols: [label, width, "r" to right-align]; rows of strings, "\n" for a
+    // new line. opts.total: the last row is the total; opts.color(row, i):
+    // "ok", "warn" or "muted"; opts.bold: a column in bold.
+    table(cols, rows, opts = {}) {
+      const xs = [], pad = 6;
+      cols.reduce((x, c) => (xs.push(x), x + c[1]), M);
+      const at = (i) => cols[i][2] ? xs[i] + cols[i][1] - pad : xs[i] + pad;
+      const head = () => {
+        doc.setFont("helvetica", "bold"); doc.setFontSize(6.8);
+        const labels = cols.map(([label, w]) => doc.splitTextToSize(latin(label.toUpperCase()), w - pad * 2));
+        const hh = Math.max(...labels.map(l => l.length)) * 8.5 + 10;
+        doc.setFillColor(...C.ink); doc.roundedRect(M, y, CW, hh, 4, 4, "F"); doc.rect(M, y + hh - 4, CW, 4, "F");
+        doc.setTextColor(...C.sub);
+        labels.forEach((lines, i) => lines.forEach((l, j) => doc.text(l, at(i), y + 12.5 + j * 8.5, cols[i][2] ? { align: "right" } : {})));
+        y += hh;
+      };
+      ensure(48); head();
+      rows.forEach((row, n) => {
+        const total = opts.total && n === rows.length - 1;
+        const style = (i) => total || opts.bold === i ? "bold" : "normal";
+        doc.setFontSize(8.4);
+        const cells = row.map((v, i) => {
+          doc.setFont("helvetica", style(i));
+          return latin(v).split("\n").flatMap(part => doc.splitTextToSize(part || " ", cols[i][1] - pad * 2));
+        });
+        const h = Math.max(...cells.map(c => c.length)) * 10.5 + 8;
+        ensure(h, head);
+        if (total) { doc.setFillColor(...C.total); doc.rect(M, y, CW, h, "F"); }
+        else if (n % 2) { doc.setFillColor(...C.zebra); doc.rect(M, y, CW, h, "F"); }
+        cells.forEach((lines, i) => {
+          const tone = opts.color ? opts.color(row, i) : null;
+          doc.setFont("helvetica", style(i)); doc.setFontSize(8.4); doc.setTextColor(...(C[tone] || C.ink));
+          lines.forEach((l, j) => doc.text(l, at(i), y + 12.5 + j * 10.5, cols[i][2] ? { align: "right" } : {}));
+        });
+        doc.setDrawColor(...C.rule); doc.setLineWidth(0.5); doc.line(M, y + h, M + CW, y + h);
+        y += h;
+      });
+      if (!rows.length) { say(opts.empty || "None.", M + pad, y + 14, { size: 8.6, style: "italic", color: C.grey }); y += 22; }
+      y += 4;
+    },
+    note(text) {
+      y += 10;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...C.grey);
+      doc.splitTextToSize(latin(text), CW).forEach(l => { ensure(12); doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+        doc.setTextColor(...C.grey); doc.text(l, M, y); y += 10.5; });
+    },
+    save(name) {
+      const pages = doc.getNumberOfPages();
+      for (let p = 1; p <= pages; p++) {
+        doc.setPage(p);
+        doc.setDrawColor(...C.rule); doc.setLineWidth(0.6); doc.line(M, H - M + 4, W - M, H - M + 4);
+        say(fit(`${companyLegal()}  ·  ${title} ${period}  ·  ${range}`, CW - 70, 7.2), M, H - M + 16, { size: 7.2, color: C.grey });
+        say(`Page ${p} of ${pages}`, W - M, H - M + 16, { size: 7.2, style: "bold", color: C.ink, align: "right" });
+      }
+      doc.save(name);
+    }
+  };
+}
+
 // An Excel workbook, one sheet per table. Dates go in as real dates.
 function rpXlsx(name, sheets) {
   const book = XLSX.utils.book_new();
@@ -583,6 +1095,8 @@ function rpXlsx(name, sheets) {
 $("admin").addEventListener("change", (event) => {
   const t = event.target;
   if (t.id === "rpAgcoStore") { rpAgcoStore = t.value; return renderRpAgco(); }
+  if (t.id === "rpYtdYear") { rpYtd.year = Number(t.value); return renderRpYtd(); }
+  if (t.id === "rpYtdStore") { rpYtd.store = t.value; return renderRpYtd(); }
   if (t.id === "rpClassYear") { rpClass.year = Number(t.value); return rpDrawClassReport(); }
   if (t.id === "rpClassStore") { rpClass.store = t.value; return rpDrawClassReport(); }
   if (t.id === "rpClassTechs") { rpClass.techs = t.checked; return rpDrawClassReport(); }
@@ -615,7 +1129,8 @@ $("admin").addEventListener("click", (event) => {
   const b = event.target.closest("[data-rp]");
   if (!b) return;
   try {
-    ({ "agco-pdf": rpAgcoPdf, "agco-xlsx": rpAgcoXlsx, "class-pdf": rpClassPdf, "class-xlsx": rpClassXlsx })[b.dataset.rp]();
+    ({ "agco-pdf": rpAgcoPdf, "agco-xlsx": rpAgcoXlsx, "class-pdf": rpClassPdf, "class-xlsx": rpClassXlsx,
+       "ytd-pdf": rpYtdPdf, "ytd-xlsx": rpYtdXlsx })[b.dataset.rp]();
   } catch (e) {
     alert(`That report couldn't be made: ${e.message}`);
   }

@@ -23,7 +23,7 @@
       <p>What the app does, how each screen works, on the phone and on the web page at
   agri-barn.com, who can do what, and how people get in. Written for everyone who uses it, from a
   technician's first sign-in to the owners who run it for their company.</p>
-      <p class="updated">Updated December 4, 2026</p>
+      <p class="updated">Updated December 7, 2026</p>
     </div>
     <nav class="card toc" aria-label="On this page">
       <h2>On this page</h2>
@@ -2489,7 +2489,7 @@
 
   <h3>Reports</h3>
   <p>Under <strong>Reports</strong> on the Training dashboard, each on screen and as a <strong>PDF</strong> or an
-    <strong>Excel</strong> workbook. Both read the same training records as everything else.</p>
+    <strong>Excel</strong> workbook. All three read the same training records as everything else.</p>
   <ul class="plain">
     <li><strong>AGCO Training Hours</strong>, for an AGCO dealer — the dealer metric for the credits report's calendar year: technicians,
       the share with 24+ AGCO hours against the goal, how many more it needs, and the average. Then each location, and every
@@ -2505,6 +2505,19 @@
       and the By class table says how many, so an empty year isn't mistaken for nobody ever. <em>Technicians only</em>
       and the location narrow who's counted. The PDF lists who's showing; the Excel file lists everyone, with whether
       they took them.</li>
+    <li><strong>In-Person Training</strong> — every in-person class completed in a year: this year up to today unless
+      another year is picked, for the whole company or one location. Across the top, the in-person hours (with the same
+      dates a year before), the share of people who took a class, and the average hours per person, per technician, per
+      parts person and per salesperson. The averages count everyone, someone with no class as 0 hours, and the kinds of
+      job are the ones set on Admin → People → Jobs. Then the hours month by month, each location (or, with one location
+      picked, its people and the classes each took), and every in-person class: how many completed it, the hours each,
+      the total and where it came from. Nothing to set up: a class counts as in person when it was completed on the
+      Class Schedule or given by hand, or when it's from the UKG history and its name is a Course Catalog course's or
+      ends in ILT. A name with OLT (online) never counts. Its hours are the record's, else the Course Catalog's; a class
+      with neither shows <em>None</em> and counts as 0, so give it hours in the Course Catalog. Anything on someone's record
+      in those dates that didn't count is under <em>Not counted</em>, with why: a class taught in person counts once it's
+      in the Course Catalog under that name. The PDF is the same report on paper; the Excel file has sheets by location,
+      by class, by person, every completion and what wasn't counted.</li>
   </ul>
   <p>The AGCO hours are always the credits report's own year, because that report carries only the current one.</p>
 

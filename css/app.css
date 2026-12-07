@@ -4388,8 +4388,37 @@ button.cab-goto:hover { background: none; color: #fff; }
 /* Tiles in even rows: all in one, or two by two on a narrow page, never three
    and one left over. --n is how many a page has. */
 .cab-admin .sx-tiles { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); }
+/* Six: three by two on a narrower page. A count set on the tiles' own style
+   would beat these, so six is a class, not --n. */
+.cab-admin .sx-tiles.six { --n: 6; }
 @container (max-width: 1100px) { .cab-admin .sx-tiles.six { --n: 3; } }
-@container (max-width: 720px) { .cab-admin .sx-tiles { --n: 2; } }
+@container (max-width: 720px) { .cab-admin .sx-tiles, .cab-admin .sx-tiles.six { --n: 2; } }
+
+/* In-Person Training (Training dashboard → Reports): the year and location
+   beside the hero's words, the months as lit bars, and dark tables that end
+   on their total. */
+.ytd .sx-hero-text { flex: 1 1 420px; min-width: 0; }
+.ytd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ytd-tools select { width: auto; max-width: 100%; margin: 0; padding: 7px 12px; border-radius: 999px; font-size: 13.5px; }
+.ytd-tools button.pdf { margin: 0; }
+.ytd-chart { height: 180px; }
+.ytd-chart .sx-stack { width: min(64%, 46px); }
+.ytd-chart .sx-col.later small { opacity: .4; }
+.ytd-table tfoot td { border-top: 1px solid rgba(255,255,255,.22); background: #2E373D; color: #fff; font-weight: 700; }
+.ytd-table td.lc-warn { color: var(--lit-amber); font-weight: 600; }
+.ytd-took { white-space: normal; min-width: 260px; }
+.ytd-took span { display: inline-block; margin: 0 12px 3px 0; }
+.ytd-took small, .cab-admin .lc-table .ytd-took small { display: inline; margin: 0; color: var(--cab-detail); white-space: nowrap; }
+.ytd-warn { margin: 12px 0 0; color: var(--lit-amber); }
+.ytd-left summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; cursor: pointer; list-style: none; }
+.ytd-left summary::-webkit-details-marker { display: none; }
+.ytd-left summary::before { content: "▸"; color: var(--accent); transition: transform .15s ease; }
+.ytd-left[open] summary { margin-bottom: 8px; }
+.ytd-left[open] summary::before { transform: rotate(90deg); }
+.ytd-left summary h3 { margin: 0; font: 700 19px var(--font-cab); letter-spacing: .05em; text-transform: uppercase; }
+.ytd-left summary span { color: var(--cab-detail); font: 500 11.5px var(--font-mono); letter-spacing: .06em; }
+.ytd-left summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { .ytd-left summary::before { transition: none; } }
 
 /* Hovering a row in a dark table: the page's own tables turn a hovered row
    almost white (tbody tr:hover, above), which washed out the white text here.

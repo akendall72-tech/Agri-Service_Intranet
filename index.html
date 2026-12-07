@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-04.e29ee31">
+<meta name="app-version" content="2026-12-07.e808ad5">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=77bdd90450">
+<link rel="stylesheet" href="css/app.css?v=e53f67e758">
 </head>
 <body>
 
@@ -156,6 +156,7 @@
       <div class="nav-group">Reports</div>
       <button data-feature="agco" data-tab="rpagco" data-title="AGCO Training Hours"><i data-icon="level"></i><span>AGCO Training Hours</span></button>
       <button data-tab="rpclass" data-title="Class Report"><i data-icon="doc"></i><span>Class Report</span></button>
+      <button data-tab="rpytd" data-title="In-Person Training"><i data-icon="calendarCheck"></i><span>In-Person Training</span></button>
 
       <div class="nav-group" data-feature="agco">Setup</div>
       <button data-feature="agco" data-tab="trainingsettings" data-title="Training settings"><i data-icon="level"></i><span>Settings</span></button>
@@ -253,6 +254,7 @@
     <!-- The Training dashboard's reports: renderReports() -->
     <section id="tab-rpagco" class="hidden"><div id="rpAgco"></div></section>
     <section id="tab-rpclass" class="hidden"><div id="rpClass"></div></section>
+    <section id="tab-rpytd" class="hidden"><div id="rpYtd"></div></section>
 
     <!-- The Location dashboard's front page: drawn by renderLocationOverview -->
     <section id="tab-locationoverview" class="hidden">
@@ -1204,7 +1206,7 @@
      js/core.js has the rest. publish.sh adds ?v= to each, so a changed file is
      fetched fresh and an unchanged one comes from the browser's cache. -->
 <script src="js/core.js?v=7406bfc759"></script>
-<script src="js/shell.js?v=2bb4b9f5a3"></script>
+<script src="js/shell.js?v=d6d7fb356a"></script>
 <script src="js/location-dashboard.js?v=25d8355ec7"></script>
 <script src="js/location-certifications.js?v=b0afb56711"></script>
 <script src="js/my-certifications.js?v=02c9adb47f"></script>
@@ -1252,11 +1254,11 @@
 <script src="js/agco-catalog.js?v=bba7e7a6c2"></script>
 <script src="js/my-classes.js?v=632c8ac9a0"></script>
 <script src="js/online-courses.js?v=b105357fd5"></script>
-<script src="js/training-reports.js?v=ec14c97c80"></script>
+<script src="js/training-reports.js?v=5b897d2a28"></script>
 <script src="js/imports.js?v=ed37d33064"></script>
 <script src="js/company.js?v=9f066d3e62"></script>
 <script src="js/people-list.js?v=aec0cf636d"></script>
-<script src="js/jobs.js?v=60b856d3e1"></script>
+<script src="js/jobs.js?v=1f087300cd"></script>
 <script src="js/join.js?v=9500ee286f"></script>
 <script src="js/platform.js?v=547d880740"></script>
 <script src="js/programs.js?v=517634d21f"></script>
