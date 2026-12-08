@@ -6,7 +6,7 @@
 <!-- As index.html: scripts only from here and the CDN, and the page talks
      only to this site and Supabase. The course inside the frame is its own
      page and isn't bound by this. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://gzmtxsgaulzkghaqyibt.supabase.co; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://gzmtxsgaulzkghaqyibt.supabase.co; frame-src 'self' https://agri-barn.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <style id="topOnly">html { display: none !important; }</style>
 <script>
   // Never inside another site's frame (clickjacking).
@@ -18,6 +18,12 @@
 <!--
   The course player: one online course (SCORM 1.2), full screen, with a thin
   bar above it. Opened from Online Courses on the web page, and inside the app.
+
+  Or a course made on the Training dashboard (0181): its YouTube video, then
+  its test. The questions come without their answers (online_course_test()),
+  the answers so far are saved as the attempt's suspend_data, and the
+  database marks the test (finish_online_course_test()): the page never
+  knows the right answers and can't write a pass.
 
   course.html?c=<course id>
 
@@ -38,6 +44,7 @@
 <style>
   :root { --red: #CC0033; --ink: #1E1E1E; --bar: #23292E; --bar-2: #2B343A; --sub: #A3AEB5; --ok: #45FF62; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; background: #111417; color: #fff;
     font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; }
@@ -65,6 +72,50 @@
   .spinner { width: 34px; height: 34px; margin: 0 auto 14px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2);
     border-top-color: #fff; animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* A course made here: the video, then the test. */
+  .built { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 18px 16px calc(40px + env(safe-area-inset-bottom, 0px)); }
+  .built-in { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
+  .video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
+  .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  .elsewhere { margin: -10px 0 0; font-size: 13px; color: var(--sub); }
+  .elsewhere a { color: var(--sub); }
+  .desc { margin: 0; color: #DDE3E7; max-width: 65ch; }
+  .panel { padding: 16px 18px; border-radius: 12px; background: var(--bar); border: 1px solid rgba(255,255,255,.08); }
+  .panel h2 { margin: 0 0 4px; font: 700 19px/1.2 "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+  .panel > p { margin: 0; color: var(--sub); }
+  .qs { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; counter-reset: q; }
+  .q { counter-increment: q; padding: 14px 14px 12px; border-radius: 10px; background: var(--bar-2); border: 1px solid transparent; }
+  .q fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .q legend { padding: 0; font-weight: 600; font-size: 16px; line-height: 1.4; }
+  .q legend::before { content: counter(q) ". "; color: var(--sub); }
+  .q .hint { margin: 4px 0 0; color: var(--sub); font-size: 13px; }
+  .choices { display: grid; gap: 6px; margin-top: 10px; }
+  .choice { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 8px; cursor: pointer;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); }
+  .choice:hover { background: rgba(255,255,255,.08); }
+  .choice input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--red); }
+  .choice:has(input:checked) { border-color: rgba(255,255,255,.45); background: rgba(255,255,255,.1); }
+  .choice:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  .q.missed { border-color: #E8A317; }
+  .q .tag { display: inline-block; margin-top: 8px; padding: 2px 9px; border-radius: 99px; background: rgba(232,163,23,.18);
+    color: #FFC857; font-size: 12.5px; font-weight: 600; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 16px; }
+  .go { padding: 11px 20px; border-radius: 10px; border: 0; background: var(--red); color: #fff; font-size: 15px; font-weight: 600;
+    font-family: inherit; cursor: pointer; }
+  .go:hover { filter: brightness(1.1); }
+  .go:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .go[disabled] { opacity: .55; cursor: default; filter: none; }
+  .actions small { color: var(--sub); }
+  .result { padding: 16px 18px; border-radius: 12px; border: 1px solid; }
+  .result b { display: block; font-size: 19px; margin-bottom: 4px; }
+  .result p { margin: 0; }
+  .result.ok { border-color: rgba(69,255,98,.5); background: rgba(69,255,98,.08); }
+  .result.ok b { color: var(--ok); }
+  .result.no { border-color: rgba(232,163,23,.6); background: rgba(232,163,23,.08); }
+  .result.no b { color: #FFC857; }
+  .result .go { margin-top: 12px; }
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 </style>
 </head>
@@ -179,6 +230,10 @@ async function start() {
   const { data: v } = await db.from("online_course_versions").select("*").eq("course_id", courseId).eq("version", attempt.version).maybeSingle();
   if (!v) return show("This version of the course is gone", "Ask the training department to reset your attempt.");
   version = v;
+  if (course.kind === "built") {
+    $("note").hidden = true;
+    return built.open();
+  }
   scorm.load(attempt);
   stateLine();
 
@@ -335,7 +390,7 @@ const scorm = (() => {
 
   let saving = Promise.resolve();
   function save(final) {
-    if (!attempt) return saving;
+    if (!attempt || isBuilt()) return saving;
     dirty = false;
     const body = row();
     // A finished session's time is counted once: the next starts from here.
@@ -358,7 +413,7 @@ const scorm = (() => {
 
   // Leaving the page: the last progress, sent so it still goes if the page closes.
   async function saveOnExit() {
-    if (!attempt) return;
+    if (!attempt || isBuilt()) return;
     const token = await currentToken();
     const body = JSON.stringify(row());
     try {
@@ -373,6 +428,7 @@ const scorm = (() => {
 window.API = scorm.api;
 
 function stateLine(saved) {
+  if (isBuilt()) return built.line(saved);
   const s = scorm.status();
   const passed = attempt && attempt.completed_at;
   $("state").className = passed ? "ok" : "";
@@ -381,6 +437,173 @@ function stateLine(saved) {
     : s === "failed" ? "Not passed this time. Close and open it again to retake it."
     : saved ? `Saved ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Your place is saved as you go";
 }
+
+// ---- a course made here (0181) ---------------------------------------------------------------
+//
+// The video, then the test. Questions and their choices are shuffled the same
+// way every time for one attempt (seeded by its id), so coming back to it
+// finds them where they were. Answers so far are saved as you go; the result
+// is the database's.
+const isBuilt = () => !!course && course.kind === "built";
+
+// The video plays in course-video.html, from this site: in the app this page
+// is the app's own (agricourse://), which YouTube won't play for.
+const VIDEO_PAGE = /^https?:$/.test(location.protocol) ? new URL("course-video.html", location.href).href
+  : "https://agri-barn.com/course-video.html";
+
+const built = (() => {
+  let questions = [], answers = {}, base = 0, opened = Date.now(), timer = null, dirty = false, done = null, sending = false;
+
+  async function open() {
+    base = attempt.total_seconds || 0;
+    try { answers = JSON.parse(attempt.suspend_data || "{}").answers || {}; } catch (e) { answers = {}; }
+    if (version.question_count) {
+      const { data, error } = await db.rpc("online_course_test", { attempt: attempt.id });
+      if (error) return show("The test couldn't be opened", error.message);
+      questions = arrange(data || []);
+    }
+    draw();
+    line();
+  }
+
+  // The same order every time for this attempt.
+  function arrange(list) {
+    let h = 2166136261;
+    for (const ch of attempt.id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+    const next = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+    const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    return shuffle(list.slice()).map(q => ({ ...q, choices: q.kind === "truefalse" ? q.choices : shuffle(q.choices.slice()) }));
+  }
+
+  function draw() {
+    const id = version.youtube_id;
+    const mark = Number(version.mastery_score ?? 80);
+    const box = document.createElement("div");
+    box.className = "built";
+    box.id = "built";
+    box.innerHTML = `<div class="built-in">
+      ${id ? `<div class="video"><iframe src="${VIDEO_PAGE}?v=${encodeURIComponent(id)}"
+          title="${esc(course.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
+          referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+        <p class="elsewhere">Not playing? <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Watch it on YouTube</a>, then come back ${questions.length ? "for the test" : "and press Done"}.</p>` : ""}
+      ${course.description ? `<p class="desc">${esc(course.description)}</p>` : ""}
+      <div id="result" hidden></div>
+      <section class="panel" aria-labelledby="testTitle">
+        ${questions.length ? `<h2 id="testTitle">Test</h2>
+          <p>${questions.length} question${questions.length === 1 ? "" : "s"}. You need ${mark}% to pass. Your answers are saved as you go.</p>
+          <ol class="qs">${questions.map(q => `<li class="q" data-q="${esc(q.id)}"><fieldset>
+              <legend>${esc(q.prompt)}</legend>
+              ${q.kind === "many" ? `<p class="hint">Select all that apply</p>` : ""}
+              <div class="choices">${q.choices.map(ch => `<label class="choice">
+                  <input type="${q.kind === "many" ? "checkbox" : "radio"}" name="q-${esc(q.id)}" value="${esc(ch.id)}"${
+                    (answers[q.id] || []).includes(ch.id) ? " checked" : ""}>
+                  <span>${esc(ch.text)}</span></label>`).join("")}</div>
+            </fieldset></li>`).join("")}</ol>
+          <div class="actions"><button type="button" class="go" id="submitTest">Submit my answers</button><small id="answered"></small></div>`
+        : `<h2 id="testTitle">When you've watched it</h2>
+          <p>There's no test. Press Done once you've watched the video, and it's on your record.</p>
+          <div class="actions"><button type="button" class="go" id="submitTest">Done</button></div>`}
+      </section>
+    </div>`;
+    $("main").appendChild(box);
+    box.addEventListener("change", (event) => {
+      const q = event.target.closest("[data-q]");
+      if (!q || done) return;
+      answers[q.dataset.q] = [...q.querySelectorAll("input:checked")].map(i => i.value);
+      dirty = true;
+      counted();
+      clearTimeout(timer);
+      timer = setTimeout(save, 1200);
+    });
+    $("submitTest").addEventListener("click", submit);
+    counted();
+  }
+
+  function counted() {
+    const n = questions.filter(q => (answers[q.id] || []).length).length;
+    if ($("answered") && questions.length) $("answered").textContent = `${n} of ${questions.length} answered`;
+  }
+
+  // Their answers so far: theirs to save, and nothing else.
+  async function save() {
+    clearTimeout(timer);
+    if (!attempt || done || !dirty) return;
+    dirty = false;
+    const { error } = await db.from("online_course_attempts").update({ suspend_data: JSON.stringify({ answers }),
+      status: "incomplete", total_seconds: seconds() }).eq("id", attempt.id);
+    if (error) { dirty = true; $("state").className = ""; $("state").textContent = "Not saved — check your signal. It tries again."; return; }
+    line(true);
+  }
+  const seconds = () => base + Math.round((Date.now() - opened) / 1000);
+
+  function saveOnExit() {
+    if (!attempt || done || !dirty) return;
+    currentToken().then(token => {
+      try {
+        fetch(`${SUPABASE_URL}/rest/v1/online_course_attempts?id=eq.${attempt.id}`, { method: "PATCH", keepalive: true,
+          body: JSON.stringify({ suspend_data: JSON.stringify({ answers }), status: "incomplete", total_seconds: seconds() }),
+          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=minimal" } });
+      } catch (e) {}
+    });
+  }
+
+  async function submit() {
+    if (sending || done) return;
+    const blank = questions.filter(q => !(answers[q.id] || []).length).length;
+    if (blank && !confirm(`${blank} question${blank === 1 ? " has" : "s have"} no answer yet, and ${blank === 1 ? "it counts" : "they count"} as wrong. Submit anyway?`)) return;
+    sending = true;
+    const button = $("submitTest");
+    button.disabled = true;
+    button.textContent = questions.length ? "Marking…" : "Saving…";
+    await save();
+    const { data, error } = await db.rpc("finish_online_course_test", { attempt: attempt.id, answers });
+    sending = false;
+    if (error) {
+      button.disabled = false;
+      button.textContent = questions.length ? "Submit my answers" : "Done";
+      return alert(/finished/i.test(error.message) ? error.message : `Not sent: ${error.message}. Check your signal and try again.`);
+    }
+    done = data;
+    attempt.status = data.status;
+    attempt.completed_at = data.completed_at;
+    shown();
+    line();
+    if (native) native.postMessage({ type: "saved", status: attempt.status, completed: !!attempt.completed_at });
+  }
+
+  // The result above the test, the questions missed marked, nothing more to change.
+  function shown() {
+    const r = done, box = $("result");
+    const tally = r.total ? `${r.score} of ${r.total} right (${Math.round(r.percent)}%).` : "";
+    box.className = `result ${r.status === "failed" ? "no" : "ok"}`;
+    box.innerHTML = r.status === "failed"
+      ? `<b>Not passed this time</b><p>${tally} You need ${Number(r.pass_mark)}%. The questions marked below weren't right.</p>
+         <button type="button" class="go" id="again">Take the test again</button>`
+      : `<b>${r.status === "completed" ? "Done" : "Passed"}</b><p>${tally} It's on your record.</p>`;
+    box.hidden = false;
+    document.querySelectorAll("#built input").forEach(i => { i.disabled = true; });
+    for (const q of document.querySelectorAll("#built [data-q]")) {
+      if ((r.missed || []).includes(q.dataset.q)) {
+        q.classList.add("missed");
+        q.querySelector("fieldset").insertAdjacentHTML("beforeend", `<span class="tag">Not right</span>`);
+      }
+    }
+    $("submitTest").closest(".actions").hidden = true;
+    if ($("again")) $("again").addEventListener("click", () => location.reload());
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function line(saved) {
+    const passed = attempt && attempt.completed_at;
+    $("state").className = passed ? "ok" : "";
+    $("state").textContent = passed
+      ? `${attempt.status === "completed" ? "Done" : "Passed"} ${new Date(attempt.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} — it's on your record`
+      : attempt && attempt.status === "failed" ? "Not passed this time. Take the test again when you're ready."
+      : saved ? `Saved ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Your answers are saved as you go";
+  }
+
+  return { open, save, saveOnExit, line };
+})();
 
 // ---- time in SCORM's formats -------------------------------------------------------------
 function clock(total) {
@@ -394,19 +617,21 @@ function seconds(text) {
 
 // ---- leaving -------------------------------------------------------------------------------
 $("close").addEventListener("click", async () => {
-  await scorm.save(true);
+  await (isBuilt() ? built.save() : scorm.save(true));
   if (native) return native.postMessage({ type: "close" });
   if (history.length > 1 && document.referrer.startsWith(location.origin)) history.back();
   else location.href = "index.html";
 });
-addEventListener("pagehide", () => scorm.saveOnExit());
+addEventListener("pagehide", () => isBuilt() ? built.saveOnExit() : scorm.saveOnExit());
 
 // Watching a course is using the site: the web page signs an idle owner or
 // admin out after 30 minutes (index.html), and a long video shouldn't do it.
 setInterval(() => {
   if (document.visibilityState === "visible") { try { localStorage.setItem("agri.lastActive", String(Date.now())); } catch (e) {} }
 }, 60000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") scorm.saveOnExit(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") isBuilt() ? built.saveOnExit() : scorm.saveOnExit();
+});
 
 start().catch((e) => show("The course couldn't be opened", e.message || String(e)));
 </script>

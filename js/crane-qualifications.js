@@ -13,7 +13,8 @@
 // location answers to is named at the top, to be added there.
 
 const CQ_SOON_DAYS = 60;
-let cqQuery = "", cqFilter = "taken", cqPlace = "all", cqTechs = false;
+// cqJobs: the kinds of job ticked (jobPicksHtml); none is everyone.
+let cqQuery = "", cqFilter = "taken", cqPlace = "all", cqJobs = [];
 let cqSort = { key: "status", dir: 1 };
 
 // What each row needs, worked out once a draw.
@@ -70,12 +71,12 @@ function cqSorted(rows) {
   return rows.sort((a, b) => by(a, b) * cqSort.dir);
 }
 
-// What the search, the location and the technicians box leave, before the
+// What the search, the location and the job ticks leave, before the
 // status filter: what the filters count.
 function cqNarrowed(rows) {
   const words = cqQuery.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(x => (cqPlace === "all" || (cqPlace === "none" ? !x.loc : x.loc === cqPlace))
-    && (!cqTechs || x.r.is_technician)
+    && jobPicked(x.r, cqJobs)
     && words.every(w => `${x.name} ${x.place} ${x.r.store || ""} ${x.job} ${x.r.email || ""}`.toLowerCase().includes(w)));
 }
 
@@ -99,6 +100,9 @@ function renderCraneQuals() {
   const head = (key, label) => `<th scope="col" aria-sort="${cqSort.key === key ? (cqSort.dir > 0 ? "ascending" : "descending") : "none"}">
     <button type="button" class="cq-sort${cqSort.key === key ? " on" : ""}" data-cq-sort="${key}">${label}<span aria-hidden="true">${arrow(key)}</span></button></th>`;
   const count = (state) => all.filter(x => x.state === state).length;
+  // Who hasn't taken it: the jobs ticked, else technicians, as it always said.
+  const notTakenKinds = cqJobs.length ? cqJobs : ["technician"];
+  const notTakenNoun = jobPickNoun(notTakenKinds);
 
   box.innerHTML = `<div class="card cq">
     <h2>Crane qualifications</h2>
@@ -109,7 +113,8 @@ function renderCraneQuals() {
       <div><b>${count("qualified") + count("expiring")}</b><span>Qualified</span></div>
       <div class="warn"><b>${count("expiring")}</b><span>Expiring in ${CQ_SOON_DAYS} days</span></div>
       <div class="bad"><b>${count("expired") + count("removed")}</b><span>Expired or removed</span></div>
-      <div class="quiet"><b>${all.filter(x => x.r.is_technician && x.state === "none").length}</b><span>Technicians who haven't taken it</span></div>
+      <div class="quiet"><b>${all.filter(x => jobPicked(x.r, notTakenKinds) && x.state === "none").length}</b><span>${
+        esc(notTakenNoun[0].toUpperCase() + notTakenNoun.slice(1))} who haven't taken it</span></div>
     </div>
     ${unmatched.length ? `<p class="cq-unmatched">${icon("warning", 15)}<span>UKG lists ${unmatched.map(s =>
       `<b>${esc(s)}</b> (${all.filter(x => !x.loc && (x.r.store || "(blank)") === s).length})`).join(", ")} as a location, and no location here
@@ -122,7 +127,7 @@ function renderCraneQuals() {
         ${placesHere.map(id => `<option value="${esc(id)}"${cqPlace === id ? " selected" : ""}>${esc(locations[id] || id)}</option>`).join("")}
         ${unmatched.length ? `<option value="none"${cqPlace === "none" ? " selected" : ""}>No matching location</option>` : ""}
       </select>
-      <label class="check"><input id="cqTechs" type="checkbox"${cqTechs ? " checked" : ""}> Technicians only</label>
+      ${jobPicksHtml("cq", cqJobs)}
       <button type="button" class="ghost" data-cq-csv>${icon("doc", 15)} Download spreadsheet</button>
       <span class="msg" role="status"></span>
     </div>
@@ -171,7 +176,10 @@ $("admin").addEventListener("input", (event) => {
 });
 $("admin").addEventListener("change", (event) => {
   if (event.target.id === "cqPlace") { cqPlace = event.target.value; renderCraneQuals(); }
-  if (event.target.id === "cqTechs") { cqTechs = event.target.checked; renderCraneQuals(); }
+  if (event.target.dataset && event.target.dataset.jobPick === "cq") {
+    cqJobs = jobPickToggle(cqJobs, event.target.value, event.target.checked);
+    renderCraneQuals();
+  }
 });
 $("admin").addEventListener("click", (event) => {
   const sort = event.target.closest("[data-cq-sort]");

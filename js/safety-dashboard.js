@@ -693,14 +693,16 @@ const reqKinds = {
 // The people on a list who don't hold it today.
 const reqNotMet = (kind) => reqKinds[kind].rows.filter(r => !reqKinds[kind].status(r).met);
 
-// The Safety Manager's boxes (0155): every technician, or every parts person,
-// required by their job. The database keeps each list to them: anyone who
-// gets the job is on it at once, anyone who leaves it comes off, and people
-// added by hand stay whatever their job. What counts as which is the Jobs
-// page's (0150), as jobKind() says it.
+// The Safety Manager's boxes (0155): every technician, every parts person or
+// (0180) every salesperson, required by their job. The database keeps each
+// list to them: anyone who gets the job is on it at once, anyone who leaves it
+// comes off, and people added by hand stay whatever their job. What counts as
+// which is the Jobs page's (0150), as each record is marked (jobKindOf()).
 let reqJobKinds = [], reqJobKindsError = null;
-const REQ_JOBS = [{ job: "technician", label: "Every technician", one: "technician", many: "technicians" },
-  { job: "parts", label: "Every parts person", one: "parts person", many: "parts people" }];
+const REQ_JOBS = [{ job: "technician", label: "Every technician", one: "technician", many: "technicians", as: "a technician" },
+  { job: "parts", label: "Every parts person", one: "parts person", many: "parts people", as: "a parts person" },
+  { job: "sales", label: "Every salesperson", one: "salesperson", many: "salespeople", as: "a salesperson" }];
+const reqJobOf = (kind) => REQ_JOBS.find(j => j.job === kind) || { label: "its box", as: "their job" };
 
 async function loadRequiredKinds() {
   const { data, error } = await db.from("required_operator_kinds").select("list,kind,set_by_name,set_at");
@@ -718,10 +720,10 @@ function reqJobsHtml(kind, canChange) {
   return `<div class="reqjobs">
     <h3>Required by job</h3>
     <p class="note">Tick one and everyone with that job is required: now, and whenever someone new gets it. Whoever moves to another
-      job comes off. What counts as a technician or a parts person is set on Admin → People → Jobs.</p>
+      job comes off. What counts as a technician, a parts person or a salesperson is set on Admin → People → Jobs.</p>
     <div class="reqjobs-boxes">${REQ_JOBS.map(j => {
       const ticked = reqJobTicked(kind, j.job);
-      const n = tsPeople.filter(p => jobKind(p.job) === j.job).length;
+      const n = tsPeople.filter(p => jobKindOf(p) === j.job).length;
       const on = k.rows.filter(r => r.auto_kind === j.job).length;
       return `<label class="reqjob${ticked ? " on" : ""}">
         <input type="checkbox" data-req-job="${j.job}"${ticked ? " checked" : ""}${canChange ? "" : " disabled"}>
@@ -843,7 +845,7 @@ function renderRequired(kind) {
       <thead><tr><th>Name</th><th>Location</th><th>Status</th><th>Why</th>${canChange ? "<th></th>" : ""}</tr></thead>
       <tbody>${shown.map(x => `<tr>
         <td><b>${esc(x.name)}</b><div class="note" style="font-size:12px">${x.r.auto_kind
-          ? `Required as ${x.r.auto_kind === "technician" ? "a technician" : "a parts person"}` : `Added by ${esc(x.r.required_by_name || "the Safety Manager")}`}${
+          ? `Required as ${reqJobOf(x.r.auto_kind).as}` : `Added by ${esc(x.r.required_by_name || "the Safety Manager")}`}${
           x.r.required_at ? `, ${esc(fmtDate(String(x.r.required_at).slice(0, 10)))}` : ""}</div></td>
         <td>${esc(x.store)}</td>
         <td><span class="badge ${tone(x.st.tone)}">${esc(x.st.label)}</span>${
@@ -851,7 +853,7 @@ function renderRequired(kind) {
         <td>${canChange ? `<input data-req-note="${esc(x.r.person_key)}" value="${esc(x.r.note || "")}" maxlength="300"
               placeholder="${k.placeholder}" aria-label="Why ${esc(x.name)} is required" style="margin:0;min-width:160px">` : esc(x.r.note || "—")}</td>
         ${canChange ? `<td style="text-align:right">${x.r.auto_kind
-          ? `<span class="reqjob-tag" title="On the list because of their job. Untick ${x.r.auto_kind === "technician" ? "Every technician" : "Every parts person"}, or change what their job counts as on Jobs, to take them off.">By job</span>`
+          ? `<span class="reqjob-tag" title="On the list because of their job. Untick ${reqJobOf(x.r.auto_kind).label}, or change what their job counts as on Jobs, to take them off.">By job</span>`
           : `<button type="button" class="ghost" data-req-remove="${esc(x.r.person_key)}">Remove</button>`}</td>` : ""}
       </tr>`).join("")}</tbody></table></div>` : ""}`;
 }
@@ -888,7 +890,9 @@ $("admin").addEventListener("change", async (event) => {
       : await db.from("required_operator_kinds").delete().eq("list", kind).eq("kind", job);
     if (error && !(on && /duplicate/i.test(error.message))) {
       box.checked = !on; box.disabled = false;
-      return alert(/row-level security/i.test(error.message) ? "Only the Safety Manager changes this." : `Not saved: ${error.message}`);
+      return alert(/row-level security/i.test(error.message) ? "Only the Safety Manager changes this."
+        : /check constraint/i.test(error.message) ? "Run migration 0180_job_kind_on_records.sql in the SQL editor first."
+        : `Not saved: ${error.message}`);
     }
     const [rows] = await Promise.all([db.from(k.table).select("*").order("name"), loadRequiredKinds()]);
     if (!rows.error) k.rows = rows.data || [];

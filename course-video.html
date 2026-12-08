@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing but a YouTube player, so nothing to load but YouTube's frame. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Course video · Agri-Barn</title>
+<!--
+  The video of a course made here (0181), for course.html to frame:
+  course-video.html?v=<YouTube video id>
+
+  It's its own page so YouTube always sees this site as where it's playing.
+  YouTube won't play (Error 153) for a page with no web address of its own,
+  and in the app course.html is the app's (agricourse://course/), so the
+  player there frames this page from agri-barn.com and this page frames
+  YouTube. Installed apps fetch course.html from the site, so this reaches
+  them without an app build.
+
+  Published beside course.html by publish.sh.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  p { margin: 0; padding: 16px; color: #ccc; font: 15px/1.4 -apple-system, system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<script>
+  (function () {
+    var id = new URLSearchParams(location.search).get("v") || "";
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) {
+      var note = document.createElement("p");
+      note.textContent = "There's no video here.";
+      document.body.appendChild(note);
+      return;
+    }
+    var frame = document.createElement("iframe");
+    frame.src = "https://www.youtube-nocookie.com/embed/" + id + "?rel=0&playsinline=1";
+    frame.title = "Course video";
+    frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    document.body.appendChild(frame);
+  })();
+</script>
+</body>
+</html>

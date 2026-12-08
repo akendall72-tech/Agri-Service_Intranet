@@ -13,7 +13,8 @@
 let epaCerts = [], epaError = null, epaNotSetUp = false;
 // Uploads waiting for the Training Manager, oldest first (0154).
 let epaUploads = [];
-let epaView = { who: "techs", show: "all", q: "" };
+// jobs: the kinds of job ticked (jobPicksHtml); none is everyone.
+let epaView = { jobs: ["technician"], show: "all", q: "" };
 // The person being ticked off or changed, by their record's key.
 let epaEditing = null;
 
@@ -42,11 +43,11 @@ function renderEpa609() {
     box.innerHTML = `<div class="card"><p class="error">Run migration 0126_epa_609.sql in the SQL editor, then reload this page.</p></div>`;
     return;
   }
-  const techs = tsPeople.filter(p => p.is_technician);
-  const certifiedTechs = techs.filter(epaCertFor).length;
+  const picked = tsPeople.filter(p => jobPicked(p, epaView.jobs));
+  const certifiedPicked = picked.filter(epaCertFor).length;
   const noPicture = epaCerts.filter(c => !c.photo_path).length;
   const words = epaView.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const people = (epaView.who === "techs" ? techs : tsPeople)
+  const people = picked
     .map(p => ({ p, c: epaCertFor(p) }))
     .filter(({ c }) => epaView.show === "all" || (epaView.show === "yes" ? c : epaView.show === "no" ? !c : c && !c.photo_path))
     .filter(({ p }) => words.every(w => `${epaName(p)} ${p.store || ""} ${p.job || ""} ${p.employee_number || ""}`.toLowerCase().includes(w)))
@@ -60,10 +61,10 @@ function renderEpa609() {
       <h2>EPA 609 certifications</h2>
       <p class="note">Who's EPA 609 certified, ticked off here with a picture of their certificate. It goes on their training record at once,
         for Training Status, the dashboard and the reports. ${manager ? "" : "Only the Training Manager ticks people off."}</p>
-      <p class="epa-sum"><b>${certifiedTechs} of ${techs.length} technicians</b> certified${noPicture
+      <p class="epa-sum"><b>${certifiedPicked} of ${picked.length} ${esc(jobPickNoun(epaView.jobs))}</b> certified${noPicture
         ? ` · <button type="button" class="linkish" data-epa-show="nopic">${noPicture} without a picture yet</button>` : ""}</p>
       <div class="row epa-filters">
-        ${chip("who", "techs", "Technicians")}${chip("who", "all", "Everyone")}
+        ${jobPicksHtml("epa", epaView.jobs)}
         <span class="epa-gap"></span>
         ${chip("show", "all", "All")}${chip("show", "yes", "Certified")}${chip("show", "no", "Not yet")}${chip("show", "nopic", "No picture")}
         <input id="epaSearch" type="text" enterkeyhint="search" autocomplete="off" placeholder="Search by name, location or job"
@@ -188,10 +189,14 @@ document.addEventListener("input", (event) => {
   again.setSelectionRange(at, at);
 });
 
+document.addEventListener("change", (event) => {
+  if (!event.target.dataset || event.target.dataset.jobPick !== "epa") return;
+  epaView.jobs = jobPickToggle(epaView.jobs, event.target.value, event.target.checked);
+  renderEpa609();
+});
+
 document.addEventListener("click", async (event) => {
   const t = event.target;
-  const who = t.closest("[data-epa-who]");
-  if (who) { epaView.who = who.dataset.epaWho; return renderEpa609(); }
   const show = t.closest("[data-epa-show]");
   if (show) { epaView.show = show.dataset.epaShow; return renderEpa609(); }
   const edit = t.closest("[data-epa-edit]");

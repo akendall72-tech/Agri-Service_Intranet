@@ -4,7 +4,8 @@
 // sales, or everyone else. Technicians are who the dealer metric, Training
 // Status, the Location Dashboard, the AGCO maps, the Mock Schedule and the
 // reports count, so every technician's title has to count as one; parts and
-// sales are kept for what comes later.
+// sales are picked out by the reports' ticks, the Safety Manager's Required by
+// job boxes and In-Person Training's averages (0180 marks each record).
 //
 // A title nobody has set is guessed from its words. The database decides who's
 // marked a technician (job_kind_for() in 0150, on every save of someone's job,
@@ -16,8 +17,8 @@ let jobKinds = [], jobKindsError = null, jobsQuery = "", jobsFilter = "all", job
 
 const JOB_KINDS = [
   { id: "technician", label: "Technician", plural: "Technicians", colour: "teal", what: "Counted by the dealer metric and Training Status" },
-  { id: "parts", label: "Parts", plural: "Parts", colour: "amber", what: "For what comes later" },
-  { id: "sales", label: "Sales", plural: "Sales", colour: "violet", what: "For what comes later" },
+  { id: "parts", label: "Parts", plural: "Parts", colour: "amber", what: "Picked out on the reports and the Safety Manager's lists" },
+  { id: "sales", label: "Sales", plural: "Sales", colour: "violet", what: "Picked out on the reports and the Safety Manager's lists" },
   { id: "other", label: "Everyone else", plural: "Everyone else", colour: "steel", what: "Not counted as any of these" },
 ];
 
@@ -39,6 +40,42 @@ function jobKind(job) {
   const set = jobKinds.find(k => k.job_key === jobKey(job));
   return set ? set.kind : jobKindGuess(job);
 }
+
+// ---- Who a report counts, by kind of job --------------------------------------------------
+//
+// Where a report had a "Technicians only" box, it now ticks any of
+// technicians, parts and sales; none ticked is everyone. Each training record
+// says what its job counts as (job_kind, 0180, marked by the database as
+// is_technician is). Before 0180 was run, the map here stands in.
+const JOB_PICKS = ["technician", "parts", "sales"];
+const JOB_PICK_NOUN = { technician: "technicians", parts: "parts people", sales: "salespeople" };
+
+// A Training Status record, as it comes from the database or from tsModel().
+function jobKindOf(p) {
+  const marked = p.jobKind || p.job_kind;
+  if (marked) return marked;
+  if (p.isTech ?? p.is_technician) return "technician";
+  const kind = jobKind(p.job);
+  return kind === "technician" ? "other" : kind;
+}
+const jobPicked = (p, picks) => !picks.length || picks.includes(jobKindOf(p));
+
+// "technicians", "parts people and salespeople", or "people" with none ticked.
+function jobPickNoun(picks) {
+  const words = JOB_PICKS.filter(k => picks.includes(k)).map(k => JOB_PICK_NOUN[k]);
+  return !words.length ? "people" : words.length === 1 ? words[0]
+    : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+// The ticks, for a report's controls. `name` says whose they are, for the
+// report's own change handler: data-job-pick="<name>", value the kind.
+function jobPicksHtml(name, picks) {
+  return `<span class="job-picks" role="group" aria-label="Only these jobs"><span>Only</span>${JOB_PICKS.map(k =>
+    `<label class="check"><input type="checkbox" data-job-pick="${esc(name)}" value="${k}"${picks.includes(k) ? " checked" : ""}>
+      ${esc(JOB_KINDS.find(x => x.id === k).plural)}</label>`).join("")}</span>`;
+}
+// A tick put in or taken out: the new list, in the usual order.
+const jobPickToggle = (picks, kind, on) => JOB_PICKS.filter(k => k === kind ? on : picks.includes(k));
 
 // Owners keep it; admins read it too, so a program's job kinds are the company's own on the Location Dashboard.
 async function loadJobKinds() {
@@ -131,7 +168,8 @@ function renderJobs() {
       <dl class="cab-rules">
         <div><dt>Technicians</dt><dd>Counted by the dealer metric, Training Status, the Location Dashboard and the reports. A title
           set to <b>Technician</b> counts, whatever its words; one set to anything else doesn't, even with Technician in it.</dd></div>
-        <div><dt>Parts and sales</dt><dd>Recorded now, for the pages that will count them later. Nothing counts them yet.</dd></div>
+        <div><dt>Parts and sales</dt><dd>Picked out on the reports (the <b>Parts</b> and <b>Sales</b> ticks), the Safety Manager's
+          Required by job boxes and In-Person Training's averages, on the web page and in the app.</dd></div>
         <div><dt>A new title</dt><dd>Arrives with the next All employees upload or Microsoft sync, guessed from its words. It shows
           under <b>Not set yet</b> until someone sets it.</dd></div>
         <div><dt>Skills</dt><dd>Keeps its own list of who's on each Skill Stack, added by location admins. This page doesn't change it.</dd></div>

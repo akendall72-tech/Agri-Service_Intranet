@@ -24,7 +24,8 @@
 // are the credits report's own year: that report only carries the current one.
 
 let rpAgcoStore = "all";
-let rpClass = { picked: [], search: "", kind: "calendar", year: null, techs: true, store: "all", show: "any" };
+// jobs: the kinds of job ticked (jobPicksHtml); none is everyone.
+let rpClass = { picked: [], search: "", kind: "calendar", year: null, jobs: ["technician"], store: "all", show: "any" };
 
 const rpJob = (p) => (p.job || "").replace(/^\d+\s*-\s*/, "");
 const rpPct = (n, d) => d ? Math.round(n / d * 1000) / 10 : 0;
@@ -210,9 +211,10 @@ const rpOutsideText = (o) => `${o.when} · ${newsDate(o.completed)}`;
 
 function rpClassModel() {
   const m = tsModel(), per = rpPeriod(), picked = rpClass.picked;
-  const stores = [...new Set((rpClass.techs ? m.techs : m.people).map(p => p.store))].sort(rpStoreOrder);
+  const theJobs = m.people.filter(p => jobPicked(p, rpClass.jobs));
+  const stores = [...new Set(theJobs.map(p => p.store))].sort(rpStoreOrder);
   if (rpClass.store !== "all" && !stores.includes(rpClass.store)) rpClass.store = "all";
-  const pool = (rpClass.techs ? m.techs : m.people).filter(p => rpClass.store === "all" || p.store === rpClass.store);
+  const pool = theJobs.filter(p => rpClass.store === "all" || p.store === rpClass.store);
   const rows = pool.map(p => {
     const done = picked.map(c => rpDone(p, c, per));
     const outside = picked.map((c, i) => done[i] ? null : rpOutside(p, c, per));
@@ -235,7 +237,7 @@ function rpClassModel() {
   const show = rpShowNow(picked.length), k = picked.length;
   const shown = rows.filter(r => ({ any: r.n > 0, all: r.n === k, short: r.n < k, none: r.n === 0, everyone: true })[show]);
   return { m, per, picked, pool, rows, perClass, allN, anyN, noneN, byStore, shown, show, stores,
-    noun: rpClass.techs ? "technicians" : "people" };
+    noun: jobPickNoun(rpClass.jobs) };
 }
 
 // Who the list shows, and what each choice is called. With one class, at
@@ -309,7 +311,7 @@ function rpDrawClassReport() {
         rpClass.kind === "fiscal" ? `Apr ${y} – Mar ${y + 1}` : y}</option>`).join("")}</select>
       <select id="rpClassStore" aria-label="Location"><option value="all">Every location</option>${r.stores.map(s =>
         `<option${s === rpClass.store ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
-      <label class="check" style="margin:0"><input type="checkbox" id="rpClassTechs"${rpClass.techs ? " checked" : ""}> Technicians only</label>
+      ${jobPicksHtml("rpClass", rpClass.jobs)}
     </div>`;
   if (!k) {
     host.innerHTML = `<div class="card rp"><h2>Class Report</h2>${controls}
@@ -560,8 +562,8 @@ function rpYtdModel() {
   const { taken, skipped } = rpYtdTake(pool, per.start, per.end, by);
   // The same dates a year before, for the hours tile.
   const before = rpYtdTake(pool, `${per.year - 1}-01-01`, `${per.year - 1}${per.end.slice(4)}`, by).taken;
-  // Technicians are who Training Status counts; parts and sales are the Jobs map's.
-  const kindOf = (p) => p.isTech ? "technician" : (k => k === "technician" ? "other" : k)(jobKind(p.job));
+  // Each record's kind of job, as the database marked it (0180).
+  const kindOf = jobKindOf;
   const mine = new Map();
   taken.forEach(t => { if (!mine.has(t.p.key)) mine.set(t.p.key, []); mine.get(t.p.key).push(t); });
   const hoursOf = (p) => (mine.get(p.key) || []).reduce((s, t) => s + t.hours, 0);
@@ -1099,7 +1101,7 @@ $("admin").addEventListener("change", (event) => {
   if (t.id === "rpYtdStore") { rpYtd.store = t.value; return renderRpYtd(); }
   if (t.id === "rpClassYear") { rpClass.year = Number(t.value); return rpDrawClassReport(); }
   if (t.id === "rpClassStore") { rpClass.store = t.value; return rpDrawClassReport(); }
-  if (t.id === "rpClassTechs") { rpClass.techs = t.checked; return rpDrawClassReport(); }
+  if (t.dataset && t.dataset.jobPick === "rpClass") { rpClass.jobs = jobPickToggle(rpClass.jobs, t.value, t.checked); return rpDrawClassReport(); }
   if (t.dataset && t.dataset.rpClass !== undefined) {
     const name = t.dataset.rpClass;
     rpClass.picked = t.checked ? rpClass.picked.concat(rpClass.picked.includes(name) ? [] : [name]) : rpClass.picked.filter(c => c !== name);
@@ -1166,7 +1168,7 @@ function crCourseList(courses) {
 
 function crReport(model) {
   const { pool, taken, shown } = crList(model);
-  const noun = crState.techs ? "technicians" : "people";
+  const noun = jobPickNoun(crState.jobs);
   const share = pool.length ? taken / pool.length : 0;
   const filterLabel = CR_FILTERS.find(f => f[0] === crState.filter)[1];
   const exported = tsSources && tsSources.history && tsSources.history.exported;
@@ -1182,7 +1184,7 @@ function crReport(model) {
     <div class="row cr-controls">
       <div class="chips" style="margin:0">${CR_FILTERS.map(([id, label]) =>
         `<button type="button" class="chip${crState.filter === id ? " on" : ""}" data-cr-filter="${id}">${label}</button>`).join("")}</div>
-      <label class="check" style="margin:0"><input type="checkbox" id="crTechs"${crState.techs ? " checked" : ""}> Technicians only</label>
+      ${jobPicksHtml("cr", crState.jobs)}
       <button type="button" class="pdf" data-cr-pdf style="margin-left:auto">Download this list as a PDF</button>
     </div>
     <p class="section-title" style="margin:16px 2px 8px">${shown.length} ${shown.length === 1 ? "person" : "people"} · ${filterLabel.toLowerCase()}</p>
@@ -1195,7 +1197,7 @@ function crReport(model) {
       }).join("")}</tbody></table></div>`
       : `<p class="note">${crState.filter === "notTaken" ? "Everyone has taken it." : "Nobody here."}</p>`}
     <p class="note" style="margin:14px 0 0">The PDF is what you're looking at now: ${filterLabel.toLowerCase()}${
-      crState.techs ? ", technicians only" : ""}.${exported ? ` From the course history exported ${esc(exported.replace(" MDT", ""))}.` : ""}</p>
+      crState.jobs.length ? `, ${jobPickNoun(crState.jobs)} only` : ""}.${exported ? ` From the course history exported ${esc(exported.replace(" MDT", ""))}.` : ""}</p>
   </div>`;
 }
 
@@ -1223,7 +1225,10 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("change", (event) => {
-  if (event.target.id === "crTechs") { crState.techs = event.target.checked; crRedraw(); }
+  if (event.target.dataset && event.target.dataset.jobPick === "cr") {
+    crState.jobs = jobPickToggle(crState.jobs, event.target.value, event.target.checked);
+    crRedraw();
+  }
   if (event.target.id === "evalAccept") {
     const agree = document.querySelector("[data-eval-agree]");
     if (agree) agree.disabled = !event.target.checked;
@@ -1246,7 +1251,7 @@ function downloadCourseReportPDF() {
   const course = crState.course;
   if (!course) return;
   const { pool, taken, shown } = crList(model);
-  const noun = crState.techs ? "technicians" : "people";
+  const noun = jobPickNoun(crState.jobs);
   const filterLabel = CR_FILTERS.find(f => f[0] === crState.filter)[1];
   const scope = isOwner() ? "All locations"
     : (myLocationNames().join(", ") || (model.stores[0]) || "Your location");
@@ -1290,7 +1295,7 @@ function downloadCourseReportPDF() {
   write("COURSE REPORT", MARGIN + 8, y + 5, { size: 14, style: "bold", color: [255, 255, 255] });
   y += 30;
   y += write(course, MARGIN, y, { size: 13, style: "bold", width: WIDTH }) + 4;
-  write([filterLabel, crState.techs ? "technicians only" : "everyone", scope].join(" · "), MARGIN, y,
+  write([filterLabel, crState.jobs.length ? `${jobPickNoun(crState.jobs)} only` : "everyone", scope].join(" · "), MARGIN, y,
     { size: 9, color: GREY });
   y += 23;
 

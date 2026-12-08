@@ -422,7 +422,8 @@ function tsModel(rows = tsPeople) {
   const people = rows.map(r => ({
     key: r.person_key, number: r.employee_number || "", email: r.email || "", first: r.first_name, last: r.last_name,
     name: `${r.first_name} ${r.last_name}`.trim(), job: r.job, store: r.store || "No store",
-    isTech: r.is_technician, hours: r.agco_hours === null || r.agco_hours === undefined ? null : Number(r.agco_hours),
+    // Technician, parts, sales or other, as the database marked it (0180).
+    isTech: r.is_technician, jobKind: r.job_kind || null, hours: r.agco_hours === null || r.agco_hours === undefined ? null : Number(r.agco_hours),
     // "Met" is worked out here rather than read from agco_met, which was
     // decided at upload time against whatever the requirement was then.
     // Otherwise changing the hours would move every label and none of the
@@ -1044,7 +1045,8 @@ function tsMine() {
 // which is only as good as the last upload. The foot of the page says when
 // that was.
 
-let crState = { course: null, search: "", filter: "notTaken", techs: false };
+// jobs: the kinds of job ticked (jobPicksHtml); none is everyone.
+let crState = { course: null, search: "", filter: "notTaken", jobs: [] };
 
 const CR_FILTERS = [["notTaken", "Not taken"], ["taken", "Taken"], ["all", "Everyone"]];
 
@@ -1068,7 +1070,7 @@ function crCourses(model) {
 
 // Who's on the list, by location then surname, and how many have taken it.
 function crList(model) {
-  const pool = crState.techs ? model.techs : model.people;
+  const pool = model.people.filter(p => jobPicked(p, crState.jobs));
   const course = crState.course;
   const taken = pool.filter(p => crCompletion(p, course));
   const shown = crState.filter === "notTaken" ? pool.filter(p => !crCompletion(p, course))

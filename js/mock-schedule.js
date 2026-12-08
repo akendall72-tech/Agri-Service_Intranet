@@ -684,7 +684,7 @@ function renderMockEditor() {
             <select id="msAddShop" aria-label="Location"><option value="">Every location</option>${shops.map(s =>
               `<option${s === mockAddView.shop ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
             <select id="msAddWho" aria-label="Who to show">${[["short", "Technicians short of the hours"], ["techs", "Every technician"],
-              ["everyone", "Everyone"]].map(([v, label]) => `<option value="${v}"${mockAddView.who === v ? " selected" : ""}>${label}</option>`).join("")}</select>
+              ["parts", "Every parts person"], ["sales", "Every salesperson"], ["everyone", "Everyone"]].map(([v, label]) => `<option value="${v}"${mockAddView.who === v ? " selected" : ""}>${label}</option>`).join("")}</select>
           </div>
           <ul class="ms-people ms-cands" id="msCands"></ul>
         </div>
@@ -758,7 +758,10 @@ function renderMockRoster() {
 
   const words = mockAddView.search.toLowerCase().split(/\s+/).filter(Boolean);
   const taken = new Set(c.people || []);
-  const pool = mockAddView.who === "everyone" ? mockEveryone().map(p => by.get(p.person_key) || { p, other: true }) : s.people;
+  // Parts and sales people (0180) aren't counted toward the hours, as anyone else who isn't a technician.
+  const job = ["parts", "sales"].includes(mockAddView.who) ? mockAddView.who : null;
+  const pool = mockAddView.who === "everyone" || job
+    ? mockEveryone().filter(p => !job || jobKindOf(p) === job).map(p => by.get(p.person_key) || { p, other: true }) : s.people;
   const cands = pool.filter(x => !taken.has(x.p.person_key)
     && (!mockAddView.shop || x.p.store === mockAddView.shop)
     && (mockAddView.who !== "short" || !x.met)
@@ -770,7 +773,8 @@ function renderMockRoster() {
         : `<span class="ms-hrs ${x.met ? "ok" : "short"}">${msNum(x.total)}${hours && mockCounts(c) ? ` → ${msNum(x.total + hours)}` : ""} h</span>`}
       <button type="button" data-ms-add="${esc(x.p.person_key)}">Add</button></li>`).join("")
       + (cands.length > 1 ? `<li class="ms-none"><button type="button" class="ghost" data-ms-act="add-all">Add all ${cands.length}</button></li>` : "")
-    : `<li class="ms-none">${(mockAddView.who === "everyone" ? tsPeople.length : s.total) ? "Nobody else matches."
+    : `<li class="ms-none">${(mockAddView.who === "everyone" || job ? pool.length : s.total) ? "Nobody else matches."
+      : job ? `No ${JOB_PICK_NOUN[job]} on Training Status yet.`
       : mockAddView.who === "everyone" ? "Nobody on Training Status yet." : "No technicians on Training Status yet."}</li>`;
 }
 
