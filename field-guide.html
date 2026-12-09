@@ -1007,11 +1007,12 @@
 
   <h3>Lift plans</h3>
   <ol class="steps">
-    <li>Fill out the plan: crane and configuration, load weight and how it was
-      determined, the rigging, the pre-lift inspection checklist, hazards and
+    <li>Fill out the plan: what the weights are in, the crane and its capacity, the load weight
+      and how it was determined, the rigging, the pre-lift inspection checklist, hazards and
       lift path, and a <strong>picture of the lift</strong> — up to four photos
       of the load and rigging as set up, taken or chosen from the library. Each
-      is shrunk before it's saved, so it sends on one bar.</li>
+      is shrunk before it's saved, so it sends on one bar. The <strong>Summary</strong> after the
+      rigging adds it up as you go.</li>
     <li>Submit it. It goes to the administrators at your location, who get a
       notification. They can see whose it is and when it came in.</li>
     <li>They approve it (asked once more first, since it can't be undone), or
@@ -1032,21 +1033,54 @@
     private storage, not on the public site. Any plan can be saved as a PDF, photos included, from
     the app or the web page.</p>
   <p><strong>On the web page too.</strong> <em>New Lift Plan</em> at the top of the Crane Center
-    opens the same form, all on one page: the same fields in the same order, the same four things
-    required (job description, crane type, load weight and total weight), and up to four photos
-    chosen from the computer, shrunk the same way. The <strong>% of capacity</strong> is worked out as
-    you type, with the same warning from 80% and over 100%. A plan you've started waits while you
+    opens the same form, all on one page: the same fields in the same order, the same things
+    required (job description, crane type and load weight), and up to four photos
+    chosen from the computer, shrunk the same way. The Summary is worked out as
+    you type, with the same warnings from 80% and over 100%. A plan you've started waits while you
     look at other pages: the card says <em>Continue your lift plan</em>. Click any plan to open it —
     everything on it, the photos larger, and the PDF. An admin approves it there or uses
     <em>Request changes</em> to send it back with a note; a plan of yours that came back has
     <em>Edit &amp; resubmit</em>. A plan written on the web page shows in the app, and one from the
     app shows on the web page.</p>
-  <p><strong>Crane capacity at this radius / config is a number of pounds</strong>, on the web page now
-    and in the app from the next build (28). The % of capacity is worked out from it. It used to be
-    words, and every digit was read as one figure, so "5 ton (10,000 lbs)" read as 510,000 and the
-    lift looked like 1% of capacity. An older plan with its capacity in words now shows no % at all,
-    and says why, rather than a wrong one. If one comes back for changes, the old words show under
-    the box until a number replaces them.</p>
+  <p>The form is in the Cab look since 8 Dec 2026, a slate card for each part as the Centers have
+    (the app from its next build).</p>
+  <div class="plate">
+    <h4>The lift plan, part by part</h4>
+    <dl>
+    <dt>Weights in</dt>
+    <dd>Under Job information: <strong>LBS</strong>, <strong>Tons</strong> (2,000 lbs),
+      <strong>Kg</strong> or <strong>Metric tons</strong> (1,000 kg). Every weight box on the plan says
+      it right after the number. Pick it first, then type in it: changing it changes what the boxes
+      are in, not the numbers in them. Whatever it says, the plan keeps its weights in pounds too,
+      so older builds of the app read it right.</dd>
+    <dt>Crane type &amp; capacity</dt>
+    <dd>A <strong>bridge crane</strong> asks only its rated capacity (the nameplate), which is the
+      crane's capacity for the Summary: no truck details, radius or capacity at a radius. A
+      <strong>truck crane</strong> asks its details, the working radius and boom angle, and its
+      <strong>capacity at this radius</strong> from the load chart, which is what the Summary checks
+      the lift against.</dd>
+    <dt>Load weight</dt>
+    <dd>The load and how its weight was found. <strong>Other</strong> is ticked with the rest and asks
+      where the weight came from, when it wasn't any of them. There's no total box any more: the total
+      is worked out in the Summary.</dd>
+    <dt>Rigging</dt>
+    <dd>Each item has a <strong>Weight (each)</strong> beside its rated WLL: what one of it weighs.
+      The Summary multiplies it by the Qty (a blank Qty counts as one) and adds the rigging to the load.</dd>
+    <dt>Summary</dt>
+    <dd>The load, the rigging and the <strong>total weight</strong>, then a meter for the
+      <strong>crane's capacity</strong> and one for the <strong>rigging's capacity</strong>: the
+      lowest rated WLL of any item, the weakest link. Each says how much of it the lift uses, green
+      under 80%, amber from 80% and red over 100%, with a warning above the Submit button and at the
+      top of the plan once it's sent. The same Summary is on the plan, its PDF and the plan's card in
+      the list (which says the rigging's share when it's 80% or more).</dd>
+    </dl>
+  </div>
+  <p><strong>Capacities are numbers.</strong> Each capacity and rated WLL is typed as one number in
+    the plan's unit, and the Summary works from it. They used to be words, and every digit was read as
+    one figure, so "5 ton (10,000 lbs)" read as 510,000 and the lift looked like 1% of capacity. An
+    older plan with its capacity in words shows no % at all, and says why, rather than a wrong one. If
+    one comes back for changes, the old words show under the box until a number replaces them, and if
+    its typed total differed from the worked-out one, the Summary says so.</p>
 
   <h3>Safety Center</h3>
   <p>The Safety Desk and its monthly Safety Brief, the Safety Report form for an incident, near

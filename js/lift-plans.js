@@ -54,12 +54,28 @@ const planLabel = (plan) => STATUS_LABELS[plan.status] || "—";
 
 // The form as it is now (LiftPlan.currentFormVersion). Version 2 dropped the
 // below-the-hook device and hitch type fields and added the picture of the
-// lift; version 3 takes the crane's capacity at this configuration in pounds.
-const LP_FORM_VERSION = 3;
+// lift; version 3 took the crane's capacity at this configuration in pounds;
+// version 4 keeps a weight unit (0182), takes the rated capacity and each
+// rigging item's rated WLL and weight as numbers, works out the total weight
+// (the load and the rigging), and takes a bridge crane's nameplate as its
+// capacity.
+const LP_FORM_VERSION = 4;
 // LiftPlan.maxPhotos, and what the database allows.
 const LP_MAX_PHOTOS = 4;
 
-// ---- figures -----------------------------------------------------------------
+// ---- weights -------------------------------------------------------------------
+//
+// A plan is written in one unit, picked under Job information, and every
+// weight box on it is in that unit. What's kept is always pounds (0182), so a
+// build from before reads every plan right; the unit is what it's shown in.
+// LiftPlan.WeightUnit in the app is the same four. Change both or neither.
+const LP_UNITS = {
+  lbs: { label: "LBS", short: "lbs", pounds: 1, places: 1 },
+  tons: { label: "Tons (2,000 lbs)", short: "tons", pounds: 2000, places: 3 },
+  kg: { label: "Kg", short: "kg", pounds: 2.20462262185, places: 1 },
+  t: { label: "Metric tons (1,000 kg)", short: "t", pounds: 2204.62262185, places: 3 }
+};
+const lpUnit = (key) => LP_UNITS[key] || LP_UNITS.lbs;
 
 // A number of pounds as someone wrote it: "4000", "4,000" or "4,000 lbs".
 // One number, and no words but lb, lbs or pounds: "5 ton", "about 3,000",
@@ -78,8 +94,50 @@ function lpPounds(text) {
   return ["", "lb", "lbs", "pound", "pounds"].includes(words) ? Number(numbers[0]) : null;
 }
 
-// How a capacity is kept on the plan, as the app keeps it: "4,000 lbs".
+// A number as it's typed in a weight box: "4000", "4,000" or "2.5". The unit
+// is beside the box, so nothing else. LiftPlan.number(in:) in the app.
+function lpNumber(text) {
+  const plain = String(text ?? "").trim().replace(/(?<=[0-9]),(?=[0-9]{3}(?![0-9]))/g, "");
+  return /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(plain) ? Number(plain) : null;
+}
+
+// How many of a rigging item: the one number in its Qty box, else one.
+// LiftPlan.count(in:) in the app.
+function lpQty(text) {
+  const numbers = String(text ?? "").match(/[0-9]+(?:\.[0-9]+)?/g) || [];
+  return numbers.length === 1 ? Number(numbers[0]) : 1;
+}
+
+// How a weight is kept in words on the plan, as the app keeps it: "4,000 lbs".
 const lpPoundsText = (n) => `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} lbs`;
+
+// A figure with no more decimals than it needs, US style: 4,000 and 2.5.
+const lpFigure = (n, places) => Number(n).toLocaleString("en-US", { maximumFractionDigits: places });
+const lpNum = (n) => n == null || n === "" || !Number.isFinite(Number(n)) ? null : Number(n);
+
+// A weight kept in pounds, shown in a plan's unit: "2.5 tons", "1,134 kg".
+function lpWeight(pounds, unit) {
+  if (lpNum(pounds) == null) return "";
+  const u = lpUnit(unit);
+  return `${lpFigure(lpNum(pounds) / u.pounds, u.places)} ${u.short}`;
+}
+// A weight kept in words, in a plan's unit when it's a number of pounds, and
+// as written when it isn't ("5 ton", from before form version 4).
+function lpWeightText(text, unit) {
+  const pounds = lpPounds(text);
+  return pounds == null ? String(text ?? "").trim() : lpWeight(pounds, unit);
+}
+// A weight kept in pounds as it goes back into a box, in the plan's unit.
+const lpBoxValue = (pounds, unit) => lpNum(pounds) == null ? ""
+  : lpFigure(lpNum(pounds) / lpUnit(unit).pounds, lpUnit(unit).places + 1);
+// What's in a weight box, in pounds, or null when it isn't a number.
+const lpToPounds = (text, unit) => { const n = lpNumber(text); return n == null ? null : n * lpUnit(unit).pounds; };
+// A box as it was filled in from the plan (text, unit, pounds, and the words
+// saved), so one nobody has touched keeps the plan's own figure: a 2.5 lb
+// shackle shown as 0.0013 tons would otherwise come back as 2.6 lbs.
+const lpShown = (text, unit, pounds, saved = "") => ({ text: String(text), unit, pounds: lpNum(pounds), saved: String(saved ?? "").trim() });
+const lpUntouched = (text, unit, shown) => !!shown && shown.unit === unit && String(text).trim() === shown.text.trim();
+const lpBoxPounds = (text, unit, shown) => lpUntouched(text, unit, shown) ? shown.pounds : lpToPounds(text, unit);
 
 // The share of the crane's capacity a lift uses, worked out rather than typed:
 // the one figure on the form where a slip is most likely to hurt someone. As
@@ -100,12 +158,122 @@ const lpPercentUnknown = (plan) => lpPlanPercent(plan) == null && plan.total_wei
 // already wrong, and there's still time to change the set-up at 80.
 const lpLevel = (percent) => percent == null || percent < 80 ? "normal" : percent <= 100 ? "caution" : "over";
 
-const lpLbs = (n) => n == null || n === "" ? "" : `${Math.round(Number(n)).toLocaleString("en-US")} lbs`;
 const lpWhen = (iso) => iso ? new Date(iso).toLocaleString("en-US",
   { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 const lpSummary = (plan) => String(plan.job_description || "").trim() || String(plan.location || "").trim() || "Untitled lift";
 const lpTint = { submitted: "amber", changes_requested: "red", approved: "deep" };
 const lpLevelTint = { normal: "green", caution: "amber", over: "red" };
+
+// ---- the Summary -----------------------------------------------------------------
+//
+// The weights, the crane's capacity and the rigging's, and how much of each
+// the lift uses: from the form as it's filled in, or a plan as it was saved.
+// The total weight is the load and the rigging (each item's weight times its
+// Qty). The rigging's capacity is its weakest item, the lowest rated WLL, as
+// chosen on 8 Dec 2026: on the safe side, though a two-leg bridle reads
+// as if one sling held it all. Only plans from form version 4 check the
+// rigging; older ones were written without it. LiftPlan works it out the same.
+function lpFigures({ unit, load, rows, total, crane, craneWhat, rigging }) {
+  const riggingWeight = rows.reduce((sum, r) => sum + (r.weight == null ? 0 : r.weight * r.qty), 0);
+  const weight = total !== undefined ? total : load == null ? null : load + riggingWeight;
+  const weakest = rigging
+    ? rows.filter(r => r.wll != null && r.wll > 0).reduce((low, r) => !low || r.wll < low.wll ? r : low, null) : null;
+  const share = (capacity) => weight == null || capacity == null || capacity <= 0 ? null : weight / capacity * 100;
+  return { unit, load, riggingWeight, weighed: rows.some(r => r.weight != null), total: weight, crane, craneWhat,
+    cranePct: share(crane), weakest, rigPct: weakest ? share(weakest.wll) : null, rigging };
+}
+
+const lpRigName = (r, i) => String(r.item || "").trim() || `item ${i + 1}`;
+
+// From the form, as it's being filled in.
+function lpDraftFigures(d) {
+  const v = d.values, unit = v.weight_unit;
+  const rows = d.rigging.map((r, i) => ({ name: lpRigName(r, i), wll: lpBoxPounds(r.wll, unit, r.shown.wll),
+    weight: lpBoxPounds(r.weight, unit, r.shown.weight), qty: lpQty(r.qty) }));
+  const crane = v.crane_type === "bridge" ? lpBoxPounds(v.rated_capacity, unit, d.shown.rated_capacity)
+    : v.crane_type === "truck" ? lpBoxPounds(v.capacity_at_config, unit, d.shown.capacity_at_config) : null;
+  return lpFigures({ unit, load: lpBoxPounds(v.load_weight, unit, d.shown.load_weight), rows, crane,
+    craneWhat: v.crane_type === "bridge" ? "rated" : "radius", rigging: true });
+}
+
+// From a plan as it was saved. A bridge crane's capacity at this radius is its
+// nameplate from form version 4, so the one column serves every plan.
+function lpPlanFigures(plan) {
+  const v4 = (plan.form_version || 0) >= 4;
+  const rows = (plan.rigging || []).map((r, i) => ({ name: lpRigName(r, i), wll: lpPounds(r.wll),
+    weight: lpNum(r.weight), qty: lpQty(r.qty) }));
+  return lpFigures({ unit: plan.weight_unit, load: lpNum(plan.load_weight), rows, total: lpNum(plan.total_weight),
+    crane: lpPounds(plan.capacity_at_config),
+    craneWhat: !v4 ? "config" : plan.crane_type === "bridge" ? "rated" : "radius", rigging: v4 });
+}
+
+const LP_CRANE_WHAT = {
+  rated: ["The nameplate: a bridge crane's capacity.", "the crane's rated capacity"],
+  radius: ["At this radius, from the load chart.", "the crane's capacity at this radius"],
+  config: ["At this radius / configuration.", "the crane capacity given for this configuration"]
+};
+
+function lpMeterHtml(title, capacity, pct, about, empty) {
+  if (pct == null) {
+    return `<div class="lp-meter empty"><div class="lp-meter-top"><span>${esc(title)}</span><b>${esc(capacity || "—")}</b></div>
+      <p class="lp-hint">${esc(empty)}</p></div>`;
+  }
+  return `<div class="lp-meter" style="${lit(lpLevelTint[lpLevel(pct)])}">
+    <div class="lp-meter-top"><span>${esc(title)}</span><b>${esc(capacity)}</b></div>
+    <div class="lp-gauge-bar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i><s></s></div>
+    <div class="lp-meter-foot"><span class="lp-hint">${esc(about)}</span><em>${Math.round(pct)}%</em></div>
+  </div>`;
+}
+
+// The Summary card's insides. `forming`: on the form, where what's missing is
+// said as what to fill in.
+function lpSummaryHtml(f, forming, craneType) {
+  const w = (pounds) => lpWeight(pounds, f.unit) || "—";
+  const tiles = f.rigging
+    ? `<div class="lp-sum-tiles"><div><span>Load</span><b>${w(f.load)}</b></div>
+        <div><span>Rigging</span><b>${f.weighed ? w(f.riggingWeight) : "—"}</b></div>
+        <div class="total"><span>Total weight</span><b>${w(f.total)}</b></div></div>`
+    : `<div class="lp-sum-tiles two"><div><span>Load</span><b>${w(f.load)}</b></div>
+        <div class="total"><span>Total weight</span><b>${w(f.total)}</b></div></div>`;
+  const craneEmpty = !forming
+    ? (f.crane == null ? "No crane capacity was given as a number of pounds, so this wasn't worked out." : "No total weight.")
+    : !craneType ? "Pick the crane type above, then put in its capacity."
+    : f.crane == null ? (craneType === "bridge" ? "Put in the crane's rated capacity, above, to see how much of it this lift uses."
+      : "Put in the crane's capacity at this radius, above, to see how much of it this lift uses.")
+    : "Put in the load weight to see how much of the crane's capacity this lift uses.";
+  const crane = lpMeterHtml("Crane capacity", f.crane == null ? "" : w(f.crane), f.cranePct,
+    (LP_CRANE_WHAT[f.craneWhat] || LP_CRANE_WHAT.config)[0], craneEmpty);
+  const rigEmpty = !f.weakest ? (forming ? "Put in each rigging item's rated WLL to check the rigging's capacity."
+    : "No rated WLL was given as a number, so this wasn't worked out.") : "Put in the load weight to check the rigging's capacity.";
+  const rig = f.rigging ? lpMeterHtml("Rigging capacity", f.weakest ? w(f.weakest.wll) : "", f.rigPct,
+    f.weakest ? `The weakest item: ${f.weakest.name}.` : "", rigEmpty) : "";
+  return tiles + `<div class="lp-meters${f.rigging ? "" : " one"}">${crane}${rig}</div>`
+    + `<p class="lp-hint lp-sum-note">Caution from 80% of either capacity.${f.rigging
+      ? " The total is the load and the rigging; the rigging's capacity is its lowest rated WLL." : ""}</p>`;
+}
+
+// Warns from 80% of the crane's capacity or the rigging's: a calculated
+// figure, not an engineering control, but the number on a plan where a
+// mistake is most likely to hurt someone.
+function lpWarningsHtml(f, reading) {
+  const alert = (level, title, words) => `<div class="crane-alert lp-warn ${level === "over" ? "removed" : "caution"}">${warnIcon}<div>
+    <b>${esc(title)}</b><p>${esc(words)}</p></div></div>`;
+  const after = (level) => reading ? "" : level === "over" ? " Check the figures before submitting."
+    : " Re-check the weight and the set-up before going ahead.";
+  const out = [];
+  const crane = lpLevel(f.cranePct), rig = lpLevel(f.rigPct);
+  const what = (LP_CRANE_WHAT[f.craneWhat] || LP_CRANE_WHAT.config)[1];
+  if (crane !== "normal") {
+    out.push(alert(crane, crane === "over" ? "Over the crane's capacity" : "Over 80% of the crane's capacity",
+      (crane === "over" ? `The total weight is more than ${what}.` : `This lift uses ${Math.round(f.cranePct)}% of ${what}.`) + after(crane)));
+  }
+  if (rig !== "normal" && f.weakest) {
+    const which = `the rated WLL of the ${f.weakest.name} (${lpWeight(f.weakest.wll, f.unit)}), the weakest item in the rigging`;
+    out.push(alert(rig, rig === "over" ? "Over the rigging's capacity" : "Over 80% of the rigging's capacity",
+      (rig === "over" ? `The total weight is more than ${which}.` : `This lift uses ${Math.round(f.rigPct)}% of ${which}.`) + after(rig)));
+  }
+  return out.join("");
+}
 
 // The database says no in plain words for the rules that matter; say them as
 // the app does (LiftPlanStore.message).
@@ -193,7 +361,7 @@ const lpImg = (path) => lpPhotoUrls[path]
 function planRow(plan) {
   const own = plan.created_by === me.id;
   const photos = (plan.photo_paths || []).length;
-  const pct = lpPlanPercent(plan);
+  const f = lpPlanFigures(plan), pct = f.cranePct, rig = lpLevel(f.rigPct);
 
   return `<div class="plan-card ${esc(plan.status || "")}">
     <button type="button" class="plan-main" data-lp-open="${esc(plan.id)}">
@@ -203,7 +371,8 @@ function planRow(plan) {
         <span>${icon("calendar", 13)}${fmtDate((plan.lift_date || "").slice(0, 10))}</span>
         <span>${icon("pin", 13)}${esc(plan.location || "No site")}</span>
         ${own ? "" : `<span>${icon("person", 13)}${esc(plan.created_by_name || "Unknown")}</span>`}
-        ${pct == null ? "" : `<span class="lp-pct ${lpLevel(pct)}">${Math.round(pct)}% of capacity</span>`}
+        ${pct == null ? "" : `<span class="lp-pct ${lpLevel(pct)}">${Math.round(pct)}% of the crane</span>`}
+        ${rig === "normal" ? "" : `<span class="lp-pct ${rig}">${Math.round(f.rigPct)}% of the rigging</span>`}
         ${photos ? `<span>${icon("camera", 13)}${photos} photo${photos === 1 ? "" : "s"}</span>` : ""}
       </span>
       ${plan.review_note ? `<span class="plan-note"><b>Note</b>${esc(plan.review_note)}</span>` : ""}
@@ -245,10 +414,13 @@ function liftPlanView() {
   // As the app: an admin acts on a plan until it's approved, never their own.
   const canReview = isAdmin() && !approved && !own;
   const canEdit = own && plan.status === "changes_requested";
-  const pct = lpPlanPercent(plan);
-  const level = lpLevel(pct);
+  const v4 = (plan.form_version || 0) >= 4;
+  const unit = plan.weight_unit;
+  const f = lpPlanFigures(plan);
   const reviewer = plan.reviewed_by && people.find(p => p.id === plan.reviewed_by);
-  const rigging = (plan.rigging || []).filter(r => ["item", "type", "size", "wll", "qty", "angle"].some(k => String(r[k] || "").trim()));
+  const rigging = (plan.rigging || []).filter(r => ["item", "type", "size", "wll", "qty", "angle"].some(k => String(r[k] || "").trim())
+    || lpNum(r.weight) != null);
+  const weighed = rigging.some(r => lpNum(r.weight) != null);
   const inspection = plan.inspection || {};
   const photos = plan.photo_paths || [];
   const notice = lpNotice;
@@ -259,8 +431,11 @@ function liftPlanView() {
     ? `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>` : "";
   const check = (label, on) => `<li class="${on ? "on" : ""}"><span class="lp-tick" role="img" aria-label="${on ? "Done" : "Not done"}">${
     on ? icon("checkCircle", 17) : ""}</span><span>${esc(label)}</span></li>`;
-  const section = (iconName, title, body) => `<section class="card lp-sec"><h2>${icon(iconName, 17)}${title}</h2>${
-    body.replace(/<dl>\s*<\/dl>/g, "").trim() || `<p class="note">Nothing filled in.</p>`}</section>`;
+  const section = (iconName, title, body, extra = "") => `<section class="lp-sec${extra}" style="${lit("steel")}"><h2>${icon(iconName, 17)}${title}</h2>${
+    body.replace(/<dl>\s*<\/dl>/g, "").trim() || `<p class="lp-hint">Nothing filled in.</p>`}</section>`;
+  const pctTile = (pct) => pct == null ? "—" : `${Math.round(pct)}%`;
+  const methods = (plan.weight_methods || []).map(m => WEIGHT_METHODS[m] || m)
+    .concat(v4 && String(plan.weight_source || "").trim() ? ["Other"] : []);
 
   return hero(lpSummary(plan), ["Lift plan", fmtDate((plan.lift_date || "").slice(0, 10)), plan.location].filter(Boolean).join(" · "))
     + `<div class="lp-detail">
@@ -276,11 +451,12 @@ function liftPlanView() {
 
       <div class="st-facts lp-facts">
         <div style="${lit("slate")}"><b>${esc(plan.crane_type === "truck" ? "Truck crane" : plan.crane_type === "bridge" ? "Bridge crane" : "—")}</b><span>Crane</span></div>
-        <div style="${lit("steel")}"><b>${esc(lpLbs(plan.total_weight) || "—")}</b><span>Total weight</span></div>
-        <div style="${lit("steel")}"><b>${esc(String(plan.capacity_at_config || "").trim() || "—")}</b><span>Capacity at config</span></div>
-        <div style="${lit(pct == null ? "steel" : lpLevelTint[level])}"><b>${pct == null ? "—" : `${Math.round(pct)}%`}</b><span>Of capacity</span></div>
+        <div style="${lit("steel")}"><b>${esc(lpWeight(f.total, unit) || "—")}</b><span>Total weight</span></div>
+        <div style="${lit(f.cranePct == null ? "steel" : lpLevelTint[lpLevel(f.cranePct)])}"><b>${pctTile(f.cranePct)}</b><span>Of crane capacity</span></div>
+        ${v4 ? `<div style="${lit(f.rigPct == null ? "steel" : lpLevelTint[lpLevel(f.rigPct)])}"><b>${pctTile(f.rigPct)}</b><span>Of rigging capacity</span></div>`
+          : `<div style="${lit("steel")}"><b>${esc(lpWeightText(plan.capacity_at_config, unit) || "—")}</b><span>Capacity at config</span></div>`}
       </div>
-      ${lpWarningHtml(pct, true)}
+      ${lpWarningsHtml(f, true)}
 
       <div class="lp-sections">
         ${section("doc", "Job information", `<dl>
@@ -288,14 +464,16 @@ function liftPlanView() {
           ${row("Location / facility", plan.location)}
           ${row("Job / task", plan.job_description)}
           ${row("Rigger-in-charge", plan.rigger_in_charge)}
-          ${row("Signal person", plan.signal_person)}</dl>`)}
+          ${row("Signal person", plan.signal_person)}
+          ${v4 ? row("Weights in", lpUnit(unit).label) : ""}</dl>`)}
 
         ${section("rigging", "Crane type &amp; capacity", `<dl>
           ${row("Crane type", CRANE_TYPES[plan.crane_type] || "")}
-          ${row("Rated capacity", plan.rated_capacity)}
+          ${row("Rated capacity", lpWeightText(plan.rated_capacity, unit))}
           ${row("Truck details", plan.truck_details)}
           ${row("Working radius", plan.working_radius)}
-          ${row("Capacity at this radius / config", plan.capacity_at_config)}</dl>
+          ${v4 && plan.crane_type === "bridge" ? ""
+            : row(v4 ? "Capacity at this radius" : "Capacity at this radius / config", lpWeightText(plan.capacity_at_config, unit))}</dl>
           <ul class="lp-checks">
           ${check("Centre of gravity confirmed", plan.center_of_gravity_confirmed)}
           ${check("Within rated capacity", plan.within_rated_capacity)}
@@ -303,19 +481,20 @@ function liftPlanView() {
 
         ${section("box", "Load weight", `<dl>
           ${row("Load description", plan.load_description)}
-          ${row("Load weight", lpLbs(plan.load_weight))}
-          ${row("Weight determined by", (plan.weight_methods || []).map(m => WEIGHT_METHODS[m] || m).join(", "))}
-          ${row("Source / reference", plan.weight_source)}
-          ${row("Total weight", lpLbs(plan.total_weight))}
-          ${pct == null ? "" : `<div><dt>% of capacity</dt><dd class="lp-pct ${level}">${Math.round(pct)}%</dd></div>`}
-          ${lpPercentUnknown(plan) ? row("% of capacity", "Not worked out: the capacity isn't written as one number of pounds.") : ""}</dl>`)}
+          ${row("Load weight", lpWeight(plan.load_weight, unit))}
+          ${row("Weight determined by", methods.join(", "))}
+          ${row(v4 ? "Other" : "Source / reference", plan.weight_source)}</dl>`)}
 
         ${rigging.length || plan.below_hook_device || plan.hitch_type ? section("link", "Rigging", `
           ${rigging.length ? `<div class="lp-rig-scroll"><table class="lp-rig-table">
-            <thead><tr><th>Component</th><th>Type</th><th>Size</th><th>Rated WLL</th><th>Qty</th><th>Angle</th></tr></thead>
-            <tbody>${rigging.map(r => `<tr>${["item", "type", "size", "wll", "qty", "angle"].map(k =>
-              `<td>${esc(String(r[k] || "").trim() || "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
+            <thead><tr><th>Component</th><th>Type</th><th>Size</th><th>Rated WLL</th>${weighed ? "<th>Weight (each)</th>" : ""}<th>Qty</th><th>Angle</th></tr></thead>
+            <tbody>${rigging.map(r => `<tr>${[r.item, r.type, r.size, lpWeightText(r.wll, unit)].concat(weighed ? [lpWeight(r.weight, unit)] : [], [r.qty, r.angle])
+              .map(v => `<td>${esc(String(v ?? "").trim() || "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
           <dl>${row("Below-the-hook device", plan.below_hook_device)}${row("Hitch type & sling angle", plan.hitch_type)}</dl>`) : ""}
+
+        ${section("level", "Summary", lpSummaryHtml(f, false, plan.crane_type)
+          + (lpPercentUnknown(plan) ? `<p class="lp-hint lp-odd">The % of the crane's capacity isn't worked out: the capacity isn't written as one number of pounds.</p>` : ""),
+          " lp-sum-sec")}
 
         ${section("inspection", "Pre-lift inspection", `
           <h3>Rigging inspection</h3>
@@ -331,16 +510,16 @@ function liftPlanView() {
           `<button type="button" class="lp-thumb" data-lp-view="${esc(p)}" aria-label="See the picture larger">${lpImg(p)}</button>`).join("")}</div>`) : ""}
       </div>
 
-      ${canReview && lpReturning ? `<div class="card lp-return">
+      ${canReview && lpReturning ? `<section class="lp-sec lp-return cab-admin" style="${lit("red")}">
         <h2>What needs to change?</h2>
-        <p class="note">This note goes back to ${esc(plan.created_by_name || "the technician")} and stays on the record.</p>
+        <p class="lp-hint">This note goes back to ${esc(plan.created_by_name || "the technician")} and stays on the record.</p>
         <textarea id="lpReturnNote" rows="4" aria-label="What needs to change"></textarea>
         <div class="row">
           <button type="button" data-lp-send-back="${esc(plan.id)}" disabled>Send back to ${esc((plan.created_by_name || "").split(" ")[0] || "the technician")}</button>
           <button type="button" class="ghost" data-lp-return-cancel>Cancel</button>
           <span class="msg"></span>
         </div>
-      </div>` : ""}
+      </section>` : ""}
 
       <div class="row lp-actions">
         ${canReview && !lpReturning ? `<button type="button" class="green" data-lp-approve="${esc(plan.id)}">${icon("checkCircle", 16)}Approve plan</button>
@@ -351,20 +530,6 @@ function liftPlanView() {
       </div>
       ${isAdmin() && own && plan.status === "submitted" ? `<p class="note lp-own">${icon("info", 15)}This is your own plan, so someone else has to approve it.</p>` : ""}
     </div>`;
-}
-
-// Warns from 80%: a calculated figure, not an engineering control, but the
-// number on a plan where a mistake is most likely to hurt someone.
-function lpWarningHtml(pct, reading) {
-  const level = lpLevel(pct);
-  if (level === "normal") return "";
-  const words = level === "over"
-    ? reading ? "The total weight is more than the crane capacity given for this configuration."
-      : "The total weight exceeds the crane capacity you entered for this configuration. Check the figures before submitting."
-    : reading ? "This lift uses 80% or more of the crane's capacity at this configuration."
-      : "This lift uses 80% or more of the crane's capacity at this configuration. Re-check the weight and the setup before going ahead.";
-  return `<div class="crane-alert lp-warn ${level === "over" ? "removed" : "caution"}">${warnIcon}<div>
-    <b>${level === "over" ? "Over rated capacity" : "Approaching rated capacity"}</b><p>${words}</p></div></div>`;
 }
 
 // A picture, large, over the page. A click anywhere or Escape puts it away.
@@ -388,45 +553,80 @@ function lpViewPhoto(path) {
 //
 // Kept while you move around the page, as an inspection is, so going to look
 // something up and coming back finds it as it was. All of it on one page, as
-// a computer has the room for, in the app's order and the app's words.
+// a computer has the room for, in the app's order and the app's words, in the
+// Cab look: a slate card for each part, the Summary after the rigging.
 
-const LP_TEXT_KEYS = ["location", "job_description", "rigger_in_charge", "signal_person", "rated_capacity",
-  "truck_details", "working_radius", "capacity_at_config", "load_description", "weight_source", "hazards",
+const LP_TEXT_KEYS = ["location", "job_description", "rigger_in_charge", "signal_person",
+  "truck_details", "working_radius", "load_description", "weight_source", "hazards",
   "lift_path", "below_hook_device", "hitch_type"];
+// The two capacities, typed as numbers in the plan's unit.
+const LP_CAPACITIES = ["rated_capacity", "capacity_at_config"];
 const LP_SWITCHES = [["center_of_gravity_confirmed", "Centre of gravity confirmed"],
   ["within_rated_capacity", "Lift is within the crane's rated capacity"],
   ["load_chart_consulted", "Load chart consulted / capacity plate verified"]];
+// The rigging's boxes: [key, label, placeholder, kind].
 const LP_RIG_FIELDS = [["item", "Component", "Sling, shackle…"], ["type", "Type", ""], ["size", "Size", ""],
-  ["wll", "Rated WLL", ""], ["qty", "Qty", ""], ["angle", "Angle", ""]];
+  ["wll", "Rated WLL", "", "weight"], ["weight", "Weight (each)", "", "weight"], ["qty", "Qty", "", "count"],
+  ["angle", "Angle", ""]];
 
 function lpStartDraft(plan) {
   const v = plan || {};
+  const unit = LP_UNITS[v.weight_unit] ? v.weight_unit : "lbs";
   const values = { lift_date: String(v.lift_date || todayISO()).slice(0, 10), crane_type: v.crane_type || "",
-    load_weight: v.load_weight == null ? "" : String(v.load_weight),
-    total_weight: v.total_weight == null ? "" : String(v.total_weight),
-    weight_methods: (v.weight_methods || []).filter(m => WEIGHT_METHODS[m]) };
+    weight_unit: unit, load_weight: lpBoxValue(v.load_weight, unit),
+    weight_methods: (v.weight_methods || []).filter(m => WEIGHT_METHODS[m]),
+    weight_other: !!String(v.weight_source || "").trim() };
   LP_TEXT_KEYS.forEach(k => { values[k] = String(v[k] ?? ""); });
   LP_SWITCHES.forEach(([k]) => { values[k] = v[k] === true; });
-  // The capacity is edited as a number of pounds. Words from before form
-  // version 3 stay on the plan, shown under the box, until a number replaces them.
-  const before = String(v.capacity_at_config ?? "").trim();
-  const pounds = lpPounds(before);
-  values.capacity_at_config = pounds == null ? "" : pounds.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  // The capacities are edited as numbers in the plan's unit. Words from before
+  // ("5 ton") stay on the plan, said under the box, until a number replaces them.
+  const before = {}, edited = {};
+  LP_CAPACITIES.forEach(k => {
+    const text = String(v[k] ?? "").trim(), pounds = lpPounds(text);
+    values[k] = lpBoxValue(pounds, unit);
+    before[k] = pounds == null ? text : "";
+    edited[k] = false;
+  });
+  // A bridge crane's capacity at this radius is its nameplate again (form
+  // version 4), not a figure of its own to carry over to a truck crane.
+  if ((v.form_version || 0) >= 4 && v.crane_type === "bridge") { values.capacity_at_config = ""; before.capacity_at_config = ""; }
+  const shown = { load_weight: lpShown(values.load_weight, unit, v.load_weight) };
+  LP_CAPACITIES.forEach(k => { shown[k] = lpShown(values[k], unit, lpPounds(v[k]), v[k]); });
   lpDraft = {
     // Made here, so the photos have a folder before the plan is sent, and a
     // second try after a lost answer finds the same plan instead of a new one.
     id: plan ? plan.id : crypto.randomUUID(),
     editing: !!plan,
     reviewNote: plan ? String(plan.review_note || "") : "",
-    values,
-    rigging: (v.rigging && v.rigging.length ? v.rigging : [{}]).map(r => ({ id: r.id || crypto.randomUUID(),
-      ...Object.fromEntries(LP_RIG_FIELDS.map(([k]) => [k, String(r[k] ?? "")])) })),
+    values, before, edited, shown,
+    rigging: (v.rigging && v.rigging.length ? v.rigging : [{}]).map(r => lpRigDraft(r, unit)),
     inspection: Object.fromEntries(INSPECTION_ITEMS.map(([k]) => [k, (v.inspection || {})[k] === true])),
     kept: [...(v.photo_paths || [])],      // on the plan already, when fixing one
     photos: [],                            // new: { id, blob, url }
-    capacityBefore: lpPounds(before) == null ? before : "", capacityEdited: false,
-    photoProblem: "", preparing: false, showMissing: false, touched: false
+    photoProblem: "", preparing: false, showMissing: false, touched: false,
+    // A plan from before form version 4 had its total typed in, often with the
+    // rigging in it; the Summary says so when the worked-out one differs.
+    totalBefore: (v.form_version || 0) < 4 ? lpNum(v.total_weight) : null
   };
+}
+
+// Under the Summary, fixing a plan from before: the total that was typed then.
+function lpTotalBeforeText(d, f) {
+  if (d.totalBefore == null || f.total == null || Math.abs(d.totalBefore - f.total) < 0.5) return "";
+  return `The total weight was put in as ${lpWeight(d.totalBefore, d.values.weight_unit)} before. It's worked out now, `
+    + "from the load and each rigging item's weight × its Qty: add the rigging weights above if that was the difference.";
+}
+
+// A rigging row as the form edits it: the WLL and weight in the plan's unit,
+// and a WLL written in words before kept until a number replaces it.
+function lpRigDraft(r, unit) {
+  const wll = lpPounds(r.wll);
+  const row = { id: r.id || crypto.randomUUID(), item: String(r.item ?? ""), type: String(r.type ?? ""),
+    size: String(r.size ?? ""), wll: lpBoxValue(wll, unit), weight: lpBoxValue(r.weight, unit),
+    qty: String(r.qty ?? ""), angle: String(r.angle ?? ""),
+    wllBefore: wll == null ? String(r.wll ?? "").trim() : "", wllEdited: false };
+  row.shown = { wll: lpShown(row.wll, unit, wll, r.wll), weight: lpShown(row.weight, unit, r.weight) };
+  return row;
 }
 
 function lpDiscardDraft() {
@@ -436,14 +636,18 @@ function lpDiscardDraft() {
 
 // Deliberately few, as in the app: the things without which a plan means
 // nothing. Asking for more on a safety form makes people invent answers.
+// The total weight is worked out now (form version 4), so it isn't asked.
+// A rigging weight that isn't a number is, since the total would be short.
 const LP_REQUIRED = [["lift_date", "the date"], ["job_description", "the job description"],
-  ["crane_type", "the crane type"], ["load_weight", "the load weight"], ["total_weight", "the total weight"]];
-const lpMissing = (d) => LP_REQUIRED.filter(([k]) => ["load_weight", "total_weight"].includes(k)
-  ? lpPounds(d.values[k]) === null : !String(d.values[k] || "").trim());
+  ["crane_type", "the crane type"], ["load_weight", "the load weight"]];
+const lpBadRigWeight = (d) => d.rigging.some(r => r.weight.trim() && lpNumber(r.weight) == null);
+const lpMissing = (d) => LP_REQUIRED.filter(([k]) => k === "load_weight"
+  ? lpNumber(d.values[k]) === null : !String(d.values[k] || "").trim())
+  .concat(lpBadRigWeight(d) ? [["rigging_weight", "the rigging weights"]] : []);
 
 function lpMissingText(d) {
-  const missing = lpMissing(d).map(([k, words]) => String(d.values[k] || "").trim() && k.endsWith("weight")
-    ? `${words} (in pounds, as a number)` : words);
+  const missing = lpMissing(d).map(([k, words]) => k === "rigging_weight" ? `${words} (as numbers)`
+    : k === "load_weight" && String(d.values[k] || "").trim() ? `${words} (as a number)` : words);
   if (!missing.length) return "";
   const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`;
   return `Fill in ${list} before submitting.`;
@@ -460,8 +664,8 @@ function liftPlanFormView() {
       <p>It may have been approved, or isn't waiting on changes any more.</p>
       <p><button type="button" class="ghost" data-view="rigging">Back to the Crane Center</button></p></div>`;
   }
-  const pct = lpPercent(lpPounds(d.values.total_weight), lpCapacityText(d));
-  const sec = (key, iconName, title, body) => `<section class="card lp-sec" id="lp-sec-${key}">
+  const f = lpDraftFigures(d);
+  const sec = (key, iconName, title, body) => `<section class="lp-sec cab-admin" id="lp-sec-${key}" style="${lit("steel")}">
     <h2>${icon(iconName, 17)}${title}</h2>${body}</section>`;
 
   return hero(d.editing ? "Edit Lift Plan" : "New Lift Plan", d.editing ? lpSummary(plan)
@@ -476,6 +680,12 @@ function liftPlanFormView() {
         ${lpField("job_description", "Job / task description", { multi: true, wide: true, required: true })}
         ${lpField("rigger_in_charge", "Rigger-in-charge (qualified rigger)")}
         ${lpField("signal_person", "Signal person (if used)")}
+        <div class="lp-field" data-lp-field="weight_unit">
+          <label for="lp-weight_unit">Weights in</label>
+          <select id="lp-weight_unit" data-lp="weight_unit">${Object.entries(LP_UNITS).map(([k, u]) =>
+            `<option value="${k}"${d.values.weight_unit === k ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select>
+          <span class="lp-hint">Every weight on the plan is in this.</span>
+        </div>
       </div>`)}
 
       ${sec("crane", "rigging", "Crane type &amp; capacity", `<div class="fields">
@@ -485,12 +695,11 @@ function liftPlanFormView() {
             `<label class="lp-seg-opt"><input type="radio" name="lpCrane" value="${k}" data-lp-crane${d.values.crane_type === k ? " checked" : ""}>
               <span>${esc(label)}</span></label>`).join("")}</div>
         </div>
-        ${lpField("rated_capacity", "Rated capacity (nameplate)")}
-        <div class="lp-cap">${lpField("capacity_at_config", "Crane capacity at this radius / config (lbs)", { number: true })}
-          <span class="lp-hint${lpCapacityNote(d) === LP_CAP_NOTE ? "" : " lp-odd"}" id="lpCapNote">${esc(lpCapacityNote(d))}</span></div>
+        ${lpField("rated_capacity", "Rated capacity (nameplate)", { weight: true, note: true })}
         <div class="lp-truck wide" data-lp-truck${d.values.crane_type === "truck" ? "" : " hidden"}><div class="fields">
           ${lpField("truck_details", "Truck crane details — boom length, outrigger spread, ground conditions", { multi: true, wide: true })}
           ${lpField("working_radius", "Working radius / boom angle")}
+          ${lpField("capacity_at_config", "Capacity at this radius (load chart)", { weight: true, note: true })}
         </div></div>
         <div class="wide lp-switches">${LP_SWITCHES.map(([k, label]) => `<label class="lp-switch">
           <input type="checkbox" role="switch" data-lp-check="${k}"${d.values[k] ? " checked" : ""}>
@@ -499,17 +708,20 @@ function liftPlanFormView() {
 
       ${sec("load", "box", "Load weight", `<div class="fields">
         ${lpField("load_description", "Load description", { multi: true, wide: true })}
-        ${lpField("load_weight", "Load weight (lbs)", { number: true, required: true })}
+        ${lpField("load_weight", "Load weight", { weight: true, required: true })}
         <div class="lp-field wide"><span class="lp-label">How was the weight determined?</span>
           <div class="lp-boxes">${Object.entries(WEIGHT_METHODS).map(([k, label]) => `<label class="lp-box">
-            <input type="checkbox" data-lp-method="${k}"${d.values.weight_methods.includes(k) ? " checked" : ""}><span>${esc(label)}</span></label>`).join("")}</div>
+            <input type="checkbox" data-lp-method="${k}"${d.values.weight_methods.includes(k) ? " checked" : ""}><span>${esc(label)}</span></label>`).join("")}
+            <label class="lp-box"><input type="checkbox" data-lp-other${d.values.weight_other ? " checked" : ""}><span>Other</span></label></div>
         </div>
-        ${lpField("weight_source", "Source / reference (doc #, calc sheet, scale ticket)", { wide: true })}
-        ${lpField("total_weight", "Total weight to be lifted — load + rigging + below-the-hook (lbs)", { number: true, required: true, wide: true })}
-        <div class="wide" id="lpGauge">${lpGaugeHtml(pct)}</div>
+        <div class="wide" data-lp-other-box${d.values.weight_other ? "" : " hidden"}>
+          ${lpField("weight_source", "Other: where the weight came from", { wide: true })}</div>
       </div>`)}
 
-      ${sec("rigging", "link", "Rigging", `<div id="lpRigging">${lpRiggingHtml()}</div>`)}
+      ${sec("rigging", "link", "Rigging", `<div id="lpRigging" data-lp-field="rigging_weight">${lpRiggingHtml()}</div>`)}
+
+      ${sec("summary", "level", "Summary", `<div id="lpSummary">${lpSummaryHtml(f, true, d.values.crane_type)}</div>
+        <p class="lp-hint lp-odd lp-sum-note" id="lpTotalBefore">${esc(lpTotalBeforeText(d, f))}</p>`)}
 
       ${sec("inspection", "inspection", "Pre-lift inspection", `
         <h3>Rigging inspection</h3>
@@ -524,7 +736,7 @@ function liftPlanFormView() {
 
       ${sec("photos", "camera", "Picture of lift", `<div id="lpPhotos">${lpPhotosHtml()}</div>`)}
 
-      <div id="lpWarn">${lpWarningHtml(pct)}</div>
+      <div id="lpWarn">${lpWarningsHtml(f)}</div>
       <p class="error" id="lpMissing">${d.showMissing ? esc(lpMissingText(d)) : ""}</p>
       <div class="row lp-submit">
         <button type="button" data-lp-submit>${d.editing ? "Resubmit for approval" : "Submit for approval"}</button>
@@ -535,54 +747,59 @@ function liftPlanFormView() {
 }
 
 const lpFlagged = (key) => lpDraft.showMissing && lpMissing(lpDraft).some(([k]) => k === key);
+const lpUnitShort = () => lpUnit(lpDraft.values.weight_unit).short;
 
-function lpField(key, label, { multi, wide, required, number, date, hint } = {}) {
+// A weight box: the number, with the plan's unit right after it.
+const lpWeightInput = (id, attrs, value, placeholder = "0") => `<span class="lp-unit-box">
+  <input id="${id}" type="text" inputmode="decimal" placeholder="${placeholder}" autocomplete="off" ${attrs} value="${value}"
+    aria-describedby="${id}-unit"><span class="lp-unit" id="${id}-unit">${esc(lpUnitShort())}</span></span>`;
+
+function lpField(key, label, { multi, wide, required, weight, date, note } = {}) {
   const id = `lp-${key}`, value = esc(lpDraft.values[key]);
   const input = multi ? `<textarea id="${id}" rows="3" data-lp="${key}">${value}</textarea>`
     : date ? `<input id="${id}" type="date" data-lp="${key}" value="${value}">`
-    : number ? `<input id="${id}" type="text" inputmode="decimal" placeholder="0" autocomplete="off" data-lp="${key}" value="${value}">`
+    : weight ? lpWeightInput(id, `data-lp="${key}"`, value)
     // Autocorrect turns "Fendt" into "Fender".
     : `<input id="${id}" type="text" autocomplete="off" autocorrect="off" spellcheck="false" data-lp="${key}" value="${value}">`;
+  const said = note ? lpCapacityNote(lpDraft, key) : null;
   return `<div class="lp-field${wide ? " wide" : ""}${lpFlagged(key) ? " missing" : ""}" data-lp-field="${key}">
     <label for="${id}">${esc(label)}${required ? `<span class="req" aria-hidden="true">*</span>` : ""}</label>
-    ${input}${hint ? `<span class="lp-hint">${esc(hint)}</span>` : ""}</div>`;
+    ${input}${said ? `<span class="lp-hint${said.odd ? " lp-odd" : ""}" id="lpNote-${key}">${esc(said.text)}</span>` : ""}</div>`;
 }
 
 const lpInspBox = (key, label) => `<label class="lp-box">
   <input type="checkbox" data-lp-insp="${key}"${lpDraft.inspection[key] ? " checked" : ""}><span>${esc(label)}</span></label>`;
 
-// The capacity at this configuration, as it'll be kept: the pounds as
-// "4,000 lbs", or what was written before form version 3 until a number
-// replaces it — as the app's form leaves it.
-function lpCapacityText(d) {
-  const typed = String(d.values.capacity_at_config || "").trim();
-  if (!typed) return d.capacityEdited ? "" : d.capacityBefore;
-  const n = lpPounds(typed);
-  return n == null ? typed : lpPoundsText(n);
+// A capacity as it'll be kept: a number turned into pounds ("4,000 lbs"),
+// words as they were typed, or, left empty, the words from before until the
+// box has been touched, as the app's form leaves them.
+function lpCapacityText(d, key) {
+  const typed = String(d.values[key] || "").trim();
+  if (typed && lpUntouched(typed, d.values.weight_unit, d.shown[key])) return d.shown[key].saved;
+  if (!typed) return d.edited[key] ? "" : d.before[key];
+  const pounds = lpToPounds(typed, d.values.weight_unit);
+  return pounds == null ? typed : lpPoundsText(pounds);
 }
 
-// Under the capacity box: what the % is worked out from, or why it can't be.
-const LP_CAP_NOTE = "The % of capacity is worked out from this.";
-function lpCapacityNote(d) {
-  const typed = String(d.values.capacity_at_config || "").trim();
-  if (typed && lpPounds(typed) == null) return "Put the capacity in pounds as one number, like 4,000, so the % of capacity can be worked out.";
-  if (!typed && !d.capacityEdited && d.capacityBefore) {
-    return `Written before as “${d.capacityBefore}”. Put the capacity in pounds so the % of capacity can be worked out.`;
+// Under a capacity box: what the Summary does with it, or why it can't.
+function lpCapacityNote(d, key) {
+  const typed = String(d.values[key] || "").trim();
+  if (typed && lpNumber(typed) == null) return { odd: true, text: "Put it in as one number, like 4,000, so the Summary can use it." };
+  if (!typed && !d.edited[key] && d.before[key]) {
+    return { odd: true, text: `Written before as “${d.before[key]}”. Put it in as a number so the Summary can use it.` };
   }
-  return LP_CAP_NOTE;
+  if (key === "capacity_at_config") return { text: "At this radius and boom, from the load chart. The Summary checks the lift against this." };
+  return { text: d.values.crane_type === "bridge" ? "A bridge crane's capacity is its nameplate: the Summary checks the lift against this."
+    : d.values.crane_type === "truck" ? "From the crane's plate." : "From the crane's plate. For a bridge crane, it's the crane's capacity." };
 }
 
-function lpGaugeHtml(pct) {
-  if (pct == null) {
-    return `<p class="lp-hint lp-gauge-empty">With the total weight and the crane's capacity at this configuration filled in,
-      the share of its capacity this lift uses is worked out here.</p>`;
-  }
-  const level = lpLevel(pct);
-  return `<div class="lp-gauge" style="${lit(lpLevelTint[level])}">
-    <div class="lp-gauge-top"><span>% of crane capacity used</span><b>${Math.round(pct)}%</b></div>
-    <div class="lp-gauge-bar" aria-hidden="true"><i style="width:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i><s></s></div>
-    <span class="lp-hint">Calculated from total weight and the capacity at this configuration. Caution from 80%.</span>
-  </div>`;
+// A rigging WLL as it'll be kept, as a capacity is.
+function lpRigWll(r, unit) {
+  const typed = r.wll.trim();
+  if (typed && lpUntouched(typed, unit, r.shown.wll)) return r.shown.wll.saved;
+  if (!typed) return r.wllEdited ? "" : r.wllBefore;
+  const pounds = lpToPounds(typed, unit);
+  return pounds == null ? typed : lpPoundsText(pounds);
 }
 
 function lpRiggingHtml() {
@@ -590,10 +807,16 @@ function lpRiggingHtml() {
   return rows.map((r, i) => `<div class="lp-rig">
       <div class="lp-rig-head"><span>Item ${i + 1}</span>${rows.length > 1
         ? `<button type="button" class="icon-btn" data-lp-rig-remove="${i}" aria-label="Remove item ${i + 1}">${icon("trash", 15)}</button>` : ""}</div>
-      <div class="lp-rig-grid">${LP_RIG_FIELDS.map(([k, label, placeholder]) => `<label class="lp-rig-${k}">
-        <span>${label}</span><input type="text" data-lp-rig="${i}" data-key="${k}" value="${esc(r[k])}"${
-          placeholder ? ` placeholder="${esc(placeholder)}"` : ""} autocomplete="off" autocorrect="off" spellcheck="false"></label>`).join("")}</div>
+      <div class="lp-rig-grid">${LP_RIG_FIELDS.map(([k, label, placeholder, kind]) => {
+        const id = `lp-rig-${i}-${k}`, attrs = `data-lp-rig="${i}" data-key="${k}"`;
+        return `<label class="lp-rig-${k}" for="${id}"><span>${label}</span>${kind === "weight" ? lpWeightInput(id, attrs, esc(r[k]), "")
+          : `<input id="${id}" type="text" ${attrs} value="${esc(r[k])}"${kind === "count" ? ` inputmode="numeric"` : ""}${
+            placeholder ? ` placeholder="${esc(placeholder)}"` : ""} autocomplete="off" autocorrect="off" spellcheck="false">`}</label>`;
+      }).join("")}</div>
+      ${r.wllBefore && !r.wll.trim() && !r.wllEdited
+        ? `<p class="lp-hint lp-odd">Rated WLL written before as “${esc(r.wllBefore)}”. Put it in as a number so the Summary can use it.</p>` : ""}
     </div>`).join("")
+    + `<p class="lp-hint">Weight is for one item; the Summary multiplies it by the Qty and adds the rigging to the load.</p>`
     + `<button type="button" class="ghost lp-add" data-lp-rig-add>${icon("plus", 15)}Add rigging component</button>`;
 }
 
@@ -615,13 +838,17 @@ function lpPhotosHtml() {
 // The parts that change as you type, drawn again on their own so the field
 // you're in keeps its place.
 function lpRedrawFigures() {
-  const pct = lpPercent(lpPounds(lpDraft.values.total_weight), lpCapacityText(lpDraft));
-  if ($("lpGauge")) $("lpGauge").innerHTML = lpGaugeHtml(pct);
-  if ($("lpCapNote")) {
-    $("lpCapNote").textContent = lpCapacityNote(lpDraft);
-    $("lpCapNote").classList.toggle("lp-odd", lpCapacityNote(lpDraft) !== LP_CAP_NOTE);
-  }
-  if ($("lpWarn")) $("lpWarn").innerHTML = lpWarningHtml(pct);
+  const d = lpDraft, f = lpDraftFigures(d);
+  if ($("lpSummary")) $("lpSummary").innerHTML = lpSummaryHtml(f, true, d.values.crane_type);
+  if ($("lpWarn")) $("lpWarn").innerHTML = lpWarningsHtml(f);
+  if ($("lpTotalBefore")) $("lpTotalBefore").textContent = lpTotalBeforeText(d, f);
+  LP_CAPACITIES.forEach(key => {
+    const el = $(`lpNote-${key}`);
+    if (!el) return;
+    const said = lpCapacityNote(d, key);
+    el.textContent = said.text;
+    el.classList.toggle("lp-odd", !!said.odd);
+  });
 }
 
 function lpRedrawFlags() {
@@ -675,28 +902,37 @@ async function lpAddPhotos(files) {
 // Every column the app writes, every time, as the app writes them: the app
 // reads a plan only when each is there (LiftPlan's Codable), and skips one it
 // can't read, so a plan written here must look exactly like one from a phone.
+// Every weight goes in pounds whatever the unit (0182), so a build from
+// before reads it right; weight_unit says what it was written in.
 function lpBody(d, photoPaths) {
-  const v = d.values;
-  const total = lpPounds(v.total_weight);
-  const capacity = lpCapacityText(d);
+  const v = d.values, unit = v.weight_unit, f = lpDraftFigures(d);
+  const bridge = v.crane_type === "bridge";
   const body = {
     status: "submitted",
     form_version: LP_FORM_VERSION,
+    weight_unit: unit,
     lift_date: v.lift_date,
     crane_type: v.crane_type,
     center_of_gravity_confirmed: v.center_of_gravity_confirmed,
     within_rated_capacity: v.within_rated_capacity,
     load_chart_consulted: v.load_chart_consulted,
-    load_weight: lpPounds(v.load_weight),
+    load_weight: f.load,
     weight_methods: Object.keys(WEIGHT_METHODS).filter(m => v.weight_methods.includes(m)),
-    total_weight: total,
-    percent_capacity: lpPercent(total, capacity),
-    rigging: d.rigging.map(r => ({ id: r.id, ...Object.fromEntries(LP_RIG_FIELDS.map(([k]) => [k, r[k].trim()])) })),
+    total_weight: f.total,
+    percent_capacity: f.cranePct,
+    rigging: d.rigging.map(r => ({ id: r.id, item: r.item.trim(), type: r.type.trim(), size: r.size.trim(),
+      wll: lpRigWll(r, unit), weight: lpBoxPounds(r.weight, unit, r.shown.weight), qty: r.qty.trim(), angle: r.angle.trim() })),
     inspection: { ...d.inspection },
     photo_paths: photoPaths
   };
   LP_TEXT_KEYS.forEach(k => { body[k] = v[k].trim(); });
-  body.capacity_at_config = capacity;
+  // "Other" is the words; ticking it off takes them off.
+  if (!v.weight_other) body.weight_source = "";
+  body.rated_capacity = lpCapacityText(d, "rated_capacity");
+  // A bridge crane's capacity is its nameplate, kept in both, so a build from
+  // before works out the % from it as it always has. The truck's own boxes go.
+  body.capacity_at_config = bridge ? body.rated_capacity : lpCapacityText(d, "capacity_at_config");
+  if (bridge) { body.truck_details = ""; body.working_radius = ""; }
   return body;
 }
 
@@ -824,7 +1060,7 @@ document.addEventListener("click", async (event) => {
 
   if (!lpDraft) return;
   if (event.target.closest("[data-lp-rig-add]")) {
-    lpDraft.rigging.push({ id: crypto.randomUUID(), ...Object.fromEntries(LP_RIG_FIELDS.map(([k]) => [k, ""])) });
+    lpDraft.rigging.push(lpRigDraft({}, lpDraft.values.weight_unit));
     $("lpRigging").innerHTML = lpRiggingHtml();
     const inputs = $("lpRigging").querySelectorAll(`[data-lp-rig="${lpDraft.rigging.length - 1}"]`);
     return inputs[0] && inputs[0].focus();
@@ -833,7 +1069,8 @@ document.addEventListener("click", async (event) => {
   if (remove) {
     lpDraft.rigging.splice(Number(remove.dataset.lpRigRemove), 1);
     lpDraft.touched = true;
-    return ($("lpRigging").innerHTML = lpRiggingHtml());
+    $("lpRigging").innerHTML = lpRiggingHtml();
+    return lpRedrawFigures();
   }
   const unkeep = event.target.closest("[data-lp-unkeep]");
   const unphoto = event.target.closest("[data-lp-unphoto]");
@@ -869,15 +1106,22 @@ document.addEventListener("input", (event) => {
   }
   if (!lpDraft) return;
   if (t.dataset.lp) {
-    lpDraft.values[t.dataset.lp] = t.value;
+    const key = t.dataset.lp;
+    lpDraft.values[key] = t.value;
     lpDraft.touched = true;
-    if (t.dataset.lp === "capacity_at_config") lpDraft.capacityEdited = true;
-    if (["total_weight", "capacity_at_config"].includes(t.dataset.lp)) lpRedrawFigures();
+    if (LP_CAPACITIES.includes(key)) lpDraft.edited[key] = true;
+    // A new unit: every weight box says it, and the figures are read in it.
+    if (key === "weight_unit") document.querySelectorAll("[data-lp-form] .lp-unit").forEach(el => { el.textContent = lpUnitShort(); });
+    if (["weight_unit", "load_weight", ...LP_CAPACITIES].includes(key)) lpRedrawFigures();
     if (lpDraft.showMissing) lpRedrawFlags();
   } else if (t.dataset.lpRig !== undefined) {
     const row = lpDraft.rigging[Number(t.dataset.lpRig)];
-    if (row) row[t.dataset.key] = t.value;
+    if (!row) return;
+    row[t.dataset.key] = t.value;
+    if (t.dataset.key === "wll") row.wllEdited = true;
     lpDraft.touched = true;
+    if (["item", "wll", "weight", "qty"].includes(t.dataset.key)) lpRedrawFigures();
+    if (lpDraft.showMissing) lpRedrawFlags();
   }
 });
 
@@ -888,6 +1132,12 @@ document.addEventListener("change", (event) => {
     lpDraft.values.crane_type = t.value;
     const truck = document.querySelector("[data-lp-truck]");
     if (truck) truck.hidden = t.value !== "truck";
+    lpRedrawFigures();
+  } else if (t.hasAttribute("data-lp-other")) {
+    lpDraft.values.weight_other = t.checked;
+    const box = document.querySelector("[data-lp-other-box]");
+    if (box) box.hidden = !t.checked;
+    if (t.checked && $("lp-weight_source")) $("lp-weight_source").focus();
   } else if (t.dataset.lpCheck) {
     lpDraft.values[t.dataset.lpCheck] = t.checked;
   } else if (t.dataset.lpMethod) {
@@ -936,7 +1186,7 @@ function renderPlans() {
       <td><b>${esc(r.job_description || "Untitled lift")}</b></td>
       <td>${esc(r.location || "—")}</td>
       <td>${esc(locations[r.location_id] || "—")}</td>
-      <td>${r.total_weight == null ? "—" : Number(r.total_weight).toLocaleString()}</td>
+      <td>${esc(lpWeight(r.total_weight, r.weight_unit) || "—")}</td>
       <td>${pct}</td>
       <td><span class="badge ${cls}">${label}</span></td>
       <td><div class="row" style="flex-wrap:nowrap;gap:6px">
@@ -1060,18 +1310,23 @@ async function downloadPlanPDF(plan) {
     y += 15;
   };
 
+  // Component, type, size, rated WLL, qty and angle; from form version 4 the
+  // weight of one item too, after the WLL.
   const COLUMNS = [130, 80, 70, 80, 40, 80];
+  const COLUMNS_WEIGHED = [118, 70, 60, 78, 68, 40, 66];
 
+  // A long entry wraps in its column, and the row is as tall as its tallest.
   const riggingRow = (values, header) => {
+    const widths = values.length === 7 ? COLUMNS_WEIGHED : COLUMNS;
     ensure(16);
-    let x = MARGIN;
+    let x = MARGIN, tall = 0;
     values.forEach((value, i) => {
-      text(or(value), x, y, header
-        ? { size: 8, style: "bold", grey: 128 }
-        : { size: 10 });
-      x += COLUMNS[i];
+      tall = Math.max(tall, text(or(value), x, y, header
+        ? { size: 8, style: "bold", grey: 128, width: widths[i] - 4 }
+        : { size: 10, width: widths[i] - 4 }));
+      x += widths[i];
     });
-    y += header ? 12 : 14;
+    y += header ? Math.max(12, tall + 2) : Math.max(14, tall + 2);
   };
 
   const date = (value) => value
@@ -1090,44 +1345,63 @@ async function downloadPlanPDF(plan) {
   caption(status.join("    -    "));
   y += 8;
 
+  const v4 = (plan.form_version || 0) >= 4, unit = plan.weight_unit;
+  const f = lpPlanFigures(plan);
+  const w = (pounds) => lpWeight(pounds, unit);
+
   section("Job Information");
   pair("Date", date(plan.lift_date), "Location / Facility", plan.location);
   field("Job / Task Description", plan.job_description);
   pair("Rigger-in-Charge", plan.rigger_in_charge, "Signal Person", plan.signal_person);
+  if (v4) field("Weights In", lpUnit(unit).label);
 
   section("Crane Type, Configuration & Capacity");
   pair("Crane Type", CRANE_TYPES[plan.crane_type] || "-",
-       "Rated Capacity", plan.rated_capacity);
+       "Rated Capacity", lpWeightText(plan.rated_capacity, unit));
   if (plan.crane_type === "truck") {
     field("Truck Crane Details", plan.truck_details);
     field("Working Radius / Boom Angle", plan.working_radius);
   }
-  field("Crane Capacity at This Radius / Config", plan.capacity_at_config);
+  // A bridge crane's is its nameplate from form version 4: said once, above.
+  if (!(v4 && plan.crane_type === "bridge")) {
+    field(v4 ? "Crane Capacity at This Radius" : "Crane Capacity at This Radius / Config", lpWeightText(plan.capacity_at_config, unit));
+  }
   check("Centre of gravity confirmed", plan.center_of_gravity_confirmed);
   check("Lift is within the crane's rated capacity", plan.within_rated_capacity);
   check("Load chart consulted / capacity plate verified", plan.load_chart_consulted);
 
   section("Load Weight");
   field("Load Description", plan.load_description);
-  pair("Load Weight", lpLbs(plan.load_weight), "Total Weight", lpLbs(plan.total_weight));
+  field("Load Weight", w(plan.load_weight));
   field("How Was Weight Determined?",
-        (plan.weight_methods || []).map(m => WEIGHT_METHODS[m] || m).join(", "));
-  field("Source / Reference", plan.weight_source);
-  const percent = lpPlanPercent(plan);
-  if (percent != null) {
-    field("% of Crane Capacity Used", Math.round(percent) + "%" + (percent > 100 ? "  - EXCEEDS RATED CAPACITY" : ""));
-  }
+        (plan.weight_methods || []).map(m => WEIGHT_METHODS[m] || m)
+          .concat(v4 && clean(plan.weight_source) ? ["Other"] : []).join(", "));
+  field(v4 ? "Other" : "Source / Reference", plan.weight_source);
 
   const rigging = (plan.rigging || []).filter(r =>
-    [r.item, r.type, r.size, r.wll, r.qty, r.angle].some(v => clean(v)));
+    [r.item, r.type, r.size, r.wll, r.qty, r.angle].some(v => clean(v)) || lpNum(r.weight) != null);
   if (rigging.length) {
     section("Rigging - Size & Type");
-    riggingRow(["Component", "Type", "Size", "Rated WLL", "Qty", "Angle"], true);
-    rigging.forEach(r => riggingRow([r.item, r.type, r.size, r.wll, r.qty, r.angle]));
+    riggingRow(["Component", "Type", "Size", "Rated WLL"].concat(v4 ? ["Weight (each)"] : [], ["Qty", "Angle"]), true);
+    rigging.forEach(r => riggingRow([r.item, r.type, r.size, lpWeightText(r.wll, unit)].concat(v4 ? [w(r.weight)] : [], [r.qty, r.angle])));
   }
   // Taken off the form in September 2026; older plans that filled them in still show them.
   field("Below-the-Hook Lifting Device", plan.below_hook_device);
   field("Hitch Type & Sling Angle", plan.hitch_type);
+
+  // The figures the plan was approved on, worked out as the page shows them.
+  section("Summary");
+  if (v4) pair("Load Weight", w(f.load), "Rigging Weight", f.weighed ? w(f.riggingWeight) : "");
+  field("Total Weight", w(f.total));
+  const used = (pct) => `${Math.round(pct)}% used` + (pct > 100 ? "  - OVER CAPACITY" : pct >= 80 ? "  - over 80%" : "");
+  if (f.crane != null) {
+    field("Crane Capacity", `${w(f.crane)} (${(LP_CRANE_WHAT[f.craneWhat] || LP_CRANE_WHAT.config)[1].replace(/^the /, "")})`
+      + (f.cranePct == null ? "" : `  -  ${used(f.cranePct)}`));
+  }
+  if (f.weakest) {
+    field("Rigging Capacity", `${w(f.weakest.wll)} (the weakest item: ${f.weakest.name})`
+      + (f.rigPct == null ? "" : `  -  ${used(f.rigPct)}`));
+  }
 
   section("Pre-Lift Inspection Checklist");
   INSPECTION_ITEMS.forEach(([key, label]) =>
