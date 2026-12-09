@@ -44,28 +44,26 @@ olderLoaders.credits = async () => {
 // ---- the course being given --------------------------------------------------------------
 
 const tcKey = (name) => craneCourseKey(name);
-// The name a course goes by on a record.
-const tcRecordName = (course) => (course.record_name || "").trim() || course.title;
-// A catalog course, by its title or its name on records.
+// A catalog course, by its title. A course goes on records under its title (0183).
 const tcCourse = (typed) => {
   const key = tcKey(typed);
-  return key ? allCourses.find(c => tcKey(c.title) === key || tcKey(tcRecordName(c)) === key) || null : null;
+  return key ? allCourses.find(c => tcKey(c.title) === key) || null : null;
 };
-// What a course on a record counts for, beyond its hours.
-function tcCounts(name) {
-  const key = tcKey(name), counts = [];
-  // A catalog course ticked "Counts for the crane & rigging qualification" (0157).
-  if (key && allCourses.some(c => c.counts_for_crane && tcKey(tcRecordName(c)) === key)) counts.push("Qualifies for crane work");
-  // A catalog course ticked "Counts for the forklift driving test" (0151),
-  // matched by its name on records as the database matches it.
-  if (key && allCourses.some(c => c.counts_for_forklift && tcKey(tcRecordName(c)) === key)) counts.push("Opens the forklift driving test");
+// What a catalog course counts for, beyond its hours. A course typed by a
+// name the catalog doesn't have counts for neither.
+function tcCounts(course) {
+  const counts = [];
+  // Ticked "Counts for the crane & rigging qualification" (0157): the credit
+  // carries the course, and that's what qualifies (0183).
+  if (course && course.counts_for_crane) counts.push("Qualifies for crane work");
+  // Ticked "Counts for the forklift driving test" (0151).
+  if (course && course.counts_for_forklift) counts.push("Opens the forklift driving test");
   return counts;
 }
 // Every course name worth offering: the catalog's, then any already on a record.
 function tcCourseNames() {
   const names = new Map();
-  allCourses.filter(c => c.is_active).forEach(c => names.set(tcKey(c.title), c.title));
-  allCourses.forEach(c => names.set(tcKey(tcRecordName(c)), names.get(tcKey(c.title)) || tcRecordName(c)));
+  allCourses.forEach(c => names.set(tcKey(c.title), c.title));
   tsPeople.forEach(p => (p.classes || []).forEach(k => { if (!names.has(tcKey(k.course))) names.set(tcKey(k.course), k.course); }));
   return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
@@ -118,9 +116,8 @@ function tcFillFromCourse(fill = true) {
   if (!input) return;
   const course = tcCourse(input.value);
   const note = $("tcCourseNote");
-  const counts = tcCounts(course ? tcRecordName(course) : input.value);
+  const counts = tcCounts(course);
   note.innerHTML = [
-    course && tcKey(tcRecordName(course)) !== tcKey(course.title) ? `<span>Goes on records as <b>${esc(tcRecordName(course))}</b>.</span>` : "",
     ...counts.map(c => `<span class="badge b-current">${esc(c)}</span>`),
     !course && input.value.trim() ? "<span>Not in the catalog: set its hours below.</span>" : ""
   ].filter(Boolean).join(" ");
@@ -187,7 +184,7 @@ async function tcGive(button) {
   const box = $("tcForm");
   const typed = $("tcCourse").value.trim();
   const course = tcCourse(typed);
-  const name = course ? tcRecordName(course) : typed;
+  const name = course ? course.title : typed;
   const hoursText = $("tcHours").value, date = $("tcDate").value;
   const hours = Number(hoursText);
   if (!name) return speak(box, "Pick or type the course.", true);
@@ -212,7 +209,7 @@ async function tcGive(button) {
   button.disabled = false;
   if (error) return speak(box, error.message, true);
   const names = tcPicked.map(k => tcName(byKey.get(k) || { person_key: k }));
-  const counts = tcCounts(name);
+  const counts = tcCounts(course);
   tcPicked = [];
   await Promise.all([loadTrainingCredits(), loadTrainingStatus()]);
   renderGiveCredit();
@@ -298,8 +295,7 @@ function renderCourseCredits() {
         <tbody>${groupCourses(allCourses).map(([cat, courses]) => `<tr class="ts-group"><td colspan="4">${esc(cat)}</td></tr>
           ${courses.map(c => `<tr data-cc-course="${esc(c.id)}" class="${ccDirty[c.id] ? "cc-dirty" : ""}${c.is_active ? "" : " cc-off"}">
             <td><b>${esc(c.title)}</b>${c.is_active ? "" : ` <span class="badge b-none">Not showing</span>`}
-              ${(c.record_name || "").trim() ? `<small>On records as ${esc(c.record_name)}</small>` : ""}
-              ${tcCounts(tcRecordName(c)).map(t => `<small>${esc(t)}</small>`).join("")}</td>
+              ${tcCounts(c).map(t => `<small>${esc(t)}</small>`).join("")}</td>
             <td class="num"><input type="number" min="0" max="1000" step="0.5" inputmode="decimal" data-cc="training_hours"
               aria-label="Training hours for ${esc(c.title)}" value="${esc(value(c, "training_hours") ?? "")}"></td>
             <td data-feature="agco"><input type="checkbox" data-cc="counts_for_agco" aria-label="${esc(c.title)} counts as AGCO credit"${value(c, "counts_for_agco") ? " checked" : ""}></td>

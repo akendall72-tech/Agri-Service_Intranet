@@ -73,12 +73,13 @@ function progRecordClasses() {
   seen.forEach(c => { c.name = [...c.spellings].sort((a, b) => b[1] - a[1])[0][0]; });
   return seen;
 }
-// The class names a training program counts: those picked, and any catalog course picked before names were.
+// The class names a training program counts: those picked, and any catalog course picked before names were,
+// under its title or as UKG's history has it, with ILT on the end.
 function progTrainingKeys(s) {
   const keys = new Set((s.names || []).map(n => craneCourseKey(n)));
   (s.courses || []).forEach(id => {
     const c = (typeof allCourses !== "undefined" ? allCourses : []).find(x => x.id === id) || progCourses.find(x => x.id === id);
-    if (c) [c.record_name || c.title, c.title].forEach(n => keys.add(craneCourseKey(n)));
+    if (c) [c.title, `${c.title} ILT`].forEach(n => keys.add(craneCourseKey(n)));
   });
   return keys;
 }
@@ -94,7 +95,7 @@ const PROGRAM_SOURCES = [
       const on = progRecordClasses(), picked = progTrainingKeys(s);
       const options = [...on.values()].sort((a, b) => a.name.localeCompare(b.name))
         .map(c => [c.name, `${c.name} · ${c.people} ${c.people === 1 ? "person" : "people"}`]);
-      const extra = progCourses.map(c => c.record_name || c.title).filter(n => n && !on.has(craneCourseKey(n)))
+      const extra = progCourses.map(c => c.title).filter(n => n && !on.has(craneCourseKey(n)))
         .sort((a, b) => a.localeCompare(b)).map(n => [n, `${n} · in the catalog, nobody yet`]);
       const ticked = [...options, ...extra].filter(([n]) => picked.has(craneCourseKey(n))).map(([n]) => n);
       return `
@@ -301,7 +302,7 @@ const progPercent = (p) => p.measure === "rate" || (p.measure === "people" && p.
 async function loadPrograms() {
   const [programs, courses, online, form, people, events] = await Promise.all([
     db.from("programs").select("*").order("sort_order").order("created_at"),
-    db.from("courses").select("id,title,record_name,is_active").order("title"),
+    db.from("courses").select("id,title,is_active").order("title"),
     db.from("online_courses").select("id,title").order("title"),
     db.from("safety_report_form").select("fields").eq("id", "current").maybeSingle(),
     allRows(() => db.from("employees").select("department,id").eq("here", true).order("id")),
@@ -806,7 +807,7 @@ const PROG_COLLECT = {
     const s = p.settings || {}, key = craneCourseKey, word = String(s.contains || "").trim().toLowerCase();
     const picked = progTrainingKeys(s);
     const hours = new Map();
-    allCourses.forEach(c => [c.record_name || c.title, c.title].forEach(n => { if (!hours.has(key(n))) hours.set(key(n), Number(c.training_hours) || 0); }));
+    allCourses.forEach(c => { if (!hours.has(key(c.title))) hours.set(key(c.title), Number(c.training_hours) || 0); });
     const counts = (name) => picked.has(key(name)) || (!!word && String(name || "").toLowerCase().includes(word));
     const records = [];
     tsPeople.forEach(r => {
@@ -814,7 +815,7 @@ const PROG_COLLECT = {
       (r.classes || []).forEach(c => {
         if (!c.completed || !counts(c.course)) return;
         records.push({ at: pgDay(c.completed), person: x, name: x ? x.name : `${r.first_name || ""} ${r.last_name || ""}`.trim(),
-          location: x ? x.location : storeLocation(r.store), what: c.course, facet: c.course, value: hours.get(key(c.course)) || 0 });
+          location: x ? x.location : storeLocation(r.store), what: c.course, facet: c.course, value: hours.get(key(c.course)) || hours.get(key(bareCourseName(c.course))) || 0 });
       });
     });
     // Online courses: each person's first pass of each, as 0169 gives them to whoever's looking.
@@ -837,13 +838,14 @@ const PROG_COLLECT = {
       add(x, c.operator_name, null, pgDay(c.evaluation_date), pgDay(c.expiration_date), "Forklift certification");
     });
     if (kind === "crane") {
-      const kinds = new Map(craneCourses().map(c => [craneCourseKey(c.record), c]));
+      // Each time someone passed a ticked course, by the course on the entry (0183).
+      const kinds = new Map(craneCourses().filter(c => c.id).map(c => [c.id, c]));
       tsPeople.forEach(r => {
         const change = craneOverrides.get(r.person_key);
         if (change && change.revoked) return;
         const x = ctx.find(r.employee_number, r.email, r.person_key);
-        (r.classes || []).filter(c => c.completed && kinds.has(craneCourseKey(c.course))).forEach(c => {
-          const until = craneExpiry({ ...c, crane: kinds.get(craneCourseKey(c.course)) });
+        (r.classes || []).filter(c => c.completed && c.course_id && kinds.has(String(c.course_id))).forEach(c => {
+          const until = craneExpiry({ ...c, crane: kinds.get(String(c.course_id)) });
           add(x, `${r.first_name || ""} ${r.last_name || ""}`, storeLocation(r.store), pgDay(c.completed), until ? pgIso(until) : null, c.course);
         });
       });
@@ -1439,10 +1441,10 @@ function pgHiddenReporters(p) {
 function pgUnmatchedHtml(p) {
   if (p.source !== "training") return "";
   const s = p.settings || {}, on = progRecordClasses();
-  const picked = [...new Set([...(s.names || []), ...(s.courses || []).map(id => {
-    const c = allCourses.find(x => x.id === id); return c ? c.record_name || c.title : null; }).filter(Boolean)])];
-  const missing = picked.filter(n => !on.has(craneCourseKey(n)) && !((s.courses || []).some(id => {
-    const c = allCourses.find(x => x.id === id); return c && on.has(craneCourseKey(c.title)) && craneCourseKey(c.record_name || c.title) === craneCourseKey(n); })));
+  // A catalog course picked before names were is on the records under its title, or with ILT on the end.
+  const legacy = (s.courses || []).map(id => allCourses.find(x => x.id === id)).filter(Boolean)
+    .filter(c => !on.has(craneCourseKey(c.title)) && !on.has(craneCourseKey(`${c.title} ILT`))).map(c => c.title);
+  const missing = [...new Set([...(s.names || []).filter(n => !on.has(craneCourseKey(n))), ...legacy])];
   if (!missing.length) return "";
   return `<section class="sx-panel" style="${lit("amber")}"><header><h3>Not on anyone's training record</h3></header>
     <p class="note">${esc(progAnd(missing.map(n => `“${n}”`)))} ${missing.length === 1 ? "isn't" : "aren't"} on anyone's record under that name, so ${
@@ -1611,7 +1613,7 @@ function pgToDo(f) {
   const marks = new Map();
   if (f.p.source === "training") {
     const s = f.p.settings || {}, word = String(s.contains || "").trim().toLowerCase(), keys = progTrainingKeys(s);
-    const today = todayISO(), named = (id) => { const c = allCourses.find(x => x.id === id); return c ? [c.record_name || c.title, c.title] : []; };
+    const today = todayISO(), named = (id) => { const c = allCourses.find(x => x.id === id); return c ? [c.title] : []; };
     const classes = (progExtra.get("upcoming_classes") || []).filter(c => c.starts_on >= today
       && ([c.title, ...named(c.course_id)].some(n => keys.has(craneCourseKey(n || ""))) || (!!word && String(c.title || "").toLowerCase().includes(word))));
     const byId = new Map(classes.map(c => [c.id, c]));

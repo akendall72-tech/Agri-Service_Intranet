@@ -834,6 +834,12 @@ function esc(s) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
+// A class on a training record without UKG's "ILT" on the end: "Air
+// Conditioning ILT" is the catalog's "Air Conditioning". A course goes on
+// records under its title (0183); this is how reports and programs find a
+// catalog course in the history UKG wrote.
+const bareCourseName = (name) => String(name || "").replace(/[\s\-–—:(]*\bILT\b\)?\s*$/i, "");
+
 // Keeps the first of any entries that differ only by capitals.
 function uniqueText(list) {
   const seen = new Set();

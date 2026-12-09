@@ -506,22 +506,21 @@ function rpYtdYears(m) {
   return out;
 }
 
-// The Course Catalog's courses by the names a record can carry them under.
+// The Course Catalog's courses by their titles, which is what a record
+// carries them under; UKG's "X ILT" is found by bareCourseName().
 function rpYtdCatalog() {
   const by = new Map();
-  (allCourses || []).forEach(c => [c.title, c.record_name].forEach(n => {
-    const k = craneCourseKey(n);
+  (allCourses || []).forEach(c => {
+    const k = craneCourseKey(c.title);
     if (k && !by.has(k)) by.set(k, c);
-  }));
+  });
   return by;
 }
-// "Air Conditioning ILT" is the catalog's "Air Conditioning".
-const rpYtdBare = (name) => String(name || "").replace(/[\s\-–—:(]*\bILT\b\)?\s*$/i, "");
 
 // One class on a record: in person or not, how that's known, and its hours.
 function rpYtdClass(c, by) {
   const name = tsText(c.course);
-  const course = by.get(craneCourseKey(name)) || by.get(craneCourseKey(rpYtdBare(name))) || null;
+  const course = by.get(craneCourseKey(name)) || by.get(craneCourseKey(bareCourseName(name))) || null;
   const online = /\bOLT\b/i.test(name), given = c.source === "manual";
   const from = online ? null : given ? (c.kind === "class" ? "class" : "hand") : course || /\bILT\b/i.test(name) ? "ukg" : null;
   const own = Number(c.hours) || 0, listed = course ? Number(course.training_hours) || 0 : 0;

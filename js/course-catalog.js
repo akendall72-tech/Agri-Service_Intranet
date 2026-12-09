@@ -154,7 +154,7 @@ function caMatches(c) {
   if (caFilter === "hidden" && c.is_active) return false;
   if (caFilter === "agco" && !c.counts_for_agco) return false;
   const q = caQuery.trim().toLowerCase();
-  return !q || [c.title, c.subtitle, c.category, c.level, c.duration, c.record_name, c.description,
+  return !q || [c.title, c.subtitle, c.category, c.level, c.duration, c.description,
     ...(c.audiences || []), ...(c.topics || [])].filter(Boolean).join(" ").toLowerCase().includes(q);
 }
 
@@ -236,7 +236,7 @@ function caCourseHtml(c) {
       <div class="ca-head"><b>${esc(c.title)}</b>${tags}</div>
       ${c.subtitle ? `<span class="ca-subtitle">${esc(c.subtitle)}</span>` : ""}
       ${c.description ? `<p class="ca-desc">${esc(c.description)}</p>` : ""}
-      <div class="ca-meta">${meta}${c.record_name ? `<span>On records as ${esc(c.record_name)}</span>` : ""}
+      <div class="ca-meta">${meta}
         <span class="ca-order">Order ${esc(c.sort_order)}</span></div>
     </div>
     <div class="ca-do">
@@ -266,7 +266,6 @@ function fillCourseForm(course, { copy = false } = {}) {
   set("category", course && course.category);
   set("level", course && course.level);
   set("training_hours", course && course.training_hours != null ? Number(course.training_hours) : "");
-  set("record_name", course && course.record_name);
   editor.querySelector('[data-c="counts_for_agco"]').checked = !!(course && course.counts_for_agco);
   editor.querySelector('[data-c="counts_for_forklift"]').checked = !!(course && course.counts_for_forklift);
   editor.querySelector('[data-c="counts_for_crane"]').checked = !!(course && course.counts_for_crane);
@@ -276,7 +275,7 @@ function fillCourseForm(course, { copy = false } = {}) {
   // forklift driving test (0151) and for crane & rigging (0157); other owners
   // see them.
   const manager = isTrainingManager();
-  ["training_hours", "counts_for_agco", "record_name", "counts_for_forklift", "counts_for_crane", "crane_months"].forEach(f =>
+  ["training_hours", "counts_for_agco", "counts_for_forklift", "counts_for_crane", "crane_months"].forEach(f =>
     editor.querySelector(`[data-c="${f}"]`).disabled = !manager);
   $("courseCreditNote").textContent = manager
     ? "The Credits line on the catalog is written from these. Only the Training Manager changes them."
@@ -326,13 +325,11 @@ function caShowCraneMonths() {
 // no longer counts, or it would run out straight away.
 function caCraneLosses(courses) {
   const today = new Date(new Date().toDateString());
-  const byKey = new Map(courses.map(c => [craneCourseKey(c.record), c]));
   return tsPeople.filter(r => {
     if (craneStatus(r).kind !== "qualified") return false;
-    const done = (r.classes || []).filter(c => byKey.has(craneCourseKey(c.course)))
-      .sort((a, b) => String(b.completed || "").localeCompare(String(a.completed || "")))[0];
+    const done = craneCompletionIn(r, courses);
     if (!done) return true;
-    const ends = craneExpiry({ ...done, crane: byKey.get(craneCourseKey(done.course)) });
+    const ends = craneExpiry(done);
     return !!ends && ends < today;
   }).length;
 }
@@ -343,7 +340,7 @@ function caCraneSettingsFromCatalog() {
   if (!tsSources) return;
   tsSources.crane_courses = [...allCourses].filter(c => c.counts_for_crane)
     .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.title.localeCompare(b.title))
-    .map(c => ({ title: c.title, record_name: c.record_name || c.title, months: c.crane_months }));
+    .map(c => ({ id: c.id, title: c.title, months: c.crane_months }));
   if (typeof redrawCrane === "function") redrawCrane();
 }
 
@@ -439,7 +436,6 @@ $("admin").addEventListener("click", async (event) => {
     ...(isTrainingManager() ? {
       training_hours: hours === "" ? null : Number(hours),
       counts_for_agco: editor.querySelector('[data-c="counts_for_agco"]').checked,
-      record_name: get("record_name") || null,
       counts_for_forklift: editor.querySelector('[data-c="counts_for_forklift"]').checked,
       counts_for_crane: crane,
       crane_months: months
@@ -457,10 +453,9 @@ $("admin").addEventListener("click", async (event) => {
   // it away from people who have it now: say how many before saving.
   const before = allCourses.find(c => c.id === editingCourseId);
   if (isTrainingManager() && (before ? (!!before.counts_for_crane !== crane || (before.crane_months ?? null) !== months) : crane)) {
-    const record = row.record_name || (before && before.record_name) || row.title;
     const after = allCourses.filter(c => c.counts_for_crane && c.id !== editingCourseId)
-      .map(c => ({ title: c.title, record: c.record_name || c.title, months: c.crane_months }))
-      .concat(crane ? [{ title: row.title, record, months }] : []);
+      .map(c => ({ id: c.id, title: c.title, months: c.crane_months }))
+      .concat(crane && editingCourseId ? [{ id: editingCourseId, title: row.title, months }] : []);
     const losing = caCraneLosses(after);
     if (losing && !confirm(`${losing} ${losing === 1 ? "person who is" : "people who are"} crane & rigging qualified now `
         + `wouldn't be: ${crane ? "their qualification would have run out." : "the course they took would no longer count."}\n\n`

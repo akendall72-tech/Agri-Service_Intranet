@@ -107,7 +107,7 @@ function myCertsView() {
         tag: craneSoon ? "Expiring" : "Qualified", tint: craneSoon ? "amber" : "green" }
     : crane.kind === "expired" ? { line: `Expired ${craneDay(crane.expires)}: take the course again`, tag: "Expired", tint: "ember" }
     : crane.kind === "removed" ? { line: "Removed. Speak to your location admin", tag: "Removed", tint: "ember" }
-    : { line: "Not qualified yet: pass Lifting and Rigging", tag: "None", tint: "slate" };
+    : { line: `Not qualified yet: pass ${craneCourse()}`, tag: "None", tint: "slate" };
   const epaHeld = mycEpa || (mine && mine.epa_609);
   const epaLine = mycEpa ? [mycEpa.certified_on ? `Certified ${fmtDate(mycEpa.certified_on)}` : "",
     mycEpa.certificate_number ? `#${mycEpa.certificate_number}` : "", "No expiration"].filter(Boolean).join(" · ")

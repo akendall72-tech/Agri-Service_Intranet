@@ -198,15 +198,12 @@ function scShowWhere() {
   scCourseNote();
 }
 
-// The course picked: what it goes on records as, and what it counts for.
+// The course picked: what it counts for.
 function scCourseNote() {
   const course = allCourses.find(k => k.id === $("scCourse").value);
   const note = $("scCourseNote");
   if (!note) return;
-  note.innerHTML = course ? [
-    tcKey(tcRecordName(course)) !== tcKey(course.title) ? `<span>Goes on records as <b>${esc(tcRecordName(course))}</b>.</span>` : "",
-    ...tcCounts(tcRecordName(course)).map(t => `<span class="badge b-current">${esc(t)}</span>`)
-  ].filter(Boolean).join(" ") : "";
+  note.innerHTML = tcCounts(course).map(t => `<span class="badge b-current">${esc(t)}</span>`).join(" ");
 }
 
 function scListHtml() {

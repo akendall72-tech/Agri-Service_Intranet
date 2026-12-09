@@ -8,25 +8,22 @@
 
 // ---- crane & rigging qualification (migration 0045) ------------------------------------
 //
-// Qualified means a course ticked "Counts for the crane & rigging
-// qualification" in the Course Catalog (migration 0157) is on the person's
-// training record, under its name on records. It lasts as many months as that
-// course says, from the day it was completed, or for good while that's empty.
-// A location admin or owner can remove it with a reason and restore it, only
-// for someone who has taken the course; the database enforces that.
+// Qualified means having passed a course ticked "Counts for the crane &
+// rigging qualification" in the Course Catalog (migration 0157): a class
+// graded on the Class Schedule, or Give Credit for that course. Since 0183
+// the entry it puts on someone's training record carries the course's id,
+// and only that counts; a name on a record, from UKG history or typed, never
+// does. It lasts as many months as that course says, from the day it was
+// completed, or for good while that's empty. A location admin or owner can
+// remove it with a reason and restore it, only for someone who has taken the
+// course; the database enforces that.
 
-// The ticked courses, from the settings: what each is called, its name on
-// records, and how many months it lasts. Before 0157 (or before the settings
-// load) the one course the old setting named.
-const CRANE_COURSE_FALLBACK = "Lifting and Rigging ILT";
+// The ticked courses, from the settings: each one's id, its title and how
+// many months it lasts.
 const craneMonthsOk = (n) => { const m = Number(n); return m > 0 && m <= 240 ? m : null; };
 function craneCourses() {
-  if (tsSources && Array.isArray(tsSources.crane_courses)) {
-    return tsSources.crane_courses.map(c => ({ title: tsText(c.title), record: tsText(c.record_name || c.title),
-      months: craneMonthsOk(c.months) }));
-  }
-  const named = tsText(tsSources && tsSources.crane_course).trim() || CRANE_COURSE_FALLBACK;
-  return [{ title: named, record: named, months: craneMonthsOk(tsSources && tsSources.crane_valid_months) }];
+  return (tsSources && Array.isArray(tsSources.crane_courses) ? tsSources.crane_courses : [])
+    .map(c => ({ id: c.id ? String(c.id) : "", title: tsText(c.title), months: craneMonthsOk(c.months) }));
 }
 // The qualifying courses by name, for wording: "Lifting and Rigging", or
 // "A or B", or a plain description when none is ticked.
@@ -48,14 +45,15 @@ async function loadCrane() {
   craneOverrides = new Map((data || []).map(o => [o.person_key, o]));
 }
 
-// The latest qualifying course on someone's record, with the course it was
-// (crane: its title and months).
-const craneCompletion = (row) => {
-  const byKey = new Map(craneCourses().map(c => [craneCourseKey(c.record), c]));
-  const done = (row.classes || []).filter(c => byKey.has(craneCourseKey(c.course)))
+// The latest time someone passed one of `courses`, by the course id on the
+// entry, with the course it was (crane: its id, title and months).
+function craneCompletionIn(row, courses) {
+  const byId = new Map(courses.filter(c => c.id).map(c => [c.id, c]));
+  const done = (row.classes || []).filter(c => c.course_id && byId.has(String(c.course_id)))
     .sort((a, b) => String(b.completed || "").localeCompare(String(a.completed || "")))[0];
-  return done ? { ...done, crane: byKey.get(craneCourseKey(done.course)) } : null;
-};
+  return done ? { ...done, crane: byId.get(String(done.course_id)) } : null;
+}
+const craneCompletion = (row) => craneCompletionIn(row, craneCourses());
 
 // How many months a qualification lasts when every ticked course says the
 // same, for wording; null when they differ or it doesn't run out.
@@ -131,9 +129,9 @@ function craneCard() {
   }
   return `<div class="crane-alert caution">${warnIcon}<div>
     <b>Not qualified yet</b>
-    <p>You're qualified for crane and rigging work once ${esc(craneCourse())} shows on your
-      training history${mine ? "" : " — and your training record wasn't found"}. Ask the training
-      department when the next class is.</p></div></div>`;
+    <p>You're qualified for crane and rigging work once you've passed ${esc(craneCourse())} with the training
+      department: a class they grade, or credit they give for it${mine ? "" : " — and your training record wasn't found"}.
+      Ask the training department when the next class is.</p></div></div>`;
 }
 
 // Admins and owners: everyone they look after, with Remove and Restore.
@@ -150,8 +148,8 @@ function craneAdminSection() {
     ["removed", "Removed", counts.removed], ["none", "Not taken", counts.none]];
   return `<section id="craneAdmin">
     <div class="group-title">Crane qualifications</div>
-    <p class="osr-desc">${isOwner() ? "Everyone" : "Everyone at your location"}. Qualified means ${esc(craneCourse())} is on
-      their training history${craneMonthsWords()}. You can remove a
+    <p class="osr-desc">${isOwner() ? "Everyone" : "Everyone at your location"}. Qualified means they've passed
+      ${esc(craneCourse())}, graded in a class or given as credit${craneMonthsWords()}. You can remove a
       qualification, with a reason, and restore it — only for someone who has taken the course, and never your own.</p>
     <div class="cab-pills">${filters.map(([id, label, n]) =>
       `<button type="button" class="cab-pill${craneFilter === id ? " on" : ""}" data-crane-filter="${id}">${label}<span>${n}</span></button>`).join("")}</div>

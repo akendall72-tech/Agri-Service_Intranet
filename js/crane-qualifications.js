@@ -107,7 +107,7 @@ function renderCraneQuals() {
   box.innerHTML = `<div class="card cq">
     <h2>Crane qualifications</h2>
     <p class="note" style="margin:0 0 12px">Everyone on All employees and where they stand on the Crane &amp; Rigging
-      Qualification: qualified means ${esc(craneCourse())} is on their training history${craneMonthsWords() || ", with no expiry"}.
+      Qualification: qualified means they've passed ${esc(craneCourse())}, graded in a class or given as credit${craneMonthsWords() || ", with no expiry"}.
       Which courses count, and for how long, is ticked in the Course Catalog. Click a column to sort by it, again to reverse.</p>
     <div class="cq-tally">
       <div><b>${count("qualified") + count("expiring")}</b><span>Qualified</span></div>
