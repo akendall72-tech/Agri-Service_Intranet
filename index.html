@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-09.b7d947f">
+<meta name="app-version" content="2026-12-09.4e0abac">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=12d2023e8f">
+<link rel="stylesheet" href="css/app.css?v=84e0475f02">
 </head>
 <body>
 
@@ -80,7 +80,7 @@
       <button id="trainingBtn" class="btn-secondary btn-training hidden">Training</button>
       <button id="safetyBtn" class="btn-secondary btn-safety hidden">Safety</button>
       <button id="locationBtn" class="btn-secondary btn-location hidden">Location Dashboard</button>
-      <div class="who" id="who"></div>
+      <div class="who" id="who" role="button" tabindex="0" title="Your account" aria-label="Your account"></div>
       <button id="signOut" class="ghost hidden">Sign out</button>
     </div>
   </header>
@@ -1202,8 +1202,8 @@
      only names from an earlier file; boot.js starts the page and stays last.
      js/core.js has the rest. publish.sh adds ?v= to each, so a changed file is
      fetched fresh and an unchanged one comes from the browser's cache. -->
-<script src="js/core.js?v=47a92c5a12"></script>
-<script src="js/shell.js?v=d6d7fb356a"></script>
+<script src="js/core.js?v=3ccb45e556"></script>
+<script src="js/shell.js?v=5bb5614afc"></script>
 <script src="js/location-dashboard.js?v=25d8355ec7"></script>
 <script src="js/location-certifications.js?v=b0afb56711"></script>
 <script src="js/my-certifications.js?v=f85a6b04cd"></script>
@@ -1236,6 +1236,7 @@
 <script src="js/inspections.js?v=74d2fab564"></script>
 <script src="js/hr.js?v=6d0fff6efb"></script>
 <script src="js/personal-inventory.js?v=e24b5aa871"></script>
+  <script src="js/account.js?v=c96f64eb2a"></script>
 <script src="js/course-catalog.js?v=3bae83a4ca"></script>
 <script src="js/training-credits.js?v=00d0332895"></script>
 <script src="js/class-schedule.js?v=43232cdc23"></script>

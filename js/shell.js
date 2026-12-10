@@ -386,6 +386,7 @@ const VIEWS = {
   toolform: () => toolFormView(),
   manuals: () => manualsView(),
   platform: () => platformView(),
+  account: () => accountView(),
   nocompany: () => hero("Not part of a company yet",
     "This account doesn't belong to a company on Agri-Barn yet, so there's nothing to show. Ask whoever made it for you to have it added, then sign in again."),
 
@@ -458,6 +459,7 @@ const pageTitle = (id) => (FEATURES.find(f => f.id === id) || COMPANY_PAGES.find
   || { openseat: { title: "Open Seat Report" }, catalog: { title: "Course Catalog" }, olt: { title: "Online Courses" },
        skills: { title: "Skills" },
        platform: { title: "Platform" },
+       account: { title: "Your Account" },
        nocompany: { title: "Agri-Barn" },
        trainingstatus: { title: "Training Status" },
        coursereport: { title: "Training Status" },
@@ -509,7 +511,8 @@ function renderAppNav(active) {
   // In no company: the Platform page for a platform owner, and Help.
   if (noCompany()) {
     $("appNav").innerHTML = (platformOwner ? navButton("platform", "Platform", "building", 0, "data-view") : "")
-      + `<a class="nav-item" href="support.html" target="_blank" rel="noopener">${icon("info", 18)}<span>Help and Support</span></a>`;
+      + `<a class="nav-item" href="support.html" target="_blank" rel="noopener">${icon("info", 18)}<span>Help and Support</span></a>`
+      + navButton("account", "Your Account", "person", 0, "data-view");
     document.querySelectorAll("#appNav [data-nav]").forEach(b => b.classList.toggle("active", b.dataset.nav === active));
     return;
   }
@@ -523,6 +526,7 @@ function renderAppNav(active) {
     // Help and Support (support.html, published beside the page, with the
     // Field Guide behind it), in a tab of its own.
     + `<a class="nav-item" href="support.html" target="_blank" rel="noopener">${icon("info", 18)}<span>Help and Support</span></a>`
+    + navButton("account", "Your Account", "person", 0, "data-view")
     + (isOwner() || platformOwner ? `<div class="nav-group">Manage</div>` : "")
     + (isOwner() ? `<button class="nav-item" data-open-admin>${icon("settings", 18)}<span>Admin</span></button>` : "")
     + (platformOwner ? navButton("platform", "Platform", "building", 0, "data-view") : "")

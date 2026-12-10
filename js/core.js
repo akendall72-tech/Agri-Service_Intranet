@@ -473,6 +473,8 @@ async function start() {
     document.body.classList.add("no-company");
     document.title = platformOwner ? "Agri-Barn Platform" : "Agri-Barn";
     showView(platformOwner ? "platform" : "nocompany");
+    // Sent from delete-account.html: Your Account (account.js).
+    openAccountWhenAsked();
     return;
   }
 
@@ -496,6 +498,8 @@ async function start() {
   } else showHome();
   // Sent from Field Status's Sign In with Agri-Barn: on there (inspections.js).
   openInspectAppWhenAsked();
+  // Sent from delete-account.html: Your Account (account.js).
+  openAccountWhenAsked();
   // The rest, once it's in: the screen showing is drawn again with it, unless
   // something on it has been typed into or picked since it opened.
   rest.then(() => { refreshShown(); agcoRepairMaps(); }, (error) => console.error("loading the rest of the page", error));

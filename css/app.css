@@ -72,6 +72,10 @@ body:not(.signed-in) .shell { display: none; }
              border-left: 1px solid var(--line-strong); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* Your name opens Your Account (account.js). */
+body.signed-in .who { cursor: pointer; border-radius: 10px; }
+body.signed-in .who:hover .who-text b { text-decoration: underline; }
+.who:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 .who-avatar { width: 34px; height: 34px; border-radius: 999px; background: var(--ink);
               color: #fff; font-weight: 600; font-size: 13px; display: grid; place-items: center;
               flex: 0 0 34px; }
@@ -5011,3 +5015,10 @@ button.ev-cal-day.other:hover { opacity: .7; }
 .cab-admin a.pdf { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 8px; font-size: 13px; font-weight: 500;
   line-height: 20px; text-decoration: none; background: rgba(255,255,255,.06); color: #fff; border: 1px solid rgba(255,255,255,.25); }
 .cab-admin a.pdf:hover { background: rgba(255,255,255,.13); color: #fff; border-color: rgba(255,255,255,.4); text-decoration: none; }
+
+/* Your Account (account.js): who's signed in, and Delete My Account. */
+.acct-line { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.acct-line span { color: var(--muted); }
+.acct-line b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.card.acct p { margin: 0 0 12px; line-height: 1.5; }
+.card.acct button.danger { margin-top: 4px; }
