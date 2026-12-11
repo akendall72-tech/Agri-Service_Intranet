@@ -9,15 +9,24 @@
 
 let pfCompanies = [], pfWaiting = [], pfLog = [], pfPeople = {}, pfError = null;
 let pfOpen = null, pfBusy = false, pfMessage = "", pfProblem = "";
+// Each company's signed usage agreements (0184), by company, and why there
+// are none to show when the migration hasn't run.
+let pfAgreements = {}, pfAgreementsNote = "";
 
 async function loadPlatform() {
   if (!platformOwner) return;
-  const [companies, waiting, log] = await Promise.all([
-    db.rpc("platform_companies"), db.rpc("platform_people", { target: null }), db.rpc("platform_recent_log", { how_many: 40 })]);
+  const [companies, waiting, log, agreements] = await Promise.all([
+    db.rpc("platform_companies"), db.rpc("platform_people", { target: null }), db.rpc("platform_recent_log", { how_many: 40 }),
+    db.rpc("platform_agreements", { target: null })]);
   pfError = (companies.error || waiting.error || log.error || {}).message || null;
   pfCompanies = companies.data || [];
   pfWaiting = waiting.data || [];
   pfLog = log.data || [];
+  pfAgreements = {};
+  (agreements.data || []).forEach(a => (pfAgreements[a.company_id] = pfAgreements[a.company_id] || []).push(a));
+  pfAgreementsNote = !agreements.error ? ""
+    : /platform_agreements|does not exist|schema cache/i.test(agreements.error.message)
+      ? "Run migration 0184_usage_agreements.sql in the SQL editor to keep usage agreements here." : agreements.error.message;
   if (pfOpen) await pfLoadPeople(pfOpen);
 }
 
@@ -49,11 +58,14 @@ function platformBody() {
       ? "Run migration 0138_platform.sql in the SQL editor, then reload this page." : pfError)}</p></div>`;
   }
   const people = pfCompanies.reduce((n, c) => n + Number(c.active || 0), 0);
+  const unsigned = pfAgreementsNote ? 0
+    : pfCompanies.filter(c => !c.deactivated_at && pfAgreementState(c.id).kind !== "current").length;
   return `
     <div class="pf-stats">
       <div><b>${pfCompanies.length}</b><span>${pfCompanies.length === 1 ? "company" : "companies"}</span></div>
       <div><b>${people}</b><span>active people</span></div>
       <div class="${pfWaiting.length ? "pf-hot" : ""}"><b>${pfWaiting.length}</b><span>${pfWaiting.length === 1 ? "account waiting" : "accounts waiting"}</span></div>
+      <div class="${unsigned ? "pf-hot" : ""}"><b>${unsigned}</b><span>${unsigned === 1 ? "agreement" : "agreements"} ending, ended or missing</span></div>
     </div>
     ${pfMessage ? `<p class="pf-ok">${esc(pfMessage)}</p>` : ""}
     ${pfProblem ? `<p class="error">${esc(pfProblem)}</p>` : ""}
@@ -76,6 +88,7 @@ function pfCompanyCard(c) {
           <span><b>${Number(c.owners || 0)}</b> ${Number(c.owners) === 1 ? "owner" : "owners"}</span>
           <span>last in ${esc(pfWhen(c.last_sign_in))}</span>
           <span>${esc(pfSize(Number(c.file_bytes || 0)))} of files</span>
+          ${pfAgreementsNote ? "" : (() => { const a = pfAgreementState(c.id); return `<span class="badge ${a.badge}">${esc(a.label)}</span>`; })()}
         </span>
       </button>
       ${open ? pfCompanyDetail(c) : ""}
@@ -96,6 +109,7 @@ function pfCompanyDetail(c) {
       </div>
       <div class="pf-actions"><button type="button" data-pf-save="${esc(c.id)}" ${pfBusy ? "disabled" : ""}>Save changes</button>
         <span class="note">Made ${esc(pfWhen(c.created_at))}</span></div>
+      ${pfAgreementSection(c)}
       <div class="pf-visit">
         <div><label for="pfWhy-${esc(c.id)}">Open it as its owner, to help</label>
           <input type="text" id="pfWhy-${esc(c.id)}" maxlength="300" placeholder="Why, for its owners: helping set up its locations">
@@ -115,6 +129,109 @@ function pfCompanyDetail(c) {
           <td>${esc(pfWhen(p.last_sign_in))}</td></tr>`).join("")}</tbody>
       </table></div>`}
     </div>`;
+}
+
+// A company's usage agreement (0184): the one that ends last is its
+// agreement. Within 60 days of ending, it's time to send the next.
+const PF_AGREEMENT_MB = 20;   // the platform-agreements bucket's own limit
+const PF_AGREEMENT_TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
+
+function pfDaysUntil(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+  if (!m) return null;
+  const now = new Date();
+  return Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+}
+
+// A year on from a "YYYY-MM-DD", the same day.
+function pfYearOn(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+  return m ? `${+m[1] + 1}-${m[2]}-${m[3] === "29" && m[2] === "02" ? "28" : m[3]}` : "";
+}
+
+function pfAgreementState(id) {
+  const latest = (pfAgreements[id] || []).reduce((best, a) => !best || a.expires_on > best.expires_on ? a : best, null);
+  if (!latest) return { kind: "none", badge: "b-none", label: "No agreement" };
+  const days = pfDaysUntil(latest.expires_on);
+  if (days < 0) return { kind: "ended", badge: "b-expired", label: `Agreement ended ${newsDate(latest.expires_on)}`, latest };
+  if (days <= 60) {
+    return { kind: "ending", badge: "b-expiring", latest,
+      label: days === 0 ? "Agreement ends today" : `Agreement ends in ${days} ${days === 1 ? "day" : "days"}` };
+  }
+  return { kind: "current", badge: "b-current", label: `Agreement to ${newsDate(latest.expires_on)}`, latest };
+}
+
+function pfAgreementSection(c) {
+  const id = esc(c.id);
+  if (pfAgreementsNote) return `<h3>Usage agreement</h3><p class="note">${esc(pfAgreementsNote)}</p>`;
+  const rows = pfAgreements[c.id] || [], state = pfAgreementState(c.id), today = todayISO();
+  return `<h3>Usage agreement</h3>
+      <p class="pf-agree-state"><span class="badge ${state.badge}">${esc(state.label)}</span>
+        ${state.kind === "none" ? `<span class="note">Nothing signed on file yet.</span>`
+          : state.kind !== "current" ? `<span class="note">Send the next one to sign.</span>` : ""}</p>
+      ${rows.length ? `<ul class="pf-agreements">${rows.map(a => `<li>
+          <span><button type="button" class="linkish" data-pf-ag-open="${esc(a.id)}">${esc(a.file_name || "Signed agreement")}</button>
+            <small>${a.signed_on ? `Signed ${esc(newsDate(a.signed_on))} · ` : ""}ends ${esc(newsDate(a.expires_on))} · added
+              ${esc(pfWhen(a.added_at))}${a.added_by_name ? ` by ${esc(a.added_by_name)}` : ""}</small>
+            ${a.note ? `<small class="pf-agree-note">${esc(a.note)}</small>` : ""}</span>
+          <button type="button" class="pf-danger pf-small" data-pf-ag-remove="${esc(a.id)}" ${pfBusy ? "disabled" : ""}>Remove</button>
+        </li>`).join("")}</ul>` : ""}
+      <div class="pf-agree-forms">
+        <div class="pf-agree-box">
+          <b>Send one to sign</b>
+          <p class="note">A PDF for ${esc(c.legal_name || c.name)} to sign: the agreement to use Agri-Barn, with the Terms of Service
+            as they read today. No prices: fees are agreed separately.</p>
+          <div class="pf-fields">
+            <div><label for="pfAgStart-${id}">Starts</label><input type="date" id="pfAgStart-${id}" value="${esc(today)}"></div>
+            <div><label for="pfAgEnd-${id}">Ends</label><input type="date" id="pfAgEnd-${id}" value="${esc(pfYearOn(today))}"></div>
+          </div>
+          <p class="note">Printed on it. Leave them empty to fill in by hand.</p>
+          <div class="pf-actions"><button type="button" class="btn-secondary" data-pf-ag-download="${id}">Download to sign</button></div>
+        </div>
+        <div class="pf-agree-box">
+          <b>Add the signed copy</b>
+          <div class="pf-fields">
+            <div class="pf-wide"><label for="pfAgFile-${id}">Signed agreement</label>
+              <input type="file" id="pfAgFile-${id}" accept="application/pdf,image/jpeg,image/png">
+              <p class="note">A PDF, or a scan as JPEG or PNG, up to ${PF_AGREEMENT_MB} MB.</p></div>
+            <div><label for="pfAgSigned-${id}">Signed on</label><input type="date" id="pfAgSigned-${id}" max="${esc(today)}"></div>
+            <div><label for="pfAgEnds-${id}">Ends on</label><input type="date" id="pfAgEnds-${id}"></div>
+            <div class="pf-wide"><label for="pfAgNote-${id}">Note <span class="note">(optional, only the platform sees it)</span></label>
+              <input type="text" id="pfAgNote-${id}" maxlength="300" placeholder="Signed by their general manager"></div>
+          </div>
+          <div class="pf-actions"><button type="button" data-pf-ag-add="${id}" ${pfBusy ? "disabled" : ""}>Add agreement</button></div>
+        </div>
+      </div>`;
+}
+
+// Opened straight away so the browser doesn't take it for a pop-up, then pointed at the file.
+async function pfOpenAgreement(agreement) {
+  const tab = window.open("", "_blank");
+  const { data, error } = await db.storage.from("platform-agreements").createSignedUrl(agreement.file_path, 600);
+  if (error || !data) { if (tab) tab.close(); pfProblem = error ? error.message : "The agreement couldn't be opened."; return renderPlatformBody(); }
+  if (tab) tab.location = data.signedUrl; else window.location.href = data.signedUrl;
+}
+
+async function pfAddAgreement(c) {
+  const id = c.id, file = ($("pfAgFile-" + id).files || [])[0];
+  const signed = $("pfAgSigned-" + id).value, ends = $("pfAgEnds-" + id).value, note = $("pfAgNote-" + id).value.trim();
+  const ext = file && PF_AGREEMENT_TYPES[file.type];
+  pfProblem = !file ? "Choose the signed agreement's file."
+    : !ext ? "The signed agreement has to be a PDF, or a scan as JPEG or PNG."
+    : file.size > PF_AGREEMENT_MB * 1048576 ? `That file is over ${PF_AGREEMENT_MB} MB.`
+    : !ends ? "Say when the agreement ends."
+    : signed && signed > todayISO() ? "An agreement can't have been signed after today."
+    : signed && ends <= signed ? "An agreement ends after the day it was signed." : "";
+  if (pfProblem) return renderPlatformBody();
+  const path = `${id}/${crypto.randomUUID()}.${ext}`;
+  pfRun(async () => {
+    const up = await db.storage.from("platform-agreements").upload(path, file, { contentType: file.type, upsert: false });
+    if (up.error) return up;
+    const made = await db.rpc("platform_add_agreement", { target: id, path, name: file.name, signed: signed || null,
+      expires: ends, why: note });
+    if (made.error) await db.storage.from("platform-agreements").remove([path]);
+    return made;
+  }, `${c.name}'s agreement is on file, ending ${newsDate(ends)}.`);
 }
 
 // Deactivating a company (0158): its people are signed out and see nothing
@@ -213,6 +330,8 @@ function pfWhat(l) {
     : l.action === "company changed" ? "Company changed"
     : l.action === "company deactivated" ? `Company deactivated${d.reason ? `: ${d.reason}` : ""}`
     : l.action === "company reactivated" ? "Company reactivated"
+    : l.action === "agreement added" ? `Usage agreement added${d.expires_on ? `, ending ${newsDate(d.expires_on)}` : ""}`
+    : l.action === "agreement removed" ? "Usage agreement removed"
     : l.action === "visit started" ? `Visit started${d.reason ? `: ${d.reason}` : ""}`
     : l.action === "visit ended" ? "Visit ended"
     : ["added", "changed", "removed"].includes(l.action)
@@ -315,6 +434,42 @@ document.addEventListener("click", (e) => {
     const id = on.dataset.pfOn, c = pfCompanies.find(x => x.id === id) || { name: id };
     if (!confirm(`Reactivate ${c.name}? Its people can sign in again and find everything as it was.`)) return;
     pfRun(() => db.rpc("platform_set_company_active", { target: id, active: true, why: null }), `${c.name} is active again.`);
+    return;
+  }
+  const download = e.target.closest("[data-pf-ag-download]");
+  if (download) {
+    const id = download.dataset.pfAgDownload, c = pfCompanies.find(x => x.id === id);
+    if (!c) return;
+    const starts = $("pfAgStart-" + id).value, ends = $("pfAgEnd-" + id).value;
+    if (starts && ends && ends <= starts) { pfProblem = "The agreement has to end after it starts."; return renderPlatformBody(); }
+    download.disabled = true;
+    uaDownload(c, starts, ends).then(file => { pfProblem = ""; pfMessage = `Downloaded ${file}.`; },
+      error => { pfMessage = ""; pfProblem = error.message; }).then(renderPlatformBody);
+    return;
+  }
+  const addAgreement = e.target.closest("[data-pf-ag-add]");
+  if (addAgreement) {
+    const c = pfCompanies.find(x => x.id === addAgreement.dataset.pfAgAdd);
+    if (c) pfAddAgreement(c);
+    return;
+  }
+  const openAgreement = e.target.closest("[data-pf-ag-open]");
+  if (openAgreement) {
+    const a = Object.values(pfAgreements).flat().find(x => x.id === openAgreement.dataset.pfAgOpen);
+    if (a) pfOpenAgreement(a);
+    return;
+  }
+  const removeAgreement = e.target.closest("[data-pf-ag-remove]");
+  if (removeAgreement) {
+    const a = Object.values(pfAgreements).flat().find(x => x.id === removeAgreement.dataset.pfAgRemove);
+    if (!a) return;
+    const c = pfCompanies.find(x => x.id === a.company_id) || { name: a.company_id };
+    if (!confirm(`Remove ${c.name}'s agreement ending ${newsDate(a.expires_on)}? Its file is deleted too. Its owners' log says it was removed.`)) return;
+    pfRun(async () => {
+      const gone = await db.rpc("platform_remove_agreement", { agreement: a.id });
+      if (!gone.error && gone.data) await db.storage.from("platform-agreements").remove([gone.data]);
+      return gone;
+    }, `${c.name}'s agreement is removed.`);
     return;
   }
   if (e.target.closest("[data-pf-leave]")) {

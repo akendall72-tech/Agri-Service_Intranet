@@ -4303,11 +4303,28 @@ button.pf-danger:hover { background: var(--red); color: #fff; }
 @media (max-width: 640px) { .pf-switch { grid-template-columns: minmax(0, 1fr); } }
 /* In no company there's no company home page to go back to. */
 body.no-company .crumbs { display: none; }
-.pf-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.pf-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+@media (max-width: 760px) { .pf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pf-stats > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
 .pf-stats b { display: block; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .pf-stats span { color: var(--muted); font-size: 13px; }
 .pf-stats .pf-hot b { color: var(--red); }
+/* A company's usage agreement (0184). */
+.pf-agree-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
+.pf-agree-state .note { margin: 0; }
+.pf-agreements { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.pf-agreements li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.pf-agreements li > span { min-width: 0; overflow-wrap: anywhere; }
+.pf-agreements li small { display: block; color: var(--muted); font-size: 12.5px; }
+.pf-agreements li .pf-agree-note { color: var(--ink-2); font-style: italic; }
+.pf-agree-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pf-agree-box { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--bg); }
+.pf-agree-box > .note { margin: 4px 0 0; }
+.pf-agree-box .pf-fields { margin-top: 10px; }
+.pf-agree-box input[type="file"] { width: 100%; max-width: 100%; }
+button.pf-small { padding: 6px 12px; font-size: 13px; }
+@media (max-width: 760px) { .pf-agree-forms { grid-template-columns: minmax(0, 1fr); } }
 .pf-ok { margin: 0 0 14px; padding: 9px 12px; border-radius: 8px; background: #E6F4EA; color: #17692E; font-size: 14px; }
 .pf-companies { display: grid; gap: 10px; margin-top: 10px; }
 .pf-company { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }

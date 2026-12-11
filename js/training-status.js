@@ -198,7 +198,7 @@ const tsText = (value) => String(value ?? "").replace(/ /g, " ").replace(/\s+/g
 // migration 0049. Keep all three the same:
 //
 //   supabase/migrations/0049_name_key_accents  training_name_key()
-//   Agri-Service/.../PersonName.swift          PersonName.key(_:)
+//   Agri-Barn/.../PersonName.swift             PersonName.key(_:)
 //
 // The rule: an accented letter becomes the plain letter under it, everything
 // else that isn't a-z is a gap, lower case. A letter that isn't an accented
