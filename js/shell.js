@@ -182,8 +182,8 @@ const SOCIAL_PAGES = ["events", "event", "community", "communitypost", "fitness"
 const FLEET_PAGES = ["fleetvehicle", "fleetform"];
 // The Crane Center's: a lift plan and its form, a crane, its inspection, and its form.
 const CRANE_PAGES = ["liftplan", "liftplanform", "crane", "craneinspect", "craneform"];
-// The Forklift Center's: the driving test pages, and a forklift, its inspection, and its form (0171).
-const FORKLIFT_PAGES = ["certreport", "evaltest", "approvals", "fktruck", "fkinspect", "fkform"];
+// The Forklift Center's: the driving test pages, a forklift, its inspection, and its form (0171), and the load center calculator.
+const FORKLIFT_PAGES = ["certreport", "evaltest", "approvals", "fktruck", "fkinspect", "fkform", "loadcenter"];
 
 // The pages of the features an owner can switch off (0176), and the Center
 // each falls back to when it's off, from an old link or a stale button.
@@ -359,7 +359,7 @@ const VIEWS = {
       + sdsSectionHtml();
   },
 
-  forklift: () => !companyHas("forklift_certification")
+  forklift: () => (!companyHas("forklift_certification")
     ? hero("Forklift Center", "Today's forklift inspections, at your location and every other.", true) + fiSectionHtml()
     : hero("Forklift Center",
          `Today's forklift inspections, your operator card, ${fkRoute().startsIt} that starts it, and the driving test.`,
@@ -373,7 +373,12 @@ const VIEWS = {
       // would only find themselves, and their card is above.
       + FORKLIFT_LINKS.filter(l => !l.adminOnly || isAdmin()).map(linkCard).join(""))
     // The daily inspections, as the Crane Center's (0171).
-    + fiSectionHtml(),
+    + fiSectionHtml())
+    // Last, and for everyone on a forklift: what a load farther out on the
+    // forks does to the capacity (load-center.js).
+    + `<h2 class="group-title">Tools</h2>` + linkGrid(linkCard({ title: "Load Center Calculator", view: "loadcenter", tint: "green", icon: "ruler",
+        sub: "The capacity on the plate, worked out for a load whose center sits farther out on the forks." })),
+  loadcenter: () => loadCenterView(),
 
   approvals: () => approvalsView(),
 

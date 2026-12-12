@@ -5039,3 +5039,27 @@ button.ev-cal-day.other:hover { opacity: .7; }
 .acct-line b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .card.acct p { margin: 0 0 12px; line-height: 1.5; }
 .card.acct button.danger { margin-top: 4px; }
+
+/* The Forklift Center's load center calculator (load-center.js). */
+.card.lc { max-width: 620px; }
+.lc-units { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 9px; overflow: hidden; margin: 0 0 6px; }
+.lc-units label { display: flex; align-items: center; margin: 0; padding: 7px 16px; cursor: pointer; font-size: 14px;
+  color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lc-units label + label { border-left: 1px solid var(--line-strong); }
+.lc-units input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.lc-units label:has(input:checked) { background: #137026; color: #fff; }
+.lc-units label:has(input:focus-visible) { outline: 2px solid var(--red); outline-offset: -2px; }
+h3.lc-group { margin: 18px 0 8px; color: var(--muted); font: 600 12px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.lc .fields { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.lc .note { margin: 0 0 4px; line-height: 1.45; }
+.lc-box { display: flex; align-items: center; gap: 8px; }
+.lc-box input { text-align: right; font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+.lc-box span { flex: none; min-width: 26px; margin-bottom: 12px; color: var(--muted); }
+.lc-result { margin: 12px 0 8px; padding: 14px 16px; border-radius: var(--radius-sm); background: #EEF6EF;
+  border: 1px solid #CFE6D3; }
+.lc-label { display: block; color: #137026; font: 600 12px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.lc-answer { display: block; margin-top: 4px; font: 700 34px/1.1 var(--font-cab); color: var(--ink); font-variant-numeric: tabular-nums; }
+.lc-working, .lc-prompt { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+.lc-prompt { color: var(--ink-2); }
+.lc-warn { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.lc-warn svg { flex: none; margin-top: 2px; color: #B8760D; }
