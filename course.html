@@ -34,9 +34,12 @@
   files come through course-sw.js, which makes them part of this website.
 
   In the app, the app serves this page and the course files itself, at
-  agricourse://course/ (CourseFiles.swift), so there's no worker. It hands
-  over a sign-in token (window.__agriAppToken) and owns refreshing it; the
-  page never refreshes the app's session itself.
+  agricourse://course/ on the iPhone (CourseFiles.swift) and at
+  https://appassets.androidplatform.net/course/ on Android (CourseFiles.kt),
+  so there's no worker. It hands over a sign-in token (window.__agriAppToken)
+  and owns refreshing it; the page never refreshes the app's session itself.
+  The page tells the app it's closing through webkit.messageHandlers.agri on
+  the iPhone and window.agriAndroid on Android.
 -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"
         integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok"
@@ -132,9 +135,13 @@
 const SUPABASE_URL = "https://gzmtxsgaulzkghaqyibt.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Yvapp2YhfG8tTRKw4ihCCg_OjmKkvNQ";
 const courseId = new URLSearchParams(location.search).get("c");
-const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.agri;
-// Served by the app, which serves the course files too.
-const inApp = location.protocol === "agricourse:";
+// The app around the page: the iPhone's message handler, or Android's, which takes text.
+const native = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.agri)
+  || (window.agriAndroid && { postMessage: (message) => window.agriAndroid.postMessage(JSON.stringify(message)) })
+  || null;
+// Served by the app, which serves the course files too: agricourse:// on the
+// iPhone, Android's own address for pages an app serves itself.
+const inApp = location.protocol === "agricourse:" || location.host === "appassets.androidplatform.net";
 const $ = (id) => document.getElementById(id);
 
 // ---- signing in --------------------------------------------------------------------
@@ -447,9 +454,10 @@ function stateLine(saved) {
 const isBuilt = () => !!course && course.kind === "built";
 
 // The video plays in course-video.html, from this site: in the app this page
-// is the app's own (agricourse://), which YouTube won't play for.
-const VIDEO_PAGE = /^https?:$/.test(location.protocol) ? new URL("course-video.html", location.href).href
-  : "https://agri-barn.com/course-video.html";
+// is the app's own (agricourse:// or appassets.androidplatform.net), which
+// YouTube won't play for.
+const VIDEO_PAGE = inApp ? "https://agri-barn.com/course-video.html"
+  : new URL("course-video.html", location.href).href;
 
 const built = (() => {
   let questions = [], answers = {}, base = 0, opened = Date.now(), timer = null, dirty = false, done = null, sending = false;
