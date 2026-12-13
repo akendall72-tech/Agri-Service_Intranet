@@ -213,8 +213,9 @@ document.addEventListener("click", async (event) => {
 });
 
 function riggingView() {
-  // Today's crane inspections may have moved on since the page loaded.
-  setTimeout(async () => { await loadCraneInspections(); ciRedraw(); });
+  // Today's crane inspections may have moved on since the page loaded, and a
+  // draft may have been carried on with in the app.
+  setTimeout(async () => { await loadCraneInspections(); ciRedraw(); await loadDrafts(); lpRedrawDrafts(); });
   const mine = plans.filter(p => p.created_by === me.id);
   const others = plans.filter(p => p.created_by !== me.id);
 
@@ -233,6 +234,8 @@ function riggingView() {
     + (quals ? craneCard() : "")
     // As the app's Crane Center: the way into a new plan, and the Rigging Guide.
     + `<div class="lp-start">${lpNewCard()}${guideCard()}</div>${guideFooter()}`
+    // Plans started and not sent (0185), for their writer alone.
+    + `<div id="lpDraftList">${lpDraftsHtml()}</div>`
     + (isAdmin() ? group("Waiting on you", others.filter(p => p.status === "submitted"),
         "Nothing to approve right now.") : "")
     + group("Your plans", mine, "You haven't submitted a lift plan yet. Start one above, here or in the app.")

@@ -569,8 +569,9 @@ const LP_RIG_FIELDS = [["item", "Component", "Sling, shackle…"], ["type", "Typ
   ["wll", "Rated WLL", "", "weight"], ["weight", "Weight (each)", "", "weight"], ["qty", "Qty", "", "count"],
   ["angle", "Angle", ""]];
 
-function lpStartDraft(plan) {
-  const v = plan || {};
+// From a plan sent back (fixing it), from a draft (carrying on), or blank.
+function lpStartDraft(plan, draft) {
+  const v = plan || (draft && draft.plan) || {};
   const unit = LP_UNITS[v.weight_unit] ? v.weight_unit : "lbs";
   const values = { lift_date: String(v.lift_date || todayISO()).slice(0, 10), crane_type: v.crane_type || "",
     weight_unit: unit, load_weight: lpBoxValue(v.load_weight, unit),
@@ -595,7 +596,7 @@ function lpStartDraft(plan) {
   lpDraft = {
     // Made here, so the photos have a folder before the plan is sent, and a
     // second try after a lost answer finds the same plan instead of a new one.
-    id: plan ? plan.id : crypto.randomUUID(),
+    id: plan ? plan.id : draft ? draft.id : crypto.randomUUID(),
     editing: !!plan,
     reviewNote: plan ? String(plan.review_note || "") : "",
     values, before, edited, shown,
@@ -604,6 +605,11 @@ function lpStartDraft(plan) {
     kept: [...(v.photo_paths || [])],      // on the plan already, when fixing one
     photos: [],                            // new: { id, blob, url }
     photoProblem: "", preparing: false, showMissing: false, touched: false,
+    // As a draft (0185): when it last saved, whether it's changed since, and
+    // the photos the saved one has (one taken off is deleted once it's saved
+    // without it). Sending or deleting it stops any more saves.
+    savedAt: draft ? draft.updated_at : null, dirty: false, saving: false, draftProblem: "",
+    savedPhotos: draft ? [...(v.photo_paths || [])] : [], sending: false, gone: false,
     // A plan from before form version 4 had its total typed in, often with the
     // rigging in it; the Summary says so when the worked-out one differs.
     totalBefore: (v.form_version || 0) < 4 ? lpNum(v.total_weight) : null
@@ -630,8 +636,225 @@ function lpRigDraft(r, unit) {
 }
 
 function lpDiscardDraft() {
+  clearTimeout(lpDraftTimer);
   if (lpDraft) lpDraft.photos.forEach(p => URL.revokeObjectURL(p.url));
   lpDraft = null;
+}
+
+// ---- drafts (0185) -------------------------------------------------------------
+//
+// A new plan saves itself as a draft once something's put in: a moment after
+// each change, and when the page is hidden. Only its writer sees it (the
+// database says so), and finishes or deletes it here or in the app, which
+// keeps the same drafts (LiftPlanDraft.swift). Its id is the plan's once
+// sent, so its photos go up to where the plan's go, and sending it clears it.
+// A plan sent back for changes is already on the record and isn't drafted.
+
+let lpDrafts = [];              // this person's, the last saved first
+let lpDraftsReady = false;      // the table is there (0185 has been run)
+let lpDraftTimer = null, lpDraftSaving = null, lpDraftAgain = false;
+
+function readDrafts() {
+  return db.from("lift_plan_drafts").select("id, plan, updated_at")
+    .order("updated_at", { ascending: false }).order("id").limit(500);
+}
+
+// Before 0185 there's no such table: no drafts, and the form works as it did.
+function lpTakeDrafts(result) {
+  lpDraftsReady = !result.error;
+  lpDrafts = !result.error && result.data || [];
+}
+
+async function loadDrafts() {
+  lpTakeDrafts(await readDrafts());
+}
+
+const lpDraftOf = (id) => lpDrafts.find(x => x.id === id);
+
+// Something on the form changed: a draft saves itself a moment later.
+function lpChanged() {
+  const d = lpDraft;
+  d.touched = true;
+  d.dirty = true;
+  if (d.editing || !lpDraftsReady) return;
+  clearTimeout(lpDraftTimer);
+  lpDraftTimer = setTimeout(() => lpSaveDraft(d), 1500);
+  lpRedrawDraftNote();
+}
+
+// New photos up first, to where the plan's go, then the row pointing at them.
+// One save at a time; a change while one is going up saves again after.
+async function lpSaveDraft(d) {
+  clearTimeout(lpDraftTimer);
+  if (!d || d.editing || !d.touched || !d.dirty || d.sending || d.gone || !lpDraftsReady) return;
+  if (lpDraftSaving) { lpDraftAgain = true; return lpDraftSaving; }
+  lpDraftSaving = (async () => {
+    d.saving = true;
+    d.dirty = false;
+    lpRedrawDraftNote();
+    try {
+      let moved = false;
+      for (const photo of [...d.photos]) {
+        if (d.sending || d.gone) return;
+        const path = `${me.id}/${d.id}/${photo.id}.jpg`;
+        const { error } = await db.storage.from("lift-plan-photos")
+          .upload(path, photo.blob, { contentType: "image/jpeg", upsert: true });
+        if (error) throw error;
+        // Up: one of the plan's now, shown from the picture already here.
+        lpPhotoUrls[path] = photo.url;
+        d.photos = d.photos.filter(p => p !== photo);
+        if (!d.kept.includes(path)) d.kept.push(path);
+        moved = true;
+      }
+      if (moved && lpDraft === d && $("lpPhotos")) $("lpPhotos").innerHTML = lpPhotosHtml();
+      if (d.sending || d.gone) return;
+      const kept = [...new Set(d.kept)].slice(0, LP_MAX_PHOTOS);
+      const plan = lpBody(d, kept);
+      // Empty is nothing yet, as the app reads a draft.
+      plan.crane_type = plan.crane_type || null;
+      plan.lift_date = plan.lift_date || null;
+      const { data, error } = await db.from("lift_plan_drafts").upsert({ id: d.id, plan }).select("id, plan, updated_at");
+      if (error) throw error;
+      const row = data && data[0];
+      if (row) lpDrafts = [row, ...lpDrafts.filter(x => x.id !== row.id)];
+      d.savedAt = row ? row.updated_at : new Date().toISOString();
+      d.draftProblem = "";
+      // A photo taken off it, now it's saved without it. Only the draft's own.
+      const gone = d.savedPhotos.filter(p => !kept.includes(p) && p.startsWith(`${me.id}/${d.id}/`));
+      if (gone.length) db.storage.from("lift-plan-photos").remove(gone).then(() => {}, () => {});
+      d.savedPhotos = kept;
+    } catch (error) {
+      d.dirty = true;
+      const text = String((error && error.message) || error || "");
+      if (/already been sent/.test(text)) { d.gone = true; d.draftProblem = "This plan has been sent already, from here or the app."; }
+      else d.draftProblem = lpRefusal(error).replace(/^That didn't save\. /, "");
+    } finally {
+      d.saving = false;
+    }
+  })();
+  try { await lpDraftSaving; } finally { lpDraftSaving = null; }
+  lpRedrawDraftNote();
+  if (lpDraftAgain) { lpDraftAgain = false; return lpSaveDraft(d); }
+}
+
+// Under the buttons: that it saves itself, and where it's got to.
+function lpDraftNoteText(d) {
+  const at = d.savedAt && new Date(d.savedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (d.draftProblem) return `Not saved as a draft: ${d.draftProblem} It tries again at your next change.`;
+  if (d.saving) return "Saving the draft…";
+  if (at && d.dirty) return `Draft saved at ${at}. Saving your latest changes in a moment…`;
+  if (at) return `Draft saved at ${at}. Only you can see it until it's sent.`;
+  if (d.dirty) return "Saving the draft in a moment…";
+  return "Saves as a draft as you go, for you to finish later, here or in the app. Only you can see it until it's sent.";
+}
+
+function lpRedrawDraftNote() {
+  const d = lpDraft;
+  if (!d || d.editing) return;
+  const note = $("lpDraftNote");
+  if (note) {
+    note.textContent = lpDraftNoteText(d);
+    note.classList.toggle("error", !!d.draftProblem);
+  }
+  const del = document.querySelector("[data-lp-form] [data-lp-draft-delete]");
+  if (del) del.hidden = !(d.touched || lpDraftOf(d.id));
+}
+
+// Deletes one, with its photos: everything in its folder, whichever app put
+// them there. Empty when it's gone; otherwise what stopped it.
+async function lpDeleteDraft(id) {
+  const { error } = await db.from("lift_plan_drafts").delete().eq("id", id);
+  if (error) return lpRefusal(error);
+  const folder = `${me.id}/${id}`, bucket = db.storage.from("lift-plan-photos");
+  try {
+    const { data: files } = await bucket.list(folder);
+    if (files && files.length) await bucket.remove(files.map(f => `${folder}/${f.name}`));
+  } catch (error) {
+    console.log("lift plan draft photos not removed", error);
+  }
+  lpDrafts = lpDrafts.filter(x => x.id !== id);
+  return "";
+}
+
+// Before another plan takes the form's place: the one there kept as a draft,
+// or let go of only if they say so.
+async function lpLetGo() {
+  const d = lpDraft;
+  if (!d || !d.touched) { lpDiscardDraft(); return true; }
+  if (d.editing) {
+    if (!confirm("Discard your changes to the plan you were fixing?")) return false;
+  } else {
+    if (d.dirty) await lpSaveDraft(d);
+    if ((d.dirty || !lpDraftsReady) && !confirm("The plan you started hasn't saved as a draft. Leave it, and lose what's in it?")) return false;
+  }
+  lpDiscardDraft();
+  return true;
+}
+
+async function lpContinueDraft(id) {
+  const row = lpDraftOf(id);
+  if (!row) return;
+  if (!lpDraft || lpDraft.id !== id) {
+    if (!(await lpLetGo())) return;
+    lpStartDraft(null, row);
+  }
+  showView("liftplanform");
+}
+
+async function lpDeleteDraftClicked(id, button) {
+  const open = lpDraft && lpDraft.id === id ? lpDraft : null;
+  const row = lpDraftOf(id);
+  const name = open ? lpSummary(open.values) : lpSummary(row ? row.plan || {} : {});
+  if (!confirm(`Delete the draft “${name}”? It's gone for good, with its photos.`)) return;
+  button.disabled = true;
+  if (open) {
+    clearTimeout(lpDraftTimer);
+    open.gone = true;
+    if (lpDraftSaving) await lpDraftSaving;
+  }
+  const problem = await lpDeleteDraft(id);
+  if (problem) {
+    button.disabled = false;
+    if (open) open.gone = false;
+    return alert(`It wasn't deleted. ${problem.replace(/^That didn't save\. /, "")}`);
+  }
+  if (open) { lpDiscardDraft(); return showView("rigging"); }
+  lpRedrawDrafts();
+}
+
+// On the Crane Center: each draft, to carry on with or delete. The one open
+// on the form is the card at the top.
+function lpDraftsHtml() {
+  const rows = lpDrafts.filter(x => !(lpDraft && lpDraft.id === x.id));
+  if (!rows.length) return "";
+  return `<div class="group-title">Your drafts <span style="margin-left:auto;order:2">${rows.length}</span></div>
+    <p class="crane-empty lp-drafts-hint">Plans you've started and not sent. Only you can see them.</p>
+    <div class="crane-list">${rows.map(lpDraftRow).join("")}</div>`;
+}
+
+function lpDraftRow(row) {
+  const p = row.plan || {}, photos = (p.photo_paths || []).length;
+  const saved = new Date(row.updated_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `<div class="plan-card draft">
+    <button type="button" class="plan-main" data-lp-draft-open="${esc(row.id)}">
+      <span class="cab-tag">Draft</span>
+      <span class="plan-title">${esc(lpSummary(p))}</span>
+      <span class="plan-meta">
+        <span>${icon("clock", 13)}Saved ${esc(saved)}</span>
+        ${p.lift_date ? `<span>${icon("calendar", 13)}${fmtDate(String(p.lift_date).slice(0, 10))}</span>` : ""}
+        ${String(p.location || "").trim() ? `<span>${icon("pin", 13)}${esc(p.location)}</span>` : ""}
+        ${photos ? `<span>${icon("camera", 13)}${photos} photo${photos === 1 ? "" : "s"}</span>` : ""}
+      </span>
+    </button>
+    <div class="plan-actions">
+      <button type="button" class="approve" data-lp-draft-open="${esc(row.id)}">${icon("pencil", 14)}Continue</button>
+      <button type="button" class="quiet" data-lp-draft-delete="${esc(row.id)}">${icon("trash", 14)}Delete</button>
+    </div>
+  </div>`;
+}
+
+function lpRedrawDrafts() {
+  if ($("lpDraftList")) $("lpDraftList").innerHTML = lpDraftsHtml();
 }
 
 // Deliberately few, as in the app: the things without which a plan means
@@ -740,9 +963,12 @@ function liftPlanFormView() {
       <p class="error" id="lpMissing">${d.showMissing ? esc(lpMissingText(d)) : ""}</p>
       <div class="row lp-submit">
         <button type="button" data-lp-submit>${d.editing ? "Resubmit for approval" : "Submit for approval"}</button>
-        <button type="button" class="ghost" data-lp-cancel>Cancel</button>
+        ${d.editing || !lpDraftsReady ? `<button type="button" class="ghost" data-lp-cancel>Cancel</button>`
+          : `<button type="button" class="ghost" data-lp-close>Save &amp; close</button>
+            <button type="button" class="ghost lp-delete-draft" data-lp-draft-delete="${esc(d.id)}"${d.touched || lpDraftOf(d.id) ? "" : " hidden"}>${icon("trash", 14)}Delete draft</button>`}
         <span class="msg" id="lpFormMsg"></span>
       </div>
+      ${d.editing || !lpDraftsReady ? "" : `<p class="lp-hint lp-draft-note${d.draftProblem ? " error" : ""}" id="lpDraftNote">${esc(lpDraftNoteText(d))}</p>`}
     </div>`;
 }
 
@@ -892,7 +1118,7 @@ async function lpAddPhotos(files) {
     if (d.kept.length + d.photos.length < LP_MAX_PHOTOS) d.photos.push({ id: crypto.randomUUID(), blob, url: URL.createObjectURL(blob) });
   }
   d.preparing = false;
-  d.touched = true;
+  if (lpDraft === d) lpChanged();
   if (failed) d.photoProblem = failed === chosen.length && chosen.length === 1
     ? "That photo couldn't be read. Try a JPEG or PNG." : "A photo couldn't be read. Try a JPEG or PNG.";
   else if (files.length > chosen.length) d.photoProblem = `A plan has room for ${LP_MAX_PHOTOS} photos, so only the first ${chosen.length} were added.`;
@@ -954,6 +1180,10 @@ async function lpSubmit(button) {
   const msg = $("lpFormMsg");
   button.disabled = true;
   msg.className = "msg";
+  // A draft's save still on its way finishes first, so a photo isn't sent twice.
+  clearTimeout(lpDraftTimer);
+  d.sending = true;
+  if (lpDraftSaving) await lpDraftSaving;
   msg.textContent = d.photos.length ? "Sending the photos…" : "Sending…";
   try {
     // The photos first, each to a path made from the plan and the photo, so a
@@ -979,6 +1209,7 @@ async function lpSubmit(button) {
     }
   } catch (error) {
     button.disabled = false;
+    d.sending = false;
     msg.className = "msg error";
     msg.textContent = `It wasn't sent. ${error.message.replace(/^That didn't save\. /, "")}`;
     return;
@@ -988,6 +1219,8 @@ async function lpSubmit(button) {
   notify("lift_plan", d.id);
   const editing = d.editing, id = d.id;
   lpDiscardDraft();
+  // Sent, so not a draft: the plan's insert cleared it (0185).
+  lpDrafts = lpDrafts.filter(x => x.id !== id);
   await loadPlans();
   lpOpenId = id;
   lpReturning = false;
@@ -1029,12 +1262,16 @@ document.addEventListener("click", async (event) => {
     const plan = plans.find(p => p.id === edit.dataset.lpEdit);
     if (!plan) return;
     if (!lpDraft || lpDraft.id !== plan.id) {
-      if (lpDraft && lpDraft.touched && !confirm("Discard the lift plan you started and fix this one instead?")) return;
-      lpDiscardDraft();
+      if (!(await lpLetGo())) return;
       lpStartDraft(plan);
     }
     return showView("liftplanform");
   }
+
+  const draftOpen = event.target.closest("[data-lp-draft-open]");
+  if (draftOpen) return lpContinueDraft(draftOpen.dataset.lpDraftOpen);
+  const draftDelete = event.target.closest("[data-lp-draft-delete]");
+  if (draftDelete) return lpDeleteDraftClicked(draftDelete.dataset.lpDraftDelete, draftDelete);
 
   const view = event.target.closest("[data-lp-view]");
   if (view) return lpViewPhoto(view.dataset.lpView);
@@ -1068,7 +1305,7 @@ document.addEventListener("click", async (event) => {
   const remove = event.target.closest("[data-lp-rig-remove]");
   if (remove) {
     lpDraft.rigging.splice(Number(remove.dataset.lpRigRemove), 1);
-    lpDraft.touched = true;
+    lpChanged();
     $("lpRigging").innerHTML = lpRiggingHtml();
     return lpRedrawFigures();
   }
@@ -1082,11 +1319,20 @@ document.addEventListener("click", async (event) => {
       lpDraft.photos = lpDraft.photos.filter(p => p !== gone);
     }
     lpDraft.photoProblem = "";
-    lpDraft.touched = true;
+    lpChanged();
     return ($("lpPhotos").innerHTML = lpPhotosHtml());
   }
   const submit = event.target.closest("[data-lp-submit]");
   if (submit) return lpSubmit(submit);
+  // A draft stays a draft: saved, then off the form.
+  if (event.target.closest("[data-lp-close]")) {
+    const d = lpDraft;
+    if (d.touched && d.dirty) await lpSaveDraft(d);
+    if (lpDraft !== d) return;
+    if (d.touched && d.dirty && !confirm("It hasn't saved as a draft. Close it, and lose what's in it?")) return;
+    lpDiscardDraft();
+    return showView("rigging");
+  }
   if (event.target.closest("[data-lp-cancel]")) {
     if (lpDraft.touched && !confirm(lpDraft.editing ? "Discard your changes to this plan?" : "Discard this lift plan?")) return;
     const editing = lpDraft.editing, id = lpDraft.id;
@@ -1108,7 +1354,7 @@ document.addEventListener("input", (event) => {
   if (t.dataset.lp) {
     const key = t.dataset.lp;
     lpDraft.values[key] = t.value;
-    lpDraft.touched = true;
+    lpChanged();
     if (LP_CAPACITIES.includes(key)) lpDraft.edited[key] = true;
     // A new unit: every weight box says it, and the figures are read in it.
     if (key === "weight_unit") document.querySelectorAll("[data-lp-form] .lp-unit").forEach(el => { el.textContent = lpUnitShort(); });
@@ -1119,7 +1365,7 @@ document.addEventListener("input", (event) => {
     if (!row) return;
     row[t.dataset.key] = t.value;
     if (t.dataset.key === "wll") row.wllEdited = true;
-    lpDraft.touched = true;
+    lpChanged();
     if (["item", "wll", "weight", "qty"].includes(t.dataset.key)) lpRedrawFigures();
     if (lpDraft.showMissing) lpRedrawFlags();
   }
@@ -1150,13 +1396,20 @@ document.addEventListener("change", (event) => {
     t.value = "";
     return lpAddPhotos(files);
   } else return;
-  lpDraft.touched = true;
+  lpChanged();
   if (lpDraft.showMissing) lpRedrawFlags();
 });
 
-// A plan half written is a lot to lose to a stray reload.
+// A plan half written is a lot to lose to a stray reload: a draft's changes
+// not saved yet, or a sent-back plan's.
 window.addEventListener("beforeunload", (event) => {
-  if (lpDraft && lpDraft.touched) event.preventDefault();
+  const d = lpDraft;
+  if (d && d.touched && (d.editing || d.dirty || d.saving || !lpDraftsReady)) event.preventDefault();
+});
+
+// Hidden (another tab, the phone locked): a draft saves now rather than later.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && lpDraft && lpDraft.dirty) lpSaveDraft(lpDraft);
 });
 
 // ---- the Safety dashboard's table ---------------------------------------------

@@ -5063,3 +5063,10 @@ h3.lc-group { margin: 18px 0 8px; color: var(--muted); font: 600 12px var(--font
 .lc-prompt { color: var(--ink-2); }
 .lc-warn { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .lc-warn svg { flex: none; margin-top: 2px; color: #B8760D; }
+
+/* Lift plan drafts (0185): on the Crane Center, and the note under the form's buttons. */
+.plan-card.draft { --tint: var(--lit-teal); }
+.lp-drafts-hint { margin-top: -4px; }
+.lp-draft-note { margin: 8px 0 0; }
+.lp-draft-note.error { color: var(--red-dark); }
+.lp-submit .lp-delete-draft { display: inline-flex; align-items: center; gap: 6px; }
