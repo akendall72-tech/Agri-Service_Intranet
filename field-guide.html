@@ -78,7 +78,9 @@
 
   <h3>At a glance</h3>
   <p>"Their locations" means an admin's own location and any they cover. Each Center's section has
-    the detail.</p>
+    the detail, and wherever something is kept (a plan, an inspection, a report, a result), its section
+    has a <strong>Who sees it</strong> box: who can read it while it's under way and once it's done. Nobody
+    outside what a box says can see it, in the app or on the web page.</p>
   <div class="table-wrap">
     <table>
       <thead>
@@ -86,11 +88,17 @@
       </thead>
       <tbody>
         <tr><td>Use the Centers for yourself</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>See lift plans, approved ones included</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>Approve or send back a lift plan</td><td class="no">No</td><td class="yes">Their locations'</td><td class="yes">Any</td></tr>
-        <tr><td>See inspections</td><td class="yes">The ones they started</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
+        <tr><td>See a lift plan draft</td><td class="yes">Their own</td><td class="yes">Their own</td><td class="yes">Their own</td></tr>
+        <tr><td>See daily crane and forklift inspections</td><td class="yes">Their location's</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
+        <tr><td>See Inspection Center inspections</td><td class="yes">The ones they started</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>Correct or delete an inspection</td><td class="no">No</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>Send a Safety Report</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Read Safety Reports</td><td class="yes">Their own, and the published ones</td><td class="yes">Their own, and the published ones</td><td class="yes">The same; the Safety Manager every one</td></tr>
         <tr><td>See who sent a Safety Report</td><td class="no">No</td><td class="no">No, only a count</td><td class="yes">Safety Manager</td></tr>
+        <tr><td>See Safety Brief results</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">Everyone's</td></tr>
+        <tr><td>Read support requests</td><td class="yes">Their own, and their groups'</td><td class="yes">Every one</td><td class="yes">Every one</td></tr>
         <tr><td>See training records</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">Everyone</td></tr>
         <tr><td>Register for a class</td><td class="yes">Themselves, on an open class</td><td class="yes">Their locations' people</td><td class="yes">Anyone (Training Manager: any class)</td></tr>
         <tr><td>Grade a class, give credit</td><td class="no">No</td><td class="no">No</td><td class="yes">Training Manager</td></tr>
@@ -99,6 +107,9 @@
         <tr><td>Approve a driving test</td><td class="no">No</td><td class="no">No</td><td class="yes">Training Manager</td></tr>
         <tr><td>See forklift cards and crane qualifications</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">Everyone</td></tr>
         <tr><td>Remove a certification</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+        <tr><td>See DOT, welding, CPR and first aid cards</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">Everyone's</td></tr>
+        <tr><td>See other certifications someone adds</td><td class="yes">Their own</td><td class="yes">Their own</td><td class="yes">Their own</td></tr>
+        <tr><td>See Personal Inventory</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">Everyone's</td></tr>
         <tr><td>Check special tools out and in</td><td class="no">No</td><td class="yes">Their location's tools</td><td class="yes">Any tool</td></tr>
         <tr><td>Vehicles</td><td class="yes">The ones they drive</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>Post and comment on Social</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes, and edit or delete anyone's</td></tr>
@@ -699,6 +710,13 @@
     unless your company set another), and tags the questions you missed <em>Not right</em>, without giving the
     answers away. <strong>Take the test again</strong> starts over, as many times as it takes. A course with a video
     and no test has <strong>Done</strong> instead, for once you've watched it.</p>
+  <div class="note">
+    <b>Who sees it</b>
+    <p>Your tries, your place and your scores are seen by <strong>you</strong> and <strong>the owners</strong>
+      (the Training Manager is one). A location admin sees when their people passed a course where a
+      Program counts it, and passing the forklift course puts you on the driving test's list (see
+      <a href="#forklift-center">Forklift Center</a>). Nobody else sees how you did.</p>
+  </div>
 
   <h3>Open Seat Report</h3>
   <p>Your company's own classes, put on the Class Schedule by the Training Manager, and for an AGCO
@@ -745,6 +763,13 @@
     same. Anyone past the last seat goes on the waitlist. Everyone with the app is told.</p>
   <p>The Training Manager puts classes on the schedule on the Training dashboard, and they show here
     straight away.</p>
+  <div class="note">
+    <b>Who sees it</b>
+    <p>A class's roster and waitlist, with each person's name, work email and home store, are seen by
+      <strong>everyone in the company</strong>, so anyone can see who's going and email the class. How
+      someone did is not: a pass and a score go on their own record (My Classes and Training Status), seen by
+      <strong>them</strong>, <strong>their location admins</strong> and <strong>the owners</strong>.</p>
+  </div>
 
   <h3>AGCO Development Map</h3>
   <p><em>For an AGCO dealer.</em> Where a technician is on AGCO's six levels of technical training, drawn as a road: a
@@ -782,7 +807,7 @@
     bale for each Level 6 course ticked, labelled with its machine — Fendt Track, Rogator 900, MF
     Square — the oldest at the bottom. Every new Level 6 course adds a bale.</p>
 
-  <h3>Forklift Center</h3>
+  <h3 id="forklift-center">Forklift Center</h3>
   <p>Five things: today's forklift inspections, your own card, the Certification Report, the Forklift
     Driving Test, and the Load Center Calculator.</p>
   <p><strong>Getting certified</strong> is three steps, in order: pass the online forklift course
@@ -827,8 +852,16 @@
     with their newest card: everyone at a location admin's own location, everyone everywhere for an
     owner. Filter to <em>Certified</em>, <em>Expiring</em> or <em>Not valid</em>, search by name or email,
     and download anyone's driving test as a PDF. The web page's Forklift Center has the same report.</p>
-  <p>Who can see a card is the database's rule, not the screen's: everyone sees their own, a location
-    admin their location's, an owner everyone's, and whoever records a driving test sees that test.</p>
+  <div class="note">
+    <b>Who sees it</b>
+    <p>Your card, your driving tests and their PDFs are seen by <strong>you</strong>, <strong>your location
+      admins</strong> (on the Certification Report) and <strong>the owners</strong>. Whoever records a driving
+      test sees that test, and the Training Manager sees each one to approve it. A removal's reason is seen by
+      you and the owners.</p>
+    <p>One thing is wider on purpose: anyone can be the evaluator, so the driving test's list of who is due a
+      test, with their name, work email and the last day, is open to everyone signed in. Being on it says
+      only that you've done the course or class and haven't been tested yet.</p>
+  </div>
 
   <h3 id="forklift-inspections">Daily forklift inspections</h3>
   <p>Every forklift is inspected before its first use each weekday, as OSHA asks (1910.178(q)(7)), the same
@@ -857,7 +890,13 @@
       terrain (telehandler). And its rated capacity if you know it. <em>Retire</em> and <em>Delete</em> work as
       for cranes.</li>
   </ul>
-  <p>Who sees which forklift is the same as for cranes, and the database enforces it. The Safety Manager keeps
+  <div class="note">
+    <b>Who sees it</b>
+    <p>The same as cranes: a location's forklifts and their inspections are seen by <strong>everyone whose home
+      location it is</strong>, <strong>its location admins</strong> (home or covering) and <strong>the owners</strong>,
+      and nobody at another location.</p>
+  </div>
+  <p>The Safety Manager keeps
     the items on the Safety dashboard (<em>Forklift Inspection</em>), ticking the classes each is for. Forklifts
     aren't Fleet Center vehicles: their daily inspection is here.</p>
 
@@ -997,8 +1036,14 @@
       a name. <em>Retire</em> takes one off the daily list and keeps its record; <em>Delete</em> removes it and
       its inspections. An admin can delete an inspection entered by mistake; nobody can change one.</li>
   </ul>
-  <p>Everyone sees the cranes at their own location, an admin those at every location they look after, and owners
-    all of them; the database enforces it. The Safety Manager keeps the list of items on the Safety dashboard
+  <div class="note">
+    <b>Who sees it</b>
+    <p>A location's cranes and every inspection of them, passed or failed, with who signed it off and what
+      failed, are seen by <strong>everyone whose home location it is</strong>, <strong>its location admins</strong>
+      (home or covering) and <strong>the owners</strong>. Someone at another location doesn't see them. A failed
+      one is also pushed to the location's admins and the Safety Manager.</p>
+  </div>
+  <p>The Safety Manager keeps the list of items on the Safety dashboard
     (<em>Crane Inspection</em>). A change reaches every phone at once, and an inspection already signed off keeps
     the items as they were worded that day.</p>
 
@@ -1030,6 +1075,12 @@
     each person's expiry date. Remove and Restore only work for someone who has taken the course,
     and never on your own qualification, so nobody can be given one the course report doesn't
     show. On the web page it's the last section of the Crane Center.</p>
+  <div class="note">
+    <b>Who sees it</b>
+    <p>Your qualification is seen as your training record is: by <strong>you</strong>, <strong>your location
+      admins</strong> and <strong>the owners</strong>. A removal, with who removed it and why, is seen by the same
+      people, you included.</p>
+  </div>
 
   <h3>Lift plans</h3>
   <ol class="steps">
@@ -1058,6 +1109,19 @@
     <li>Once approved it is frozen. Nothing on it can be changed after that,
       which is what makes the approval mean something.</li>
   </ol>
+  <div class="note">
+    <b>Who sees a lift plan</b>
+    <p>Waiting, sent back or approved, a lift plan is seen by three kinds of people: <strong>the person
+      who wrote it</strong>, <strong>the location admins of the location it was sent from</strong> (their
+      home location, or one they cover), and <strong>the owners</strong>. Approving it doesn't share it any
+      wider, and it stays that way for as long as it's kept. Nobody else sees it: not other employees at
+      that location, not another location's admins, and not the rigger-in-charge or signal person named on
+      it, who are names typed on the plan, not a way in. Its photos and its PDF go with it.</p>
+    <p>The location is the writer's at the moment it was sent, not the job site, and the plan stays there
+      if they move. Someone who needs a copy, such as the crew on the lift or a customer, gets it from one
+      of those people: <strong>PDF</strong> on the plan, then print it or send it on. A draft is seen by
+      its writer alone. The Rigging Guide is for everyone.</p>
+  </div>
   <p>Your company's <strong>Rigging Guide</strong> is in here too, whichever one it uses: an
     owner uploads its PDF on the web page, on the card beside <em>New Lift Plan</em> (or replaces
     it there), and it's on everyone's Crane Center, in the app and on the web page. The app keeps
@@ -1157,6 +1221,11 @@
     with when each person passed or how many tries they've had. Admins see their own location, owners
     everyone; everyone else sees only their own record. Someone whose account was made after a month ended
     isn't expected to have taken that month's.</p>
+  <div class="note">
+    <b>Who sees it</b>
+    <p>The briefs are for everyone. Your results (passed or not, when, and how many tries) are seen by
+      <strong>you</strong>, <strong>your location admins</strong> and <strong>the owners</strong>, and nobody else.</p>
+  </div>
 
   <h3>Safety Report</h3>
   <p>In the Safety Center, in the app and on the web page: the company's own form, in place of the
@@ -1199,6 +1268,15 @@
   <p><strong>For owners and location admins</strong> a report is a number: on the Location Dashboard, how many each
     person sent a month; in <a href="#programs">Programs</a>, each report's kind, day and where it happened (an
     admin their locations'), never who sent it or what it says.</p>
+  <div class="note">
+    <b>Who sees a Safety Report</b>
+    <p><strong>Waiting for approval:</strong> the person who sent it and the Safety Managers.
+      <strong>Approved and published:</strong> everyone in the company reads what happened and the photos the
+      Safety Manager shared, never who sent it or where. <strong>Approved, not published:</strong> the sender
+      and the Safety Managers.</p>
+    <p>Who sent a report is only ever seen by the Safety Managers. An owner who isn't one, and a location
+      admin, see numbers: how many each of their people sent, never which.</p>
+  </div>
 
   <h3>Safety Data Sheets</h3>
   <p>In the Safety Center. Every SDS the Safety Manager has uploaded on the Safety dashboard, A to Z,
@@ -1207,6 +1285,7 @@
   <p>Any sheet you've opened is kept on your phone and marked with a green arrow.
     <strong>Save All</strong> fetches the rest, so every sheet opens in a shop or
     field with no signal.</p>
+  <p>Every sheet is for everyone in the company.</p>
 
   <h3>Support Center</h3>
   <p>Four groups of help, in the order you're most likely to need them.</p>
@@ -1262,9 +1341,12 @@
     tap there saves straight away.</p>
 
   <div class="note">
-    <b>Groups are routing, not security</b>
-    <p>You choose your own groups, so anyone could add themselves to Admin and
-      read its requests. Don't put anything genuinely confidential in one.</p>
+    <b>Who sees a request</b>
+    <p>Open or closed, a request and its replies are seen by <strong>the person who raised it</strong>,
+      <strong>everyone in the groups it went to</strong>, at any location, and <strong>every location admin and
+      owner</strong>, at every location.</p>
+    <p>Groups are routing, not security: you choose your own groups, so anyone could add themselves to Admin
+      and read its requests. Don't put anything genuinely confidential in one.</p>
   </div>
 
   <h3>Special tools</h3>
@@ -1880,6 +1962,13 @@
     (photos are shrunk to a size that's still easy to read), <em>It doesn't expire</em> for one that
     doesn't, and <b>Delete</b>. What you add on the web shows in the app and the other way round. The
     HR page's card says how many need attention. Reminders come from the app.</p>
+  <div class="note">
+    <b>Who sees it</b>
+    <p><strong>Forklift and crane:</strong> you, your location admins and the owners, as in their Centers.
+      <strong>EPA 609</strong>, and the picture you upload: you, the Training Manager, your location admins
+      and the owners. <strong>DOT, welding, CPR and first aid</strong>, with their pictures: you, your
+      location admins and the owners. <strong>Others you hold:</strong> you alone.</p>
+  </div>
 
   <h3>Employee Handbook</h3>
   <p>The handbook an owner uploads, with a search box to find a word
@@ -1988,6 +2077,14 @@
     down, report and all; <strong>Keep It</strong> leaves it up and closes the report. A report about a comment
     shows on the feed under its post, to open.</p>
 
+  <div class="note">
+    <b>Who sees it</b>
+    <p>Everything on the Company feed (posts, articles, comments, reactions, and who wrote each) is seen by
+      <strong>everyone in the company</strong>, at every location. A location's own feed, when there are
+      some, will be seen by that location's people. A report is seen by you and the owners; who you've
+      hidden, by you alone.</p>
+  </div>
+
   <p><strong>On the web page</strong>, Social is in the sidebar, and beside Reminders on
     the home page, with the same count. The feed works the same way: write at the top, pick
     from the @ list as you type (the arrow keys and Enter work too), use Edit and Delete on
@@ -2048,6 +2145,9 @@
     <li><strong>A game's page</strong> has the leaderboard by person or by location (each location's
       average per player), the rules in plain words, your rounds to look back on, and <em>Leave the game</em>.
       Leaving takes you off the leaderboard; your rounds are kept and count again if you rejoin.</li>
+    <li><strong>Who sees it.</strong> A game's leaderboard (each player's name, location, points and
+      rounds) is seen by everyone in the company. Your rounds and answers are seen by you and the
+      owners.</li>
     <li><strong>Scores can't be made up.</strong> The database asks each question, keeps the clock and marks
       the answer, so a phone never has the right answer before it's been given. It's the same in the app and
       on the web page.</li>
@@ -2108,7 +2208,8 @@
     <li><strong>Private enrollment</strong> — only owners put people on the list, or take
       them off.</li>
   </ul>
-  <p>Everyone who can see the event sees who's going. On the calendar and the list, an
+  <p>Everyone who can see the event sees who's going: on a published event, everyone in the company.
+    An event saved as a draft is seen by location admins and owners until it's published. On the calendar and the list, an
     event you're on says <em>Going</em>, and an open one you're not on says <em>Open
     sign-up</em>. The database holds these rules, not the screens.</p>
 
