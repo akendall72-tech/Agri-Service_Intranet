@@ -181,7 +181,8 @@ const SOCIAL_PAGES = ["events", "event", "community", "communitypost", "fitness"
 // The Fleet Center's: a vehicle, its history, and the form for one.
 const FLEET_PAGES = ["fleetvehicle", "fleethistory", "fleetform"];
 // The Crane Center's: a lift plan and its form, a crane, its inspection, and its form.
-const CRANE_PAGES = ["liftplan", "liftplanform", "liftplanstart", "liftplanstandards", "crane", "craneinspect", "craneform"];
+const CRANE_PAGES = ["liftplan", "liftplanform", "liftplanstart", "liftplanstandards", "crane", "craneinspect", "craneform",
+  "rigcalcs", "rigcalc"];
 // The Forklift Center's: the driving test pages, a forklift, its inspection, and its form (0171), and the load center calculator.
 const FORKLIFT_PAGES = ["certreport", "evaltest", "approvals", "fktruck", "fkinspect", "fkform", "loadcenter"];
 
@@ -195,7 +196,8 @@ const FEATURE_PAGES = {
   requests: ["support_requests", "support"], request: ["support_requests", "support"], newrequest: ["support_requests", "support"],
   tools: ["special_tools", "support"], tool: ["special_tools", "support"], toolform: ["special_tools", "support"],
   certreport: ["forklift_certification", "forklift"], evaltest: ["forklift_certification", "forklift"],
-  approvals: ["forklift_certification", "forklift"]
+  approvals: ["forklift_certification", "forklift"],
+  rigcalcs: ["rigging_calculators", "rigging"], rigcalc: ["rigging_calculators", "rigging"]
 };
 
 function showView(name) {
@@ -234,6 +236,7 @@ function showView(name) {
     ${name === "liftplanform" && lpDraft && lpDraft.editing
       ? `<button data-lp-open="${esc(lpDraft.id)}">Lift Plan</button><span>/</span>` : ""}
     ${name === "liftplanstandards" && lpShowsChooser() ? `<button data-view="liftplanstart">New Lift Plan</button><span>/</span>` : ""}
+    ${name === "rigcalc" ? `<button data-view="rigcalcs">Rigging Calculators</button><span>/</span>` : ""}
     ${SOCIAL_PAGES.includes(name) ? `<button data-view="social">Social</button><span>/</span>` : ""}
     ${name === "event" ? `<button data-view="events">Event Center</button><span>/</span>` : ""}
     ${name === "communitypost" ? `<button data-view="community">Company</button><span>/</span>` : ""}
@@ -444,6 +447,8 @@ const VIEWS = {
   liftplanform: () => liftPlanFormView(),
   liftplanstart: () => liftPlanStartView(),
   liftplanstandards: () => liftPlanStandardsView(),
+  rigcalcs: () => rigCalcsView(),
+  rigcalc: () => rigCalcView(),
   crane: () => craneView(),
   craneinspect: () => craneInspectView(),
   craneform: () => craneFormView(),
@@ -494,6 +499,7 @@ const pageTitle = (id) => (FEATURES.find(f => f.id === id) || COMPANY_PAGES.find
        fleetform: { title: fvDraft && fvDraft.id ? "Edit Vehicle" : "Add a Vehicle" },
        liftplanform: { title: lpDraft && lpDraft.editing ? "Edit Lift Plan" : "New Lift Plan" },
        liftplanstart: { title: "New Lift Plan" }, liftplanstandards: { title: "Standard Plans" },
+       rigcalcs: { title: "Rigging Calculators" }, rigcalc: { title: rcCalc(rcOpen).title },
        approvals: { title: "Driving Tests to Approve" },
        requests: { title: "Support Requests" },
        event: { title: (companyEvents.find(e => e.id === openEventId) || {}).title || "Event" },

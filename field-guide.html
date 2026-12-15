@@ -1005,8 +1005,8 @@
     <strong>Driving Tests to Approve</strong> page in its Forklift Center.</p>
 
   <h3>Crane Center</h3>
-  <p>Today's crane inspections, your Crane &amp; Rigging Qualification, and where a lift plan is written,
-    reviewed and kept. The lists of plans show every one still waiting or sent back, and the last 12 months
+  <p>Today's crane inspections, your Crane &amp; Rigging Qualification, where a lift plan is written,
+    reviewed and kept, and, under <em>Reference</em>, the Rigging Guide and the Rigging Calculators. The lists of plans show every one still waiting or sent back, and the last 12 months
     of the rest; <strong>Show older plans</strong> at the bottom brings back older approved ones.</p>
 
   <h3 id="crane-inspections">Daily crane inspections</h3>
@@ -1233,6 +1233,58 @@
     older plan with its capacity in words shows no % at all, and says why, rather than a wrong one. If
     one comes back for changes, the old words show under the box until a number replaces them, and if
     its typed total differed from the worked-out one, the Summary says so.</p>
+
+  <h3 id="rigging-calculators">Rigging Calculators</h3>
+  <p>Under <em>Reference</em> in the Crane Center, for everyone, in the app and on the web page:
+    <strong>Rigging Calculators</strong> opens a list to pick from. Each one draws the rigging to your
+    numbers as you type, with the boxes lettered as the drawing is, and shows an example drawing until
+    the boxes are filled in. Tensions and weights are rounded up, never down.</p>
+  <div class="plate">
+    <h4>The eight calculators</h4>
+    <dl>
+    <dt>Two Slings, Centered</dt>
+    <dd>Two slings the same length, the center of gravity midway between them: the load weight, each
+      sling's length and the distance between the lift points give each sling's tension, its angle, the
+      hook's height above the lift points and the load angle factor.</dd>
+    <dt>Two Slings, Off Center</dt>
+    <dd>Two slings to one hook with the center of gravity nearer one lift point. Put in sling 1's length
+      and each lift point's level distance to the center of gravity; it works out the length sling 2 needs
+      for the load to hang level, each sling's tension and angle, and what's on the hook, with any rigging
+      under it added.</dd>
+    <dt>Uneven Lift Points</dt>
+    <dd>Two slings to lift points at different heights: each one's level distance and height to the hook
+      give each sling's tension, angle and length.</dd>
+    <dt>Three or Four Legs</dt>
+    <dd>A bridle with every leg the same length, the center of gravity in the middle. It gives each leg's
+      tension with every leg sharing, and with only two taking it, which is what to rate each leg for on a
+      rigid load or legs not quite equal.</dd>
+    <dt>Spreader Bar</dt>
+    <dd>Two slings from the hook to a bar, and two straight down from it to the load. It gives all four
+      slings' tensions, the second upper sling's length for the bar to hang level, the squeeze on the bar
+      (the bar must be rated for it), what's on the hook, and with the lower slings' length, the headroom
+      the lift needs.</dd>
+    <dt>Drifting</dt>
+    <dd>A load moved sideways between two overhead points at the same height: each line's tension, angle
+      and length, and the sideways pull on each overhead point, which each anchor must be rated for.</dd>
+    <dt>Load Share</dt>
+    <dd>Two cranes on one load: how much of its weight is on each, from each crane's level distance to the
+      center of gravity, in weight and as a share. Add each crane's hook block and rigging to its share
+      when you check its load chart.</dd>
+    <dt>Load Weight</dt>
+    <dd>A load's weight from its shape and size: a block, plate, cylinder, hollow cylinder, pipe (outside
+      diameter, wall and length), triangle or cone, made of steel, stainless steel, cast iron, aluminum,
+      copper, brass, lead, concrete, water, diesel fuel or dry wood at a typical density, or a density you
+      type, times how many. Weigh the load, or use the manufacturer's weight, when you can.</dd>
+    </dl>
+  </div>
+  <p>A sling under 45° from level gets a caution, and under 30° a red warning: don't lift at that angle
+    without a qualified person's approval. Weights are in pounds, US tons, kilograms or metric tonnes, and
+    lengths in inches, feet, millimetres or metres, feet and pounds to start; each phone and browser
+    remembers what was picked. Nothing is saved, and what's typed is cleared when the app or page is
+    closed. As the screen says, it's the operator's responsibility to verify all calculations and inputs
+    before lifting: these are estimates, and the ratings of the slings, hardware and crane, and a qualified
+    person, have the final word. An owner can switch the calculators off for the company on Admin →
+    <strong>Features</strong>.</p>
 
   <h3>Safety Center</h3>
   <p>The Safety Desk and its monthly Safety Brief, the Safety Report form for an incident, near
@@ -2571,7 +2623,7 @@
         <tr><td>Groups &amp; Locations</td><td>Add, rename, reorder, switch off or delete groups and locations, and set each location's time zone. Switching one off takes it out of the pick lists but leaves everything already recorded against it. A location that people, lift plans or events belong to can't be deleted. <b>Other names</b> are the other names an upload or Microsoft 365 uses for a location: a person's location there finds its location here by the location's name, its id (made from the name it was first given) or any of these. Renaming a location adds its old name by itself. Each location says how many on All employees it covers, and a location name nothing answers to is named at the top, to be added</td></tr>
         <tr><td>People list</td><td>The first page under <b>People</b>, in the Cab look, with tiles for who's here, who has no account yet, who was added by hand and who's left. Under the list, the <b>All employees upload</b> (it used to be on the Training dashboard): your HR system's export of everyone, which brings the People list and Training Status's people up to date; it says what it's for and when to use it, shows what a file would change, and changes nothing until <b>Publish</b>. Everyone who works here, how it's kept up to date (the All employees upload, Microsoft 365, or by hand), join slips and password slips, and whether leavers' accounts are switched off by themselves. Everything about it is in <a href="#people">Bringing people in</a></td></tr>
         <tr><td>Company</td><td>The company's name, as everyone sees it across the app and the web page, and its legal name, printed at the foot of PDFs and in the forklift evaluation's wording. The app's two logos: one in colour for its sign-in screens, and one drawn in white on its red headers and certificates, each a PNG of up to 1 MB, best with a clear background; without one, the app shows the company's name in type. <b>Home photo</b>: a JPEG or PNG of up to 3 MB behind the home page, in the app and on the web page; without one, Agri-Barn's evening sky. No company's logos or photos are built into the app. The app picks up a change the next time its home page opens, and its sign-in screen shows the last company signed in on that phone (Agri-Barn on a phone that's never known one). <b>IT tickets</b>: the address the Support Center's <em>Submit an IT Ticket</em> emails; empty hides the card. <b>Fiscal year</b>: the month it starts, for programs tracked over the fiscal year (January is the calendar year). The Training Center's mission is on the Training dashboard's Training Articles. <b>Microsoft 365</b>: connecting it, and Microsoft sign-in on or off (see <a href="#people">Bringing people in</a>). <b>Motive</b>: connecting the company's Motive fleet account, or disconnecting it, which deletes every location from it (see <a href="#fleet">Fleet Center</a>). <b>What Agri-Barn's platform did here</b>: everything the platform owner did in the company, each visit with why they came</td></tr>
-        <tr><td>Features</td><td>What the company uses, a switch for each, under the Center it's in. Every company has these until an owner switches one off: <b>Crane qualification</b> (the qualification card, who's qualified, Required Crane Operators and Crane Qualifications; lift plans and crane inspections stay), <b>Forklift certification</b> (cards, the course and the driving test, Driving Tests to Approve, the Certification Report, and the Safety dashboard's Forklift Certifications, Driving Tests Due, Required Forklift Operators and Driving Test; the daily forklift inspections stay), <b>Safety Desk</b> (the monthly Safety Brief and its reminder), <b>Safety Reports</b> (sending and reading them, and their reminder), <b>Support requests</b> and <b>Special tools</b> in the Support Center, and Social's <b>Communities</b>, <b>Fitness Challenge</b> and <b>Trivia</b>. Switched off, it comes off the app and the web page for everyone at the company: its cards, pages, dashboard tabs, counts, reminders and messages, and it isn't offered to a new Custom Program. Every Center stays, and nothing is deleted: switch it back on and it's all there. <b>Extras</b> are off until switched on: <b>AGCO dealer</b> and the <b>Apparel tab</b>. Phones pick up a change the next time the app's home page opens</td></tr>
+        <tr><td>Features</td><td>What the company uses, a switch for each, under the Center it's in. Every company has these until an owner switches one off: <b>Crane qualification</b> (the qualification card, who's qualified, Required Crane Operators and Crane Qualifications; lift plans and crane inspections stay), <b>Rigging calculators</b> (the Crane Center's Rigging Calculators), <b>Forklift certification</b> (cards, the course and the driving test, Driving Tests to Approve, the Certification Report, and the Safety dashboard's Forklift Certifications, Driving Tests Due, Required Forklift Operators and Driving Test; the daily forklift inspections stay), <b>Safety Desk</b> (the monthly Safety Brief and its reminder), <b>Safety Reports</b> (sending and reading them, and their reminder), <b>Support requests</b> and <b>Special tools</b> in the Support Center, and Social's <b>Communities</b>, <b>Fitness Challenge</b> and <b>Trivia</b>. Switched off, it comes off the app and the web page for everyone at the company: its cards, pages, dashboard tabs, counts, reminders and messages, and it isn't offered to a new Custom Program. Every Center stays, and nothing is deleted: switch it back on and it's all there. <b>Extras</b> are off until switched on: <b>AGCO dealer</b> and the <b>Apparel tab</b>. Phones pick up a change the next time the app's home page opens</td></tr>
       </tbody>
     </table>
   </div>

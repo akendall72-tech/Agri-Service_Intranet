@@ -232,8 +232,10 @@ function riggingView() {
     + ciSectionHtml()
     + `<div class="crane">`
     + (quals ? craneCard() : "")
-    // As the app's Crane Center: the way into a new plan, and the Rigging Guide.
-    + `<div class="lp-start">${lpNewCard()}${guideCard()}</div>${guideFooter()}`
+    // As the app's Crane Center: the way into a new plan, the Rigging Guide, and
+    // the rigging calculators (0188) unless the company has switched them off.
+    + `<div class="lp-start${companyHas("rigging_calculators") ? " three" : ""}">${lpNewCard()}${guideCard()}${
+      companyHas("rigging_calculators") ? rcCenterCard() : ""}</div>${guideFooter()}`
     // Plans started and not sent (0185), for their writer alone.
     + `<div id="lpDraftList">${lpDraftsHtml()}</div>`
     + (isAdmin() ? group("Waiting on you", others.filter(p => p.status === "submitted"),

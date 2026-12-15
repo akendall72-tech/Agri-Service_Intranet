@@ -575,8 +575,8 @@ const companyLegal = () => company.legal_name;
 const companyCaps = () => company.name.toUpperCase();
 // What every company has unless an owner switches it off (0176, Admin →
 // Features), as company_switchable() says. Every Center stays either way.
-const COMPANY_SWITCHABLE = ["communities", "crane_qualification", "fitness", "forklift_certification", "safety_desk",
-  "safety_reports", "special_tools", "support_requests", "trivia"];
+const COMPANY_SWITCHABLE = ["communities", "crane_qualification", "fitness", "forklift_certification", "rigging_calculators",
+  "safety_desk", "safety_reports", "special_tools", "support_requests", "trivia"];
 // Whether the company has a feature: one of those unless it's switched off; or
 // one that's some companies' and not others' (0147, 0149: "apparel", "agco")
 // only when it's switched on. Before 0147 there's no list, and Agri-Service
@@ -774,6 +774,7 @@ const ICONS = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
   warning: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17.5v.01"/>',
   ruler: '<rect x="2.5" y="7.5" width="19" height="9" rx="1.5"/><path d="M6.5 7.5v3M10 7.5v4.5M13.5 7.5v3M17 7.5v4.5"/>',
+  calculator: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 6h7v3.5h-7Z"/><path d="M8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01"/>',
   headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="7" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.5"/>',
   book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5Z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',

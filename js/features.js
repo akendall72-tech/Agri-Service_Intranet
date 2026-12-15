@@ -11,7 +11,9 @@
 const FEATURE_GROUPS = [
   { center: "Crane Center", icon: "rigging", items: [
     { id: "crane_qualification", name: "Crane qualification",
-      what: "The crane and rigging qualification: the card in the Crane Center and My Certifications, the list of who's qualified, Required Crane Operators and Crane Qualifications on the Safety dashboard, and qualifications on the Location Dashboard. Lift plans and crane inspections stay." }] },
+      what: "The crane and rigging qualification: the card in the Crane Center and My Certifications, the list of who's qualified, Required Crane Operators and Crane Qualifications on the Safety dashboard, and qualifications on the Location Dashboard. Lift plans and crane inspections stay." },
+    { id: "rigging_calculators", name: "Rigging calculators",
+      what: "The Rigging Calculators in the Crane Center: sling tension, the weight on each of two cranes, and a load's weight from its size. Nothing is saved by them." }] },
   { center: "Forklift Center", icon: "forklift", items: [
     { id: "forklift_certification", name: "Forklift certification",
       what: "Forklift cards: the card, the course and the driving test in the Forklift Center, Driving Tests to Approve, the Certification Report, the forklift card in My Certifications, and Forklift Certifications, Driving Tests Due, Required Forklift Operators and the Driving Test on the Safety dashboard. The daily forklift inspections stay." }] },
