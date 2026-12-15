@@ -178,8 +178,8 @@ const planCount = () => isAdmin()
 const SUPPORT_PAGES = ["requests", "request", "newrequest", "tools", "tool", "toolform", "manuals"];
 // Social's: Events, the Company community, the Fitness Challenge and Trivia.
 const SOCIAL_PAGES = ["events", "event", "community", "communitypost", "fitness", "trivia", "triviagame", "triviaplay"];
-// The Fleet Center's: a vehicle, and the form for one.
-const FLEET_PAGES = ["fleetvehicle", "fleetform"];
+// The Fleet Center's: a vehicle, its history, and the form for one.
+const FLEET_PAGES = ["fleetvehicle", "fleethistory", "fleetform"];
 // The Crane Center's: a lift plan and its form, a crane, its inspection, and its form.
 const CRANE_PAGES = ["liftplan", "liftplanform", "crane", "craneinspect", "craneform"];
 // The Forklift Center's: the driving test pages, a forklift, its inspection, and its form (0171), and the load center calculator.
@@ -229,6 +229,8 @@ function showView(name) {
     ${FLEET_PAGES.includes(name) ? `<button data-view="fleet">Fleet Center</button><span>/</span>` : ""}
     ${name === "fleetform" && fvDraft && fvDraft.id && fvVehicle(fvDraft.id)
       ? `<button data-fv-open="${esc(fvDraft.id)}">${esc(fvName(fvVehicle(fvDraft.id)))}</button><span>/</span>` : ""}
+    ${name === "fleethistory" && fvVehicle(openFleetId)
+      ? `<button data-fv-open="${esc(openFleetId)}">${esc(fvName(fvVehicle(openFleetId)))}</button><span>/</span>` : ""}
     ${name === "liftplanform" && lpDraft && lpDraft.editing
       ? `<button data-lp-open="${esc(lpDraft.id)}">Lift Plan</button><span>/</span>` : ""}
     ${SOCIAL_PAGES.includes(name) ? `<button data-view="social">Social</button><span>/</span>` : ""}
@@ -403,6 +405,7 @@ const VIEWS = {
   fitness: () => fitnessView(),
   fleet: () => fleetView(),
   fleetvehicle: () => fleetVehicleView(),
+  fleethistory: () => fleetHistoryView(),
   fleetform: () => fleetFormView(),
   trivia: () => triviaView(),
   triviagame: () => triviaGameView(),
@@ -484,6 +487,7 @@ const pageTitle = (id) => (FEATURES.find(f => f.id === id) || COMPANY_PAGES.find
        fkinspect: { title: "Daily Forklift Inspection" },
        fkform: { title: fiDraft && fiDraft.id ? "Edit Forklift" : "Add a Forklift" },
        fleetvehicle: { title: (v => v ? fvName(v) : "Vehicle")(fvVehicle(openFleetId)) },
+       fleethistory: { title: "History" },
        fleetform: { title: fvDraft && fvDraft.id ? "Edit Vehicle" : "Add a Vehicle" },
        liftplanform: { title: lpDraft && lpDraft.editing ? "Edit Lift Plan" : "New Lift Plan" },
        approvals: { title: "Driving Tests to Approve" },

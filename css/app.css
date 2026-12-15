@@ -1733,6 +1733,11 @@ body.location-mode #admin .page-head h1 { color: #fff; font: 700 30px/1.1 var(--
   background: var(--tone, var(--lit-amber)); font: 700 14px var(--font-cab); font-variant-numeric: tabular-nums; }
 .lx-todo summary:focus-visible { outline: 2px solid var(--lit-slate); outline-offset: 2px; border-radius: 10px; }
 .lx-todo ul { margin: 0; padding: 0 14px 10px 54px; display: grid; gap: 3px; color: var(--cab-sub); font-size: 13.5px; }
+/* A To do line that opens its vehicle, where it's marked fixed (0186). */
+.lx-todo-open { all: unset; cursor: pointer; color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,.25);
+  text-underline-offset: 3px; }
+.lx-todo-open:hover { color: #fff; text-decoration-color: currentColor; }
+.lx-todo-open:focus-visible { outline: 2px solid var(--lit-teal); outline-offset: 2px; border-radius: 3px; }
 .lx-todo .sx-link { margin: 2px 0 10px 54px; }
 .lx-note-ok { color: var(--lit-green); } .lx-note-warn { color: var(--lit-amber); } .lx-note-bad { color: var(--lit-red); }
 .lx-note-quiet { color: var(--cab-detail); }
@@ -3249,6 +3254,30 @@ input.fx-val { width: 96px; margin: 0; padding: 4px 8px; text-align: right; font
 .ci-log-main b { font-size: 14.5px; }
 .ci-log-main small { color: var(--cab-sub); font-size: 13px; }
 .ci-log-main em { color: var(--lit-red); font-style: normal; font-size: 13px; font-weight: 600; }
+/* A vehicle's history (0186): weeks, not days, and what was found needing attention, then fixed. */
+.fv-weeks { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
+.fv-weeks i { border-radius: 4px; }
+.ci-strip i.attention, .ci-key i.attention { background: var(--lit-amber); }
+.ci-strip i.none, .ci-key i.none { background: rgba(255,255,255,.1); }
+.ci-log-row.attention .ci-log-mark, .ci-log-row.attention em { color: var(--lit-amber); }
+.ci-log-main small.fv-fixed { display: flex; align-items: center; gap: 5px; color: var(--lit-green); font-weight: 600; }
+.ci-log-main small.fv-open { color: var(--lit-amber); font-weight: 600; }
+/* What's still to fix on a vehicle, each with its Fixed button. */
+.fv-fix { padding-top: 6px; padding-bottom: 6px; }
+.fv-fix-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--cab-divider, rgba(255,255,255,.08)); }
+.fv-fix-row:last-of-type { border-bottom: 0; }
+.fv-fix-mark { flex: none; margin-top: 1px; color: var(--lit-red); }
+.fv-fix-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fv-fix-main b { font-size: 15px; color: var(--lit-red); }
+.fv-fix-main small { color: var(--cab-sub); font-size: 13.5px; }
+.fv-fix-main em { color: var(--cab-sub); font-style: normal; font-size: 12.5px; }
+.fv-fix-go { flex: none; }
+.fv-fix-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.fv-fix-form label { margin: 0; color: #fff; font-size: 13px; font-weight: 600; }
+.fv-fix-form .opt { color: var(--cab-sub); font-weight: 400; }
+.fv-fix-form input { width: 100%; max-width: 420px; }
+.fv-fix-msg { margin: 4px 0 0; font-size: 14px; color: #FF8A80; }
+.fv-fix-msg:empty { display: none; }
 .ci button.ci-del { padding: 2px 4px; font-size: 12px; }
 /* The inspection itself, on a light card like the weekly fleet check. */
 .ci-form { max-width: 760px; }

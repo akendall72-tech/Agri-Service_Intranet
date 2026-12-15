@@ -23,7 +23,7 @@
       <p>What the app does, how each screen works, on the phone and on the web page at
   agri-barn.com, who can do what, and how people get in. Written for everyone who uses it, from a
   technician's first sign-in to the owners who run it for their company.</p>
-      <p class="updated">Updated December 13, 2026</p>
+      <p class="updated">Updated December 15, 2026</p>
     </div>
     <nav class="card toc" aria-label="On this page">
       <h2>On this page</h2>
@@ -111,7 +111,7 @@
         <tr><td>See other certifications someone adds</td><td class="yes">Their own</td><td class="yes">Their own</td><td class="yes">Their own</td></tr>
         <tr><td>See Personal Inventory</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">Everyone's</td></tr>
         <tr><td>Check special tools out and in</td><td class="no">No</td><td class="yes">Their location's tools</td><td class="yes">Any tool</td></tr>
-        <tr><td>Vehicles</td><td class="yes">The ones they drive</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
+        <tr><td>Vehicles, their checks, History and To fix</td><td class="yes">The ones they drive</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>Post and comment on Social</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes, and edit or delete anyone's</td></tr>
         <tr><td>Add events, keep a private sign-up list</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
         <tr><td>Give a join slip</td><td class="no">No</td><td class="yes">Their locations' people</td><td class="yes">Anyone</td></tr>
@@ -623,7 +623,7 @@
   <p>The Crane Center's number adds the cranes at your location still to be inspected today, Monday to Friday,
     to any lift plans waiting on you.</p>
   <p>The Fleet Center's number is the vehicles you drive that need something: this week's check
-    not done, service overdue, tires to replace, something on the last check needing attention, or
+    not done, service overdue, tires to replace, something a check found that isn't fixed yet, or
     equipment overdue.</p>
   <p>Location admins and owners also get a number on the Forklift Center: driving tests
     recorded since they last opened it. Opening the Center clears it, on every device.
@@ -1540,8 +1540,8 @@
   </ul>
   <p>An owner or location admin also picks who drives it. A vehicle is kept at its driver's location. Anyone
     else adding one is its driver.</p>
-  <p><strong>The vehicle's page</strong> is the cab: the odometer,
-    then a gauge showing how much of the service interval is used. <em>Service OK</em> is green, <em>Service
+  <p><strong>The vehicle's page</strong> is the cab: the odometer, the buttons for the weekly check, logging
+    service and its <strong>History</strong>, and anything still <strong>To fix</strong> (see below). Then a gauge showing how much of the service interval is used. <em>Service OK</em> is green, <em>Service
     soon</em> amber (the last 15% of the miles, or 3 weeks), <em>Service overdue</em> red. Under it,
     <strong>Mileage &amp; maintenance</strong> charts the reading
     from each weekly check, with each service marked on the line and a dashed line where the next one's due.
@@ -1568,12 +1568,34 @@
   <p>Then the <strong>checklist</strong>: engine oil, coolant, lights, brakes and the like, the items for that
     kind of vehicle. Answer each one <em>OK</em> or <em>Needs attention</em>, and say what needs doing; the check
     saves once every item is answered. Add a note under <em>Anything else?</em> if there's something more to
-    report. Anything needing attention shows on the vehicle's page, its card in the list, the Fleet Center's
-    number and the Location Dashboard's To do, until the next check. Owners keep the list on the web page
+    report. Anything needing attention goes on the vehicle's <strong>To fix</strong> list until someone marks
+    it fixed (below). Owners keep the list on the web page
     (<em>Fleet Check</em> under Admin); a change reaches every phone at once, and a check already done keeps
     the items as they were worded that day.</p>
   <p>Once every vehicle you drive has this week's check, the reminder ticks itself. Each check also adds a
     point to the chart. Anyone who doesn't drive a vehicle never sees the reminder.</p>
+
+  <h3 id="fleet-faults">To fix, and Fixed</h3>
+  <p>Each item a check answers <em>Needs attention</em> goes on the vehicle's <strong>To fix</strong> list, at the
+    top of its page, with the note, when it was found and by whom. It stays there until it's marked fixed: the
+    next check answering it OK doesn't clear it, and a later check finding it again shows as found <em>on 1 check
+    since</em> rather than twice. It's also on the vehicle's card in the Fleet Center, the Fleet Center's number,
+    and the Location Dashboard's To do, where a click opens the vehicle.</p>
+  <p><strong>Who's told.</strong> As soon as a check finds something, the vehicle's location's admins (and any
+    admin covering it) and an owner whose home location it is get a notification: <em>Fleet #214 · Big Red needs
+    attention</em>, with what was found and who checked it. Tapping it opens the vehicle. Whoever did the check
+    isn't told about their own; the Fleet Center switch in Settings turns these off on a phone.</p>
+  <p><strong>Fixed.</strong> The vehicle's driver, an admin of its location, or an owner taps <b>Fixed</b> beside
+    it and can say what fixed it (<em>New pads, both sides</em>). That takes it off every list, along with every
+    earlier report of the same thing on that vehicle, and the History keeps who fixed it, when, and how. There's
+    no undoing it: if it comes back, the next check finds it again.</p>
+  <p><strong>History</strong>, on every vehicle's page (retired ones too), is the record: what's still to fix,
+    the last 12 weeks as squares (green, every item OK; amber, something needed attention; grey, not checked),
+    and every weekly check ever done on it, newest first, with who did it, the reading, the tires, what it
+    found, and when each thing it found was fixed, by whom and with what note.</p>
+  <div class="note"><b>Who sees it</b><p>A vehicle's To fix list and History are seen by whoever sees the
+    vehicle: its driver, the admins of its location (and any admin covering it) and owners. Nobody else, other
+    employees included, sees them.</p></div>
   <p><strong>Where they are.</strong> If your company has connected its Motive fleet account (an owner does it on
     the web page, under Admin → Company), owners and location admins see where each vehicle is: a <em>Where they
     are</em> map on the Fleet Center, and a <em>Where it is</em> card on each vehicle's page, with the nearest place
@@ -1596,6 +1618,8 @@
         <tr><td>See vehicles, their checks and service</td><td class="yes">The ones they drive</td><td class="yes">Every one at their locations</td><td class="yes">All</td></tr>
         <tr><td>Add a vehicle</td><td class="yes">As its driver</td><td class="yes">For anyone at their locations</td><td class="yes">For anyone</td></tr>
         <tr><td>Weekly check, log service, equipment, edit, retire</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
+        <tr><td>Mark something fixed</td><td class="yes">On the ones they drive</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
+        <tr><td>Told when a check finds something</td><td class="no">No</td><td class="yes">Their locations'</td><td class="yes">Their home location's</td></tr>
         <tr><td>Change the driver</td><td class="no">No</td><td class="yes">Within their locations</td><td class="yes">Anyone</td></tr>
         <tr><td>Delete a vehicle</td><td class="yes">One they added and drive</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>See where it is (with Motive)</td><td class="no">No</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
@@ -2361,7 +2385,7 @@
         <tr><td>Your name</td><td>How you appear everywhere in the app. Shown with a lock; ask an owner to change it.</td></tr>
         <tr><td>Your location</td><td>Shown, but locked. Ask an owner to move you.</td></tr>
         <tr><td>Your groups</td><td>Tap a chip to join or leave. Saves immediately.</td></tr>
-        <tr><td>Notifications</td><td>Eight switches, one per area (nine for a Safety Manager), and a <em>Test</em> button for push. See below.</td></tr>
+        <tr><td>Notifications</td><td>Eight switches, one per area (Fleet Center too for admins and owners, Safety Reports for a Safety Manager), and a <em>Test</em> button for push. See below.</td></tr>
         <tr><td>Help and Support</td><td>Opens agri-barn.com/support.html: who to ask, signing in, and this guide. It's on the web, so it needs signal.</td></tr>
         <tr><td>Change password</td><td>Works with no email, on the account already signed in.</td></tr>
         <tr><td>Delete My Account</td><td>Under Sign Out. It says what goes and what the company keeps, then asks again. Deleted: your sign-in and everything that's yours alone (your Social posts, comments and reactions, your own reminders, certifications you added and their pictures, your photo, Personal Inventory, the Fitness Challenge and Trivia, event sign-ups). Kept by the company: its work records, such as training, forklift and crane records, inspections, lift plans, safety and support records, with your name on them. You're signed out everywhere, and a new join slip makes a new account. A company's last owner makes someone else an owner first. On the web page it's under Your Account, opened from your name at the top; agri-barn.com/delete-account.html explains all three ways, for anyone who can't sign in.</td></tr>
@@ -2416,7 +2440,8 @@
     My Classes doesn't show them the class.</p>
 
   <h3>The switches</h3>
-  <p>Eight switches in Settings, one per area, and a ninth, <strong>Safety Reports</strong>, that only Safety Managers see. Each covers everything that area sends:
+  <p>Eight switches in Settings, one per area, with two more for the people they're for: <strong>Fleet Center</strong>
+    for admins and owners, and <strong>Safety Reports</strong> for Safety Managers. Each covers everything that area sends:
     what's pushed from the server and what the phone sets for itself. Switching
     <strong>Training Center</strong> off, for example, stops class reminders and the
     Skills level notices on that phone.</p>
@@ -2430,6 +2455,7 @@
         <tr><td>Support requests</td><td>New requests and replies for your groups</td><td>Pushed, and after you open the app</td></tr>
         <tr><td>Crane Center</td><td>A plan awaiting you, yours sent back or approved; for admins, a crane at their location failing its daily inspection</td><td>Pushed, and after you open the app</td></tr>
         <tr><td>Forklift Center</td><td>Two months and a week before your card expires; a week and a day before your driving test is due; driving tests waiting or decided</td><td>On time; pushed</td></tr>
+        <tr><td>Fleet Center</td><td>A weekly check of a vehicle at your location that found something needing attention. Admins and owners only</td><td>Pushed</td></tr>
         <tr><td>My Certifications</td><td>30 days and a week before a certification you've added expires (a DOT medical card, welding, CPR, first aid or any other), and on the day; the same for your crane and rigging qualification if it expires</td><td>On time</td></tr>
         <tr><td>Safety Reports</td><td>A report sent for you to approve. Safety Managers only</td><td>Pushed</td></tr>
         <tr><td>Training Center</td><td>A week and the day before your classes; Skills levels finished</td><td>Pushed</td></tr>
@@ -2550,9 +2576,9 @@
     <li><strong>Fleet</strong> — at the bottom: the vehicles kept at the location (each is kept at its driver's
       location), with how many are overdue or due soon for service, how many have worn tires, how many have this
       week's check in, and what was spent on service and repairs this year. Then each vehicle, the most pressing
-      first: its service gauge and what's left, its tires, anything its last weekly check flagged (on To do too,
-      with the notes), any equipment coming due, and whether it's been checked this week. Click one to open its
-      page in the Fleet Center. The app has the same card.</li>
+      first: its service gauge and what's left, its tires, anything a weekly check found that isn't fixed yet (on
+      To do too, with the notes; click one there to open the vehicle and mark it fixed), any equipment coming due,
+      and whether it's been checked this week. Click one to open its page in the Fleet Center. The app has the same card.</li>
   </ul>
   <p><strong>Export PDF</strong>, above the dashboard, downloads it as a letter-size report for a meeting or the
     file: the headline figures (the AGCO dealer metric for an AGCO dealer, Safety Brief, Safety Reports, forklift

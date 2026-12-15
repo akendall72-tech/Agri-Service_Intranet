@@ -184,11 +184,11 @@ function lxFigures(loc) {
     && (inspForms.find(f => f.id === r.form_id) || {}).has_after_class);
 
   // The vehicles kept here (0111), the most pressing first: service or
-  // equipment overdue, bald tires or something on the last check needing
-  // attention (0118), then coming due or worn, then the ones with no service
-  // logged yet.
+  // equipment overdue, bald tires or something a weekly check found that
+  // isn't fixed yet (0186), then coming due or worn, then the ones with no
+  // service logged yet.
   const fleet = fvLoaded ? fvActive().filter(v => v.location_id === loc).map(v => {
-    const due = fvDue(v), flagged = fvFlagged(fvLastCheck(v));
+    const due = fvDue(v), flagged = fvOpen(v);
     const gear = fvGearOn(v).map(e => ({ e, due: fvGearDue(e) })).filter(g => g.due && (g.due.level === "soon" || g.due.level === "overdue"));
     const rank = due.level === "overdue" || v.tire_condition === "replace" || flagged.length || gear.some(g => g.due.level === "overdue") ? 0
       : due.level === "soon" || v.tire_condition === "worn" || gear.length ? 1 : due.level === "unknown" ? 2 : 3;
@@ -233,9 +233,9 @@ function lxFigures(loc) {
       items: inspTodo.map(r => `${(inspForms.find(f => f.id === r.form_id) || {}).name || "Inspection"} · ${r.created_by_name || ""}`), go: ["inspection", "Inspection Center"] },
     fleetOverdue.length && { n: fleetOverdue.length, tone: "red", text: `${fleetOverdue.length === 1 ? "vehicle is" : "vehicles are"} overdue for service`,
       items: fleetOverdue.map(x => `${fvName(x.v)} · ${fvDueText(x.due, fvUnit(x.v))} · ${x.v.driver_name || "No driver"}`), go: ["fleet", "Fleet Center"] },
-    fleetFlagged.length && { n: fleetFlagged.length, tone: "red", text: `${fleetFlagged.length === 1 ? "vehicle has" : "vehicles have"} something on the weekly check needing attention`,
-      items: fleetFlagged.map(x => `${fvName(x.v)} · ${x.flagged.map(i => { const a = ((fvLastCheck(x.v) || {}).answers || {})[i.id] || {};
-        return a.note ? `${i.label}: ${a.note}` : i.label; }).join("; ")}`), go: ["fleet", "Fleet Center"] },
+    fleetFlagged.length && { n: fleetFlagged.length, tone: "red", text: `${fleetFlagged.length === 1 ? "vehicle has" : "vehicles have"} something a weekly check found to fix`,
+      items: fleetFlagged.map(x => ({ fleet: x.v.id, text: `${fvName(x.v)} · ${x.flagged.map(f => f.note ? `${f.label}: ${f.note}` : f.label).join("; ")}` })),
+      go: ["fleet", "Fleet Center"] },
     tiresOut.length && { n: tiresOut.length, tone: "red", text: `${tiresOut.length === 1 ? "vehicle needs" : "vehicles need"} new tires`,
       items: tiresOut.map(x => `${fvName(x.v)}${x.v.tread_32nds != null ? ` · ${x.v.tread_32nds}/32"` : ""} · ${x.v.driver_name || "No driver"}`), go: ["fleet", "Fleet Center"] },
     gearOverdue.length && { n: gearOverdue.length, tone: "amber", text: `${gearOverdue.length === 1 ? "piece" : "pieces"} of equipment overdue for service`,
@@ -351,7 +351,8 @@ function renderLocationOverview() {
         <header><h3>To do</h3><span>${todo.length ? plural(todo.length, "thing") + " to look at" : "All clear"}</span></header>
         ${todo.length ? `<div class="lx-todo">${todo.map(t => `<details>
             <summary style="--tone:var(--lit-${t.tone})"><b>${sxNum(t.n)}</b><span>${esc(t.text)}</span></summary>
-            <ul>${t.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul>
+            <ul>${t.items.map(i => typeof i === "string" ? `<li>${esc(i)}</li>`
+              : `<li><button type="button" class="lx-todo-open" data-lx-fleet="${esc(i.fleet)}">${esc(i.text)} &rsaquo;</button></li>`).join("")}</ul>
             ${t.go ? `<button type="button" class="sx-link" data-view="${t.go[0]}">Open the ${esc(t.go[1])} &rsaquo;</button>` : ""}
             ${t.tab ? `<button type="button" class="sx-link" data-lx-tab="${t.tab[0]}">Open ${esc(t.tab[1])} &rsaquo;</button>` : ""}
           </details>`).join("")}</div>`
@@ -500,7 +501,7 @@ function renderLocationOverview() {
               <small>${esc([fvDescription(x.v) || FV_KINDS[x.v.kind], x.v.driver_name || "No driver"].join(" · "))}</small></span>
             <span class="lx-fleet-due">${fvBar(x.due, fvUnit(x.v))}</span>
             <span class="lx-fleet-tags">${fvTireChip(x.v)}${x.flagged.length ? `<span class="fv-tire" style="${lit("red")}">${
-              x.flagged.length} flagged</span>` : ""}${x.gear.map(g => `<span class="fv-tire" style="${lit(g.due.level === "overdue" ? "red" : "amber")}">${
+              x.flagged.length} to fix</span>` : ""}${x.gear.map(g => `<span class="fv-tire" style="${lit(g.due.level === "overdue" ? "red" : "amber")}">${
               esc(g.e.kind)} <small>· ${esc(fvDueText(g.due, "hr").split(" · ")[0])}</small></span>`).join("")}
               ${x.checked ? `<span class="cab-tag" style="${lit("green")}">Checked</span>` : `<span class="cab-tag fv-due-tag">Check due</span>`}</span>
           </button>`).join("")}</div>
@@ -638,7 +639,8 @@ function lxReportPdf(loc) {
   section("To do", f.todo.length ? `${lxPlural(f.todo.length, "thing")} to look at, as of ${asOf}.`
     : `Nothing waiting at ${f.name}: no lift plans to approve, every technician has EPA 609, every required operator holds it, no card or qualification has run out, and no vehicle is overdue for service or needs tires.`);
   if (f.todo.length) {
-    const [rows, tones] = toned(f.todo.map(t => [[String(t.n), t.text[0].toUpperCase() + t.text.slice(1), t.items.join("; ")], TONES[t.tone] || ink]));
+    const [rows, tones] = toned(f.todo.map(t => [[String(t.n), t.text[0].toUpperCase() + t.text.slice(1),
+      t.items.map(i => typeof i === "string" ? i : i.text).join("; ")], TONES[t.tone] || ink]));
     table([["", 30, "r"], ["What", 190], ["Who", CW - 220]], rows, { color: (row, i) => i < 2 ? tones.get(row) : null });
   }
 

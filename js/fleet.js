@@ -28,6 +28,13 @@
 let fvVehicles = [], fvEquipment = [], fvServices = [], fvChecks = [], fvPeople = [];
 let fvItems = [], fvItemsError = null;
 let fvLoaded = false, fvError = null, fvNotSetUp = false;
+// What weekly checks found needing attention and nobody has marked fixed yet
+// (0186). Null before 0186, when a vehicle goes by its last check alone.
+let fvFaults = null;
+// The vehicle whose History is open: every check of it, and every fault.
+let fvHistory = null;
+// The fault whose "What fixed it?" is open.
+let fvFixing = null;
 let openFleetId = null, fvAttentionOnly = false, fvShowRetired = false;
 // On a vehicle's page: "check", "service" (the vehicle), "service:<id>" (a
 // piece of its equipment), "equipment:new" or "equipment:<id>".
@@ -50,14 +57,16 @@ const FV_SERVICE = { service: "Service (oil & filters)", tires: "Tires", brakes:
 const FV_GEAR = ["Welder", "Air compressor", "Generator", "Crane", "Pressure washer", "Fuel tank & pump"];
 
 async function loadFleet() {
-  const [v, e, s, c, items] = await Promise.all([
+  const [v, e, s, c, items, , faults] = await Promise.all([
     db.from("fleet_vehicles").select("*").order("fleet_number"),
     db.from("fleet_equipment").select("*").order("created_at"),
     allRows(() => db.from("fleet_services").select("*").order("done_on", { ascending: false }).order("id")),
     allRows(() => db.from("fleet_checks").select("*").order("checked_on", { ascending: false }).order("id"), 2000),
     db.from("fleet_check_items").select("*").order("sort_order").order("label"),
-    fmLoad()
+    fmLoad(),
+    allRows(() => db.from("fleet_faults").select("*").is("fixed_at", null).order("reported_at").order("id"))
   ]);
+  fvFaults = faults.error ? null : faults.data || [];
   // Before 0118 there's no checklist; the check is the meter and the tires.
   fvItemsError = items.error ? items.error.message : null;
   fvItems = items.error ? [] : items.data || [];
@@ -102,6 +111,29 @@ const fvChecksOf = (v) => fvChecks.filter(c => c.vehicle_id === v.id)
 const fvLastCheck = (v) => fvChecksOf(v).slice(-1)[0] || null;
 // The checklist items a check found needing attention, as worded that day.
 const fvFlagged = (c) => c ? (c.items || []).filter(i => ((c.answers || {})[i.id] || {}).status === "attention") : [];
+// What's still to fix on a vehicle: each item once, however many checks have
+// found it since it was last fixed, with the newest note. Before 0186, what
+// the last check flagged, which the next check clears.
+function fvOpen(v) {
+  if (!fvFaults) {
+    const c = fvLastCheck(v);
+    return fvFlagged(c).map(i => ({ id: null, label: i.label, note: ((c.answers || {})[i.id] || {}).note || "",
+      since: c.checked_on, by: c.created_by_name, times: 1 }));
+  }
+  const groups = new Map();
+  fvFaults.filter(f => f.vehicle_id === v.id && !f.fixed_at)
+    .sort((a, b) => String(a.reported_at).localeCompare(String(b.reported_at)))
+    .forEach(f => {
+      const g = groups.get(f.item_id);
+      if (!g) return groups.set(f.item_id, { id: f.id, label: f.label, note: f.note, since: f.reported_on, by: f.reported_by_name, times: 1 });
+      g.id = f.id; g.label = f.label || g.label; g.note = f.note || g.note; g.times++;
+    });
+  return [...groups.values()];
+}
+// Who marks one fixed: the vehicle's driver, an admin of its location, or an owner.
+const fvCanFix = (v) => !!fvFaults && !!me && (v.driver_id === me.id || isOwner() || adminAt(v.location_id));
+const fvFoundText = (f) => `Found ${fvDay(f.since, true)}${f.by ? ` by ${f.by}` : ""}${
+  f.times > 1 ? `, and on ${f.times - 1} ${f.times === 2 ? "check" : "checks"} since` : ""}`;
 // The items asked on this vehicle: those for its kind, or for every kind.
 const fvItemsFor = (v) => fvItems.filter(i => i.is_active && (!(i.kinds || []).length || i.kinds.includes(v.kind)));
 // What the vehicle's meter reads (0118): miles, hours, or nothing.
@@ -180,7 +212,7 @@ function fvGearDue(item) {
 }
 
 const fvNeedsAttention = (v) => !fvCheckedThisWeek(v) || fvDue(v).level === "overdue" || v.tire_condition === "replace"
-  || fvFlagged(fvLastCheck(v)).length > 0 || fvGearOn(v).some(e => (fvGearDue(e) || {}).level === "overdue");
+  || fvOpen(v).length > 0 || fvGearOn(v).some(e => (fvGearDue(e) || {}).level === "overdue");
 // The count on the home page and in the sidebar: the vehicles you drive that need something.
 const fvAttentionCount = () => fvMine().filter(fvNeedsAttention).length;
 
@@ -243,6 +275,7 @@ function fvRedraw() {
   if ($("view").classList.contains("hidden")) return;
   if (viewShown === "fleet" && $("fvPage")) $("fvPage").innerHTML = fvPageHtml();
   if (viewShown === "fleetvehicle" && $("fvVehicle")) $("fvVehicle").innerHTML = fvVehicleHtml();
+  if (viewShown === "fleethistory" && $("fvHistory")) $("fvHistory").innerHTML = fvHistoryHtml();
   fmMount();
 }
 
@@ -287,7 +320,7 @@ function fvCardHtml(v, showDriver) {
   const due = fvDue(v), checked = fvCheckedThisWeek(v), gear = fvGearOn(v).length;
   const tag = v.retired_at ? `<span class="cab-tag">Retired</span>`
     : checked ? `<span class="cab-tag" style="${lit("green")}">Checked</span>` : `<span class="cab-tag fv-due-tag">Check due</span>`;
-  const flagged = fvFlagged(fvLastCheck(v)).length;
+  const flagged = fvOpen(v).length;
   return `<button type="button" class="cm-card fv-card${due.level === "overdue" || v.tire_condition === "replace" || flagged ? " alert" : ""}${
       v.retired_at ? " retired" : ""}" data-fv-open="${esc(v.id)}">
     <span class="fv-card-top">
@@ -301,7 +334,7 @@ function fvCardHtml(v, showDriver) {
     <span class="fv-card-foot">
       ${fvReading(v) != null ? `<span class="fv-odo">${fvReadingText(v, fvReading(v))}</span>` : ""}
       ${fvTireChip(v)}
-      ${flagged ? `<span class="fv-tire" style="${lit("red")}">${flagged} flagged on the last check</span>` : ""}
+      ${flagged ? `<span class="fv-tire" style="${lit("red")}">${flagged} to fix</span>` : ""}
       ${gear ? `<span class="fv-gear-count">${gear} on board</span>` : ""}
     </span>
   </button>`;
@@ -335,10 +368,13 @@ function fvVehicleHtml() {
       <div class="fv-actions">
         <button type="button" class="fv-go${checked ? " quiet" : ""}" data-fv-panel="check">${icon("checkCircle", 17)}${checked ? "Check again" : "Weekly check"}</button>
         <button type="button" class="fv-go quiet" data-fv-panel="service">${icon("wrench", 17)}Log service</button>
+        <button type="button" class="fv-go quiet" data-fv-history>${icon("clock", 17)}History</button>
         <button type="button" class="fv-go quiet" data-fv-edit>${icon("pencil", 17)}Edit</button>
       </div>`}
+      ${v.retired_at ? `<div class="fv-actions"><button type="button" class="fv-go quiet" data-fv-history>${icon("clock", 17)}History</button></div>` : ""}
     </div>
     ${fvPanel ? fvPanelHtml(v) : ""}
+    ${fvFixHtml(v)}
     ${fmWhereHtml(v)}
     <div class="cm-card fv-service${due.level === "overdue" ? " alert" : ""}">
       ${fvRing(due, 84)}
@@ -456,6 +492,112 @@ function fvLastCheckHtml(v) {
           a.status === "attention" ? ` <em>Needs attention</em>` : ""}${a.note ? `<small>${esc(a.note)}</small>` : ""}</span></li>`; }).join("")}</ul>` : ""}
       ${c.notes ? `<p class="fv-note">${esc(c.notes)}</p>` : ""}
     </div>`;
+}
+
+// What's still to fix, with a Fixed button for whoever may mark it, which
+// asks what fixed it. Shown on the vehicle's page and its History.
+function fvFixHtml(v) {
+  const open = fvOpen(v);
+  if (!open.length || v.retired_at) return "";
+  const can = fvCanFix(v);
+  return `<h2 class="group-title">To fix <span class="cm-n">${open.length}</span></h2>
+    <div class="cm-card fv-fix alert">
+      ${open.map(f => `<div class="fv-fix-row">
+        <span class="fv-fix-mark">${icon("warning", 16)}</span>
+        <span class="fv-fix-main"><b>${esc(f.label)}</b>${f.note ? `<small>${esc(f.note)}</small>` : ""}
+          <em>${esc(fvFoundText(f))}</em>
+          ${f.id && fvFixing === f.id ? `<span class="fv-fix-form">
+            <label for="fvFixNote">What fixed it? <span class="opt">Optional</span></label>
+            <input id="fvFixNote" maxlength="500" placeholder="A new bulb, topped up, sent to the shop…">
+            <span class="fv-actions"><button type="button" class="fv-go" data-fv-fix-save="${esc(f.id)}">${icon("checkCircle", 17)}Mark fixed</button>
+              <button type="button" class="fv-go quiet" data-fv-fix-cancel>Cancel</button></span>
+          </span>` : ""}</span>
+        ${can && f.id && fvFixing !== f.id ? `<button type="button" class="fv-go quiet fv-fix-go" data-fv-fix="${esc(f.id)}">${icon("checkCircle", 16)}Fixed</button>` : ""}
+      </div>`).join("")}
+      ${!fvFaults ? `<p class="fv-note">It stays on the list until the next weekly check.</p>`
+        : can ? "" : `<p class="fv-note">The vehicle's driver, an admin of its location or an owner marks each one fixed.</p>`}
+      <p class="fv-fix-msg" role="alert"></p>
+    </div>`;
+}
+
+// ---- a vehicle's history ---------------------------------------------------------------
+
+function fleetHistoryView() {
+  const v = fvVehicle(openFleetId);
+  if (!v) return hero("Fleet Center") + `<div class="cm"><div class="cm-card cm-empty"><b>That vehicle isn't here</b>
+    <p>It may have been deleted, or handed to someone at another location.</p></div></div>`;
+  if (!fvHistory || fvHistory.id !== v.id) { fvHistory = { id: v.id }; setTimeout(fvLoadHistory); }
+  return hero(`${fvName(v)}: History`, [fvDescription(v), FV_KINDS[v.kind], locations[v.location_id]].filter(Boolean).join(" · "))
+    + `<div class="cm fv ci" id="fvHistory">${fvHistoryHtml()}</div>`;
+}
+
+// Every check of the vehicle, however old (one a week), and every fault found on them.
+async function fvLoadHistory() {
+  const id = openFleetId;
+  const [c, f] = await Promise.all([
+    allRows(() => db.from("fleet_checks").select("*").eq("vehicle_id", id).order("checked_on", { ascending: false }).order("id")),
+    allRows(() => db.from("fleet_faults").select("*").eq("vehicle_id", id).order("reported_at").order("id"))
+  ]);
+  if (!fvHistory || fvHistory.id !== id) return;
+  fvHistory = { id, checks: c.error ? null : c.data || [], faults: f.error ? [] : f.data || [], error: c.error ? c.error.message : null };
+  if (viewShown === "fleethistory" && $("fvHistory")) $("fvHistory").innerHTML = fvHistoryHtml();
+}
+
+function fvHistoryHtml() {
+  const v = fvVehicle(openFleetId), h = fvHistory;
+  if (!v || !h) return "";
+  if (h.error) return `<div class="cm-card cm-empty"><b>The history couldn't be loaded</b><p>Try again in a minute.</p></div>`;
+  if (!h.checks) return `<p class="cm-none">Loading…</p>`;
+  const checks = h.checks.slice().sort((a, b) => b.checked_on.localeCompare(a.checked_on) || String(b.created_at).localeCompare(String(a.created_at)));
+  return `${fvFixHtml(v)}
+    <h2 class="group-title">The last 12 weeks</h2>
+    <div class="cm-card">${fvWeeksHtml(v, checks)}</div>
+    <h2 class="group-title">Weekly checks${checks.length ? ` <span class="cm-n">${checks.length}</span>` : ""}</h2>
+    <div class="cm-card ci-log">${checks.length ? checks.map(c => fvHistoryRowHtml(v, c, h.faults)).join("")
+      : `<p class="fv-note">No checks yet. Each weekly check shows here, with anything it found and when it was fixed.</p>`}</div>`;
+}
+
+// A square for each of the last 12 weeks, Monday to Sunday, oldest first:
+// checked with everything OK, checked with something needing attention, not
+// checked, or before the vehicle was added.
+function fvWeeksHtml(v, checks) {
+  const monday = dateOnly(fvMonday()), added = String(v.created_at || "").slice(0, 10), weeks = [];
+  let checked = 0, counted = 0;
+  for (let back = 11; back >= 0; back--) {
+    const start = new Date(monday); start.setDate(start.getDate() - 7 * back);
+    const end = new Date(start); end.setDate(end.getDate() + 7);
+    const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const from = ymd(start), to = ymd(end);
+    const that = checks.filter(c => c.checked_on >= from && c.checked_on < to);
+    const before = added && to <= added;
+    const state = that.length ? (that.some(c => fvFlagged(c).length) ? "attention" : "ok") : before ? "off" : "none";
+    if (!before) { counted++; if (that.length) checked++; }
+    weeks.push(`<i class="${state}" title="${esc(`Week of ${fvDay(from)}: ${state === "none" ? "not checked" : state === "off" ? "before it was added"
+      : state === "ok" ? `everything OK, ${that[0].created_by_name || ""}` : `something needed attention, ${that[0].created_by_name || ""}`}`)}"></i>`);
+  }
+  return `<div class="ci-strip fv-weeks" role="img" aria-label="Checked in ${checked} of the last ${counted} weeks">${weeks.join("")}</div>
+    <p class="fv-note ci-key"><i class="ok"></i> All OK <i class="attention"></i> Needed attention <i class="none"></i> Not checked${
+      weeks.some(w => w.includes('class="off"')) ? ` <i class="off"></i> Before it was added` : ""} · checked in ${checked} of ${counted} weeks</p>`;
+}
+
+function fvHistoryRowHtml(v, c, faults) {
+  const flagged = fvFlagged(c), asked = (c.items || []).length;
+  const tires = FV_TIRES[c.tire_condition] ? FV_TIRES[c.tire_condition].title : "";
+  const reading = fvReadingText(v, fvMeter(v) === "hours" ? c.hours : c.odometer);
+  return `<div class="ci-log-row${flagged.length ? " attention" : ""}">
+    <span class="ci-log-mark">${icon(flagged.length ? "warning" : "checkCircle", 16)}</span>
+    <span class="ci-log-main"><b>${esc(fvDay(c.checked_on, true))}</b>
+      <small>${esc([c.created_by_name || "Someone", reading, tires && `tires ${tires.toLowerCase()}${c.tread_32nds != null ? `, ${c.tread_32nds}/32"` : ""}`,
+        asked ? (flagged.length ? `${flagged.length} of ${asked} needed attention` : `all ${asked} items OK`) : ""].filter(Boolean).join(" · "))}</small>
+      ${flagged.map(i => {
+        const a = (c.answers || {})[i.id] || {}, fault = faults.find(f => f.check_id === c.id && f.item_id === i.id);
+        return `<em>${esc(i.label)}${a.note ? `: ${esc(a.note)}` : ""}</em>${!fault ? ""
+          : fault.fixed_at ? `<small class="fv-fixed">${icon("checkCircle", 13)}Fixed ${esc(new Date(fault.fixed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}${
+              fault.fixed_by_name ? ` by ${esc(fault.fixed_by_name)}` : ""}${fault.fix_note ? `: ${esc(fault.fix_note)}` : ""}</small>`
+          : `<small class="fv-open">Not fixed yet</small>`}`;
+      }).join("")}
+      ${c.notes ? `<small>${esc(c.notes)}</small>` : ""}</span>
+  </div>`;
 }
 
 // Tread at each check, as bars, with the 4/32" line.
@@ -719,12 +861,16 @@ $("view").addEventListener("change", (event) => {
 
 $("view").addEventListener("click", async (event) => {
   const b = event.target.closest("[data-fv-open], [data-fv-add], [data-fv-filter], [data-fv-retired], [data-fv-panel], [data-fv-edit], "
-    + "[data-fv-act], [data-fv-del-service], [data-fv-gear-add], [data-fv-gear-del]");
+    + "[data-fv-act], [data-fv-del-service], [data-fv-gear-add], [data-fv-gear-del], [data-fv-history], [data-fv-fix], [data-fv-fix-save], [data-fv-fix-cancel]");
   if (!b) return;
   const d = b.dataset;
   if (d.fvOpen) { openFleetId = d.fvOpen; fvPanel = null; return showView("fleetvehicle"); }
   if (d.fvAdd !== undefined) { fvDraft = fvDraftFor(null); return showView("fleetform"); }
   if (d.fvEdit !== undefined) { fvDraft = fvDraftFor(fvVehicle(openFleetId)); return showView("fleetform"); }
+  if (d.fvHistory !== undefined) { fvHistory = null; fvFixing = null; return showView("fleethistory"); }
+  if (d.fvFix) { fvFixing = d.fvFix; fvRedraw(); const note = $("fvFixNote"); if (note) note.focus(); return; }
+  if (d.fvFixCancel !== undefined) { fvFixing = null; return fvRedraw(); }
+  if (d.fvFixSave) return fvSaveFix(d.fvFixSave, b);
   if (d.fvFilter) { fvAttentionOnly = d.fvFilter === "attention"; return fvRedraw(); }
   if (d.fvRetired !== undefined) { fvShowRetired = !fvShowRetired; return fvRedraw(); }
   if (d.fvPanel) {
@@ -808,16 +954,36 @@ async function fvSaveCheck(v, button) {
   });
   if (missing.length) return fvSay(`Answer every item on the checklist: ${missing.join(", ")}.`);
   button.disabled = true;
-  const { error } = await db.from("fleet_checks").insert({ vehicle_id: v.id, odometer, hours, tire_condition: tires, tread_32nds: tread,
+  const id = crypto.randomUUID();
+  const { error } = await db.from("fleet_checks").insert({ id, vehicle_id: v.id, odometer, hours, tire_condition: tires, tread_32nds: tread,
     notes: $("fvcNotes").value.trim(), answers });
   button.disabled = false;
   if (error) return fvSay(fvProblem(error));
+  // Anything needing attention: the location's admins are told (0186).
+  if (Object.values(answers).some(a => a.status === "attention")) notify("fleet_check", id);
   // The reminder ticks itself in the database; show it ticked here too.
   await Promise.all([fvAfterSave(), (async () => {
     const { data } = await db.from("task_completions").select("*").eq("user_id", me.id);
     if (data) completions = data;
   })()]);
   fvSay("Saved. Thanks: that's this week's check done.", false);
+}
+
+// Marks a fault fixed, with what fixed it, and every earlier report of it
+// on this vehicle with it.
+async function fvSaveFix(id, button) {
+  button.disabled = true;
+  const { error } = await db.rpc("fix_fleet_fault", { fault_id: id, what_fixed_it: ($("fvFixNote") || {}).value || "" });
+  button.disabled = false;
+  if (error) {
+    const where = button.closest(".fv-fix") && button.closest(".fv-fix").querySelector(".fv-fix-msg");
+    if (where) { where.textContent = error.message || "That didn't save. Try again."; where.className = "fv-fix-msg error"; }
+    return;
+  }
+  fvFixing = null;
+  await loadFleet();
+  if (fvHistory) { fvHistory = { id: fvHistory.id }; await fvLoadHistory(); }
+  fvRedraw();
 }
 
 async function fvSaveService(v, button) {
