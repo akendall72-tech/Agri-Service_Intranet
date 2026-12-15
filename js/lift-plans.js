@@ -395,7 +395,8 @@ function lpNewCard() {
   return `<button type="button" class="cab-card lp-new" data-lp-new style="${lit("green")}">
     <span class="cab-glyph">${icon(d ? "pencil" : "plus", 22)}</span>
     <span class="lp-new-main"><b>${d ? (d.editing ? "Continue fixing your plan" : "Continue your lift plan") : "New Lift Plan"}</b>
-      <span>${d ? esc(started || "Started, not sent yet.") : "Fill out a crane lift and rigging plan."}</span></span>
+      <span>${d ? esc(started || "Started, not sent yet.") : lpLiveStandards().length
+        ? "Start a blank plan, or from a standard plan." : "Fill out a crane lift and rigging plan."}</span></span>
     <span class="cab-chev" aria-hidden="true">&rsaquo;</span>
   </button>`;
 }
@@ -448,6 +449,7 @@ function liftPlanView() {
         ${plan.reviewed_at ? `<p>Reviewed ${esc(lpWhen(plan.reviewed_at))}${reviewer && reviewer.full_name ? ` by ${esc(reviewer.full_name)}` : ""}</p>` : ""}
         ${plan.review_note ? `<q>${esc(plan.review_note)}</q>` : ""}
       </div>
+      ${lpFromStandardHtml(plan)}
 
       <div class="st-facts lp-facts">
         <div style="${lit("slate")}"><b>${esc(plan.crane_type === "truck" ? "Truck crane" : plan.crane_type === "bridge" ? "Bridge crane" : "—")}</b><span>Crane</span></div>
@@ -525,9 +527,11 @@ function liftPlanView() {
         ${canReview && !lpReturning ? `<button type="button" class="green" data-lp-approve="${esc(plan.id)}">${icon("checkCircle", 16)}Approve plan</button>
           <button type="button" class="ghost" data-lp-return>Request changes</button>` : ""}
         ${canEdit ? `<button type="button" data-lp-edit="${esc(plan.id)}">${icon("pencil", 15)}Edit &amp; resubmit</button>` : ""}
+        ${lpStandardButtonHtml(plan)}
         <button type="button" class="ghost pdf" data-plan="${esc(plan.id)}">${icon("doc", 15)}Export PDF</button>
         <span class="msg"></span>
       </div>
+      ${lpStandardBelowHtml(plan)}
       ${isAdmin() && own && plan.status === "submitted" ? `<p class="note lp-own">${icon("info", 15)}This is your own plan, so someone else has to approve it.</p>` : ""}
     </div>`;
 }
@@ -599,6 +603,8 @@ function lpStartDraft(plan, draft) {
     id: plan ? plan.id : draft ? draft.id : crypto.randomUUID(),
     editing: !!plan,
     reviewNote: plan ? String(plan.review_note || "") : "",
+    // The standard plan it started from (0187), kept through drafts and fixes.
+    standardId: v.standard_id || null,
     values, before, edited, shown,
     rigging: (v.rigging && v.rigging.length ? v.rigging : [{}]).map(r => lpRigDraft(r, unit)),
     inspection: Object.fromEntries(INSPECTION_ITEMS.map(([k]) => [k, (v.inspection || {})[k] === true])),
@@ -896,6 +902,7 @@ function liftPlanFormView() {
     + `<div class="lp-form" data-lp-form>
       ${d.reviewNote ? `<div class="lp-status" style="${lit("red")}"><span class="cab-tag">Changes requested</span>
         <q>${esc(d.reviewNote)}</q></div>` : ""}
+      ${lpStandardBannerHtml(d)}
 
       ${sec("job", "doc", "Job information", `<div class="fields">
         ${lpField("lift_date", "Date", { date: true, required: true })}
@@ -1159,6 +1166,8 @@ function lpBody(d, photoPaths) {
   // before works out the % from it as it always has. The truck's own boxes go.
   body.capacity_at_config = bridge ? body.rated_capacity : lpCapacityText(d, "capacity_at_config");
   if (bridge) { body.truck_details = ""; body.working_radius = ""; }
+  // From a standard plan (0187): which, and what was changed from it.
+  lpStandardFields(d, body);
   return body;
 }
 
@@ -1253,6 +1262,8 @@ document.addEventListener("click", async (event) => {
   if (open) return lpOpen(open.dataset.lpOpen);
 
   if (event.target.closest("[data-lp-new]")) {
+    // The plan open here carries on; else new, or from a standard plan (0187).
+    if (!lpDraft && lpShowsChooser()) return showView("liftplanstart");
     if (!lpDraft) lpStartDraft();
     return showView("liftplanform");
   }

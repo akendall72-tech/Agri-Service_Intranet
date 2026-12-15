@@ -91,6 +91,8 @@
         <tr><td>See lift plans, approved ones included</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>Approve or send back a lift plan</td><td class="no">No</td><td class="yes">Their locations'</td><td class="yes">Any</td></tr>
         <tr><td>See a lift plan draft</td><td class="yes">Their own</td><td class="yes">Their own</td><td class="yes">Their own</td></tr>
+        <tr><td>Start a lift plan from a standard plan</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Make, rename or retire a standard plan</td><td class="no">No</td><td class="no">No</td><td class="yes">Safety Manager</td></tr>
         <tr><td>See daily crane and forklift inspections</td><td class="yes">Their location's</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>See Inspection Center inspections</td><td class="yes">The ones they started</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
         <tr><td>Correct or delete an inspection</td><td class="no">No</td><td class="yes">Their locations'</td><td class="yes">All</td></tr>
@@ -1084,6 +1086,9 @@
 
   <h3>Lift plans</h3>
   <ol class="steps">
+    <li><em>New Lift Plan</em>. Once your company has a <a href="#standard-plans">standard plan</a>,
+      it asks first: a <strong>New plan</strong>, blank, or a <strong>Standard plan</strong>, which
+      starts with most of it filled in.</li>
     <li>Fill out the plan: what the weights are in, the crane and its capacity, the load weight
       and how it was determined, the rigging, the pre-lift inspection checklist, hazards and
       lift path, and a <strong>picture of the lift</strong> — up to four photos
@@ -1150,6 +1155,47 @@
     your account needs signal to delete. Drafts came on 13 Dec 2026 (migration 0185); the app's
     from its next build. A plan sent back for changes isn't a draft: it's already on the record,
     and you fix it with <em>Edit &amp; resubmit</em> as before.</p>
+
+  <h3 id="standard-plans">Standard plans</h3>
+  <p>For a lift that's done again and again: the same crane, the same load, the same rigging. The
+    <strong>Safety Manager</strong> turns an approved plan into a standard plan, and from then on
+    anyone can start a new plan from it.</p>
+  <ol class="steps">
+    <li><em>New Lift Plan</em>, then <strong>Standard plan</strong>. The list has a search box (it
+      looks in the name, the note, the crane, the load and the location), and your own location's
+      come first.</li>
+    <li>Pick one. The form opens with the standard's <strong>crane type and capacity</strong>,
+      <strong>load weight</strong>, <strong>rigging</strong> and <strong>hazards and lift path</strong>
+      filled in, and the weights in the standard's unit. A card at the top says which standard it is.</li>
+    <li>Fill in the <strong>Job information</strong> (today's date is already there) and tick the
+      <strong>pre-lift inspection</strong>. Those start blank every time: the inspection is of the gear
+      and the crane on the day, so a standard never ticks it for you. Photos start empty too.</li>
+    <li>Check the rest against the lift in front of you, and change anything that's different this
+      time: a longer radius, another shackle. Everything stays changeable.</li>
+    <li>Submit it as usual. It saves as a draft as you go, and it's approved or sent back like any other
+      plan. Whoever approves it sees which standard it came from, and either <em>Sent as the
+      standard</em> or which parts were changed from it, so they know where to look.</li>
+  </ol>
+  <p><strong>Making one</strong> (the Safety Manager). Open an approved plan and choose <em>Make a
+    standard plan</em>: give it a name, and a note on when to use it if that helps (<em>Bay 2 bridge
+    crane only</em>). It takes the plan's crane, load, rigging and hazards, never its job information,
+    inspection or pictures. Only an approved plan can be one, and a plan can be one standard plan at a
+    time. The plan itself doesn't change.</p>
+  <p><strong>Looking after them</strong> (the Safety Manager). On the list, <em>Rename</em> changes the
+    name and the note, and <em>Retire</em> takes one off the list when it's out of date. Nothing is
+    deleted: plans already made from it keep saying so (<em>Standard plan · retired</em>), and a retired
+    one waits at the bottom of the Safety Manager's list to <em>Bring back</em>; nobody else's list shows it. For a standard that needs a
+    different crane or rigging, retire it and make a new one from a plan that has it.</p>
+  <p>The same in the app and on the web page. Standard plans came on 15 Dec 2026 (migration 0187), the
+    app's from its next build.</p>
+  <div class="note">
+    <b>Who sees it</b>
+    <p>Standard plans are seen by <strong>everyone at the company</strong>, every location's, since
+      anyone might start a plan from one; only <strong>the Safety Manager</strong> makes, renames, retires
+      or brings one back. A standard is a copy of the crane, load, rigging and hazards, so the plan it
+      was made from is still seen only by its writer, its location's admins and the owners, its job
+      information and pictures included. A plan started from a standard is seen as any lift plan is.</p>
+  </div>
   <div class="plate">
     <h4>The lift plan, part by part</h4>
     <dl>

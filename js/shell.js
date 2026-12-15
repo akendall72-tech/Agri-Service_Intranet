@@ -181,7 +181,7 @@ const SOCIAL_PAGES = ["events", "event", "community", "communitypost", "fitness"
 // The Fleet Center's: a vehicle, its history, and the form for one.
 const FLEET_PAGES = ["fleetvehicle", "fleethistory", "fleetform"];
 // The Crane Center's: a lift plan and its form, a crane, its inspection, and its form.
-const CRANE_PAGES = ["liftplan", "liftplanform", "crane", "craneinspect", "craneform"];
+const CRANE_PAGES = ["liftplan", "liftplanform", "liftplanstart", "liftplanstandards", "crane", "craneinspect", "craneform"];
 // The Forklift Center's: the driving test pages, a forklift, its inspection, and its form (0171), and the load center calculator.
 const FORKLIFT_PAGES = ["certreport", "evaltest", "approvals", "fktruck", "fkinspect", "fkform", "loadcenter"];
 
@@ -233,6 +233,7 @@ function showView(name) {
       ? `<button data-fv-open="${esc(openFleetId)}">${esc(fvName(fvVehicle(openFleetId)))}</button><span>/</span>` : ""}
     ${name === "liftplanform" && lpDraft && lpDraft.editing
       ? `<button data-lp-open="${esc(lpDraft.id)}">Lift Plan</button><span>/</span>` : ""}
+    ${name === "liftplanstandards" && lpShowsChooser() ? `<button data-view="liftplanstart">New Lift Plan</button><span>/</span>` : ""}
     ${SOCIAL_PAGES.includes(name) ? `<button data-view="social">Social</button><span>/</span>` : ""}
     ${name === "event" ? `<button data-view="events">Event Center</button><span>/</span>` : ""}
     ${name === "communitypost" ? `<button data-view="community">Company</button><span>/</span>` : ""}
@@ -441,6 +442,8 @@ const VIEWS = {
   inspform: () => inspFormView(),
   liftplan: () => liftPlanView(),
   liftplanform: () => liftPlanFormView(),
+  liftplanstart: () => liftPlanStartView(),
+  liftplanstandards: () => liftPlanStandardsView(),
   crane: () => craneView(),
   craneinspect: () => craneInspectView(),
   craneform: () => craneFormView(),
@@ -490,6 +493,7 @@ const pageTitle = (id) => (FEATURES.find(f => f.id === id) || COMPANY_PAGES.find
        fleethistory: { title: "History" },
        fleetform: { title: fvDraft && fvDraft.id ? "Edit Vehicle" : "Add a Vehicle" },
        liftplanform: { title: lpDraft && lpDraft.editing ? "Edit Lift Plan" : "New Lift Plan" },
+       liftplanstart: { title: "New Lift Plan" }, liftplanstandards: { title: "Standard Plans" },
        approvals: { title: "Driving Tests to Approve" },
        requests: { title: "Support Requests" },
        event: { title: (companyEvents.find(e => e.id === openEventId) || {}).title || "Event" },

@@ -871,6 +871,45 @@ label.linkish.guide-replace:hover { text-decoration: underline; }
 .lp-status q { display: block; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--accent);
   color: #fff; font-size: 14.5px; quotes: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* Standard plans (0187): New Lift Plan's two ways in, the list, and the box on
+   a plan and its form that says which standard it came from (lift-plan-standards.js). */
+.lp-std-banner b { font: 600 17px/1.2 var(--font-cab); letter-spacing: .04em; text-transform: uppercase; color: #fff; }
+.lp-std-banner p.lp-std-todo { color: rgba(255,255,255,.9); }
+.lp-std-banner p.lp-std-changed { color: var(--lit-amber); font-weight: 600; }
+.lp-std-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.lp-std-note svg { flex: none; margin-top: 2px; }
+.lp-std { max-width: 980px; display: flex; flex-direction: column; gap: 12px; }
+.lp-std .lp-notice { margin: 0; }
+input.search.lp-std-search { width: 100%; max-width: 520px; margin: 0; padding: 10px 14px 10px 34px; border: 1px solid var(--line-strong);
+  border-radius: 999px; font: inherit; font-size: 14.5px; color: var(--ink); }
+#view .lp-std .group-title { margin: 10px 2px 0; }
+.lp-std-count { order: 2; letter-spacing: .06em; }
+.lp-std-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+@container (max-width: 640px) { .lp-std-list { grid-template-columns: minmax(0, 1fr); } }
+.lp-std-row { position: relative; display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 14px 18px 14px 27px;
+  color: #fff; border: 1px solid var(--cab-edge); border-radius: 14px; background: linear-gradient(var(--cab-top), var(--cab-bottom));
+  box-shadow: 0 4px 14px rgba(20,28,34,.2); }
+.lp-std-row::before { content: ""; position: absolute; left: 10px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px;
+  background: var(--accent); box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 65%, transparent); }
+.lp-std-row .fields { margin: 0; }
+.lp-std-main { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding-right: 22px; }
+button.lp-std-main { width: 100%; margin: 0; padding: 0 22px 0 0; background: none; border: 0; border-radius: 6px; box-shadow: none;
+  color: inherit; font: inherit; font-weight: 400; text-align: left; white-space: normal; justify-content: flex-start; cursor: pointer; }
+button.lp-std-main:hover { background: none; }
+button.lp-std-main:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+button.lp-std-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+.lp-std-main .cab-chev { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
+.lp-std-main b { font: 600 17px/1.2 var(--font-cab); letter-spacing: .04em; text-transform: uppercase; overflow-wrap: anywhere; }
+.lp-std-sum { color: var(--cab-sub); font-size: 13.5px; }
+.lp-std-notes { color: var(--cab-detail); font-size: 13px; }
+.lp-std-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; }
+.lp-std-tags .cab-tag { --accent: var(--lit-slate); }
+.lp-std-tags .cab-tag.home { --accent: var(--lit-green); }
+.lp-std-row.retired .lp-std-tags .cab-tag { --accent: var(--cab-sub); }
+.lp-std-acts { gap: 8px; margin: 0; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.09); }
+.lp-std-acts .msg { color: var(--cab-sub); }
+.cab-admin button.ghost.danger { color: var(--lit-red); }
+
 .lp-detail { max-width: 980px; display: flex; flex-direction: column; gap: 12px; }
 .lp-notice { display: flex; gap: 8px; align-items: center; margin: 0; padding: 11px 14px; border-radius: var(--radius);
   background: var(--green-soft); color: #17702F; font-size: 14px; font-weight: 600; }

@@ -640,7 +640,7 @@ function showCompany() {
 // and lets the rest come in behind it (start); every other caller, after a
 // change on an admin page, waits for both as it always did.
 async function loadAll({ restInBackground = false } = {}) {
-  const [locs, c, p, pe, sr, wt, pt, ht, tc, tk, gr, pr, ph, dir, sl, allWt, trr, ds, pds, frm, frr, cov, req, creq, dc, co, po, vi, lpd] =
+  const [locs, c, p, pe, sr, wt, pt, ht, tc, tk, gr, pr, ph, dir, sl, allWt, trr, ds, pds, frm, frr, cov, req, creq, dc, co, po, vi, lpd, lps] =
     await Promise.all([
     db.from("locations").select("*").order("sort_order"),
     allRows(() => db.from("forklift_certifications").select("*").order("id")),
@@ -671,7 +671,8 @@ async function loadAll({ restInBackground = false } = {}) {
     db.rpc("my_company"),
     db.rpc("is_platform_owner"),
     db.rpc("my_visit"),
-    readDrafts()
+    readDrafts(),
+    readStandards()
   ]);
 
   setCompany(co);
@@ -682,6 +683,7 @@ async function loadAll({ restInBackground = false } = {}) {
   locations = Object.fromEntries(allLocations.map(l => [l.id, l.name]));
   certs = c.data || []; plans = p.data || []; people = pe.data || [];
   lpTakeDrafts(lpd);
+  lpTakeStandards(lps);
   designations = ds.data || []; personDesignations = pds.data || [];
   forkliftRemovedAt = Object.fromEntries((frm.data || []).map(r => [r.person_key, r.removed_at]));
   forkliftRemovals = Object.fromEntries((frr.data || []).map(r => [r.person_key, r]));
