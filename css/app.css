@@ -4584,15 +4584,30 @@ button.cab-goto:hover { background: none; color: #fff; }
 .ytd-took span { display: inline-block; margin: 0 12px 3px 0; }
 .ytd-took small, .cab-admin .lc-table .ytd-took small { display: inline; margin: 0; color: var(--cab-detail); white-space: nowrap; }
 .ytd-warn { margin: 12px 0 0; color: var(--lit-amber); }
-.ytd-left summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; cursor: pointer; list-style: none; }
-.ytd-left summary::-webkit-details-marker { display: none; }
-.ytd-left summary::before { content: "▸"; color: var(--accent); transition: transform .15s ease; }
-.ytd-left[open] summary { margin-bottom: 8px; }
-.ytd-left[open] summary::before { transform: rotate(90deg); }
-.ytd-left summary h3 { margin: 0; font: 700 19px var(--font-cab); letter-spacing: .05em; text-transform: uppercase; }
-.ytd-left summary span { color: var(--cab-detail); font: 500 11.5px var(--font-mono); letter-spacing: .06em; }
-.ytd-left summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
-@media (prefers-reduced-motion: reduce) { .ytd-left summary::before { transition: none; } }
+/* Year-End Outlook: each job's average as a bar, completed then registered. */
+.out-rows { display: grid; gap: 14px; }
+.out-row { display: grid; grid-template-columns: minmax(130px, 200px) 1fr auto; align-items: center; gap: 16px; }
+.out-who b { display: block; color: #fff; font: 700 16px var(--font-cab); letter-spacing: .04em; text-transform: uppercase; }
+.out-who small { color: var(--cab-detail); font: 500 11px var(--font-mono); letter-spacing: .04em; }
+.out-bar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; background: rgba(255,255,255,.06); }
+.out-bar i { display: block; height: 100%; }
+.out-done { background: var(--accent); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+.out-coming { background: color-mix(in srgb, var(--accent) 38%, transparent);
+  background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.12) 0 4px, transparent 4px 8px); }
+.out-nums { min-width: 92px; text-align: right; }
+.out-nums b { color: #fff; font: 700 24px var(--font-cab); }
+.out-nums small { margin-left: 3px; color: var(--cab-sub); font: 600 11px var(--font-mono); }
+.out-nums small.out-split { display: block; margin: 0; color: var(--cab-detail); font-weight: 500; }
+/* The months and the legends take their panel's colour. */
+.out .sx-stack i.out-done, .out .sx-legend i.out-done { background: var(--accent); }
+.out .sx-stack i.out-coming, .out .sx-legend i.out-coming { box-shadow: none;
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.12) 0 4px, transparent 4px 8px); }
+.out-table th.out-group { text-align: center; border-bottom: 1px solid rgba(255,255,255,.12); }
+@container (max-width: 640px) {
+  .out-row { grid-template-columns: 1fr auto; gap: 6px 12px; }
+  .out-bar { grid-column: 1 / -1; grid-row: 2; }
+}
 
 /* Hovering a row in a dark table: the page's own tables turn a hovered row
    almost white (tbody tr:hover, above), which washed out the white text here.

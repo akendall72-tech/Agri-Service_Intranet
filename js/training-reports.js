@@ -1,12 +1,12 @@
 // Training reports
 //
-// The Training dashboard's Reports: AGCO Training Hours, the Class Report and
-// In-Person Training, with their PDFs and workbooks.
+// The Training dashboard's Reports: AGCO Training Hours, the Class Report,
+// In-Person Training and the Year-End Outlook, with their PDFs and workbooks.
 
 // ---- Reports, on the Training dashboard --------------------------------------------------
 //
-// Three reports for Training Managers, on screen and as a PDF or an Excel
-// workbook, from the same Training Status uploads as the rest of the page:
+// Four reports for Training Managers, on screen and as a PDF or an Excel
+// workbook, from the same training records as the rest of the page:
 //
 //   AGCO Training Hours  the dealer metric for the credits report's calendar
 //                        year: each technician's AGCO hours against what's
@@ -15,10 +15,14 @@
 //                        year (April 1 to March 31): who took them, and what
 //                        share of the people did, class by class and location
 //                        by location.
-//   In-Person Training   every in-person class completed in a calendar year,
-//                        to today in this one: the hours, the averages for
+//   In-Person Training   every class completed here in a calendar year, to
+//                        today in this one: the hours, the averages for
 //                        everyone and each kind of job, by month, location
 //                        and class.
+//   Year-End Outlook     a year's hours completed and the hours people are
+//                        registered for in classes still to come: where each
+//                        kind of job's average ends the year if they're all
+//                        completed.
 //
 // A class counts when it was completed inside the year picked. The AGCO hours
 // are the credits report's own year: that report only carries the current one.
@@ -40,6 +44,7 @@ function renderReports() {
   renderRpAgco();
   renderRpClass();
   renderRpYtd();
+  renderRpOut();
 }
 
 // ---- AGCO Training Hours -----------------------------------------------------------------
@@ -468,21 +473,18 @@ function rpClassXlsx() {
 
 // ---- In-Person Training ------------------------------------------------------------------
 //
-// Every in-person class completed in a calendar year, to today in this one,
-// for the whole company or one location: the hours, the share of people who
-// took one, the average for everyone and for each kind of job (Admin → People
-// → Jobs), month by month, location by location and class by class. Nothing to
-// set up. A class on someone's record counts as in person when
-//   it was graded on the Class Schedule (0124) or given by hand (0121),
-//   its name is a Course Catalog course's (its title or its name on the record), or
-//   its name says ILT, as UKG names its in-person classes;
-// and never when its name says OLT, UKG's online ones. Its hours are the
-// credit's own, else its catalog course's, else none, which the report says.
-// What was left out is listed under the report, so nothing goes missing unseen.
-// The averages count everyone, someone with no class as 0 hours.
+// Every class completed here in a calendar year, to today in this one, for the
+// whole company or one location: the hours, the share of people who took one,
+// the average for everyone and for each kind of job (Admin → People → Jobs),
+// month by month, location by location and class by class. Nothing to set up.
+// Since training moved here every class is completed here, so a class on
+// someone's record counts when it was graded on the Class Schedule (0124) or
+// given by hand (0121); the classes UKG used to report aren't counted. Its
+// hours are the credit's own, else its catalog course's, else none, which the
+// report says. The averages count everyone, someone with no class as 0 hours.
 
 let rpYtd = { year: null, store: "all" };
-const RP_YTD_FROM = { class: "Class Schedule", hand: "Given by hand", ukg: "UKG history" };
+const RP_YTD_FROM = { class: "Class Schedule", hand: "Given by hand" };
 const RP_YTD_KINDS = ["technician", "parts", "sales"];
 const rpYtdKind = (id) => JOB_KINDS.find(k => k.id === id) || JOB_KINDS[JOB_KINDS.length - 1];
 const rpYtdMonth = (i) => new Date(2000, i, 1).toLocaleDateString("en-US", { month: "short" });
@@ -497,17 +499,18 @@ function rpYtdPeriod() {
     range: `Jan 1 – ${through}, ${year}` };
 }
 
-// Every year anyone's record has a class in, to this one, none skipped.
+// Every year a class was completed here in, to this one, none skipped.
 function rpYtdYears(m) {
   const now = new Date().getFullYear();
-  const first = Math.min(now, ...m.years.map(Number).filter(y => y > 1990 && y <= now));
+  const here = m.people.flatMap(p => (p.classes || []).filter(c => c.source === "manual").map(c => Number(String(c.completed).slice(0, 4))));
+  const first = Math.min(now, ...here.filter(y => y > 1990 && y <= now));
   const out = [];
   for (let y = now; y >= first; y--) out.push(y);
   return out;
 }
 
 // The Course Catalog's courses by their titles, which is what a record
-// carries them under; UKG's "X ILT" is found by bareCourseName().
+// carries them under.
 function rpYtdCatalog() {
   const by = new Map();
   (allCourses || []).forEach(c => {
@@ -517,31 +520,29 @@ function rpYtdCatalog() {
   return by;
 }
 
-// One class on a record: in person or not, how that's known, and its hours.
+// One class on a record: completed here or not, how, and its hours.
 function rpYtdClass(c, by) {
   const name = tsText(c.course);
-  const course = by.get(craneCourseKey(name)) || by.get(craneCourseKey(bareCourseName(name))) || null;
-  const online = /\bOLT\b/i.test(name), given = c.source === "manual";
-  const from = online ? null : given ? (c.kind === "class" ? "class" : "hand") : course || /\bILT\b/i.test(name) ? "ukg" : null;
+  const course = by.get(craneCourseKey(name)) || null;
+  const from = c.source === "manual" ? (c.kind === "class" ? "class" : "hand") : null;
   const own = Number(c.hours) || 0, listed = course ? Number(course.training_hours) || 0 : 0;
   return { name, course, from, hours: own > 0 ? own : listed,
     hoursFrom: own > 0 ? "The record" : listed > 0 ? "Course Catalog" : "None",
-    why: from ? "" : online ? "Online (OLT)" : "Not in the Course Catalog and not marked ILT",
     group: course ? `c:${course.id}` : `n:${craneCourseKey(name)}`, label: course ? course.title : name };
 }
 
-// The in-person classes each of `pool` completed from `start` to `end`, a
-// class once a day (one given by hand that UKG also reported counts once,
-// with the hours of whichever has them), and the classes left out.
+// The classes each of `pool` completed here from `start` to `end`, a class
+// once a day (given twice the same day, it counts once, with the hours of
+// whichever has them).
 function rpYtdTake(pool, start, end, by) {
-  const taken = [], skipped = [];
+  const taken = [];
   pool.forEach(p => {
     const seen = new Map();
     (p.classes || []).forEach(c => {
       const day = String(c.completed || "").slice(0, 10);
       if (!day || day < start || day > end) return;
       const x = rpYtdClass(c, by);
-      if (!x.from) { skipped.push({ p, day, ...x }); return; }
+      if (!x.from) return;
       const key = `${x.group}|${day}`, was = seen.get(key);
       if (was && was.hours >= x.hours) return;
       const row = { p, day, ...x };
@@ -549,7 +550,7 @@ function rpYtdTake(pool, start, end, by) {
       seen.set(key, row);
     });
   });
-  return { taken, skipped };
+  return { taken };
 }
 
 function rpYtdModel() {
@@ -558,7 +559,7 @@ function rpYtdModel() {
   if (rpYtd.store !== "all" && !stores.includes(rpYtd.store)) rpYtd.store = "all";
   const one = rpYtd.store !== "all", here = one ? rpYtd.store : "Whole company";
   const pool = m.people.filter(p => !one || p.store === rpYtd.store).sort(rpByPlace);
-  const { taken, skipped } = rpYtdTake(pool, per.start, per.end, by);
+  const { taken } = rpYtdTake(pool, per.start, per.end, by);
   // The same dates a year before, for the hours tile.
   const before = rpYtdTake(pool, `${per.year - 1}-01-01`, `${per.year - 1}${per.end.slice(4)}`, by).taken;
   // Each record's kind of job, as the database marked it (0180).
@@ -589,14 +590,8 @@ function rpYtdModel() {
     if (!t.hours) c.none += 1;
     return map.set(t.group, c);
   }, new Map()).values()].sort((a, b) => b.hours - a.hours || b.done - a.done || a.label.localeCompare(b.label));
-  const left = [...skipped.reduce((map, s) => {
-    const k = `${s.why}|${s.name}`, x = map.get(k) || { name: s.name, why: s.why, done: 0, people: new Set(), last: "" };
-    x.done += 1; x.people.add(s.p.key);
-    if (s.day > x.last) x.last = s.day;
-    return map.set(k, x);
-  }, new Map()).values()].sort((a, b) => b.done - a.done || a.name.localeCompare(b.name));
   const people = pool.map(p => ({ p, kind: kindOf(p), list: (mine.get(p.key) || []).sort((a, b) => a.day.localeCompare(b.day)), hours: hoursOf(p) }));
-  return { m, per, one, here, stores, pool, taken, all, byStore, months, courses, left, people,
+  return { m, per, one, here, stores, pool, taken, all, byStore, months, courses, people,
     noHours: taken.filter(t => !t.hours).length, before: before.reduce((s, t) => s + t.hours, 0) };
 }
 
@@ -640,9 +635,8 @@ function renderRpYtd() {
       <div class="sx-hero-text">
         <span class="sx-kicker">${esc(per.kicker)} · ${esc(per.range)}</span>
         <h2>In-person training ${per.year}</h2>
-        <p>Every in-person class completed ${per.toDate ? "so far this year" : `in ${per.year}`}${r.one ? ` at ${esc(r.here)}` : ""}:
-          classes graded on the Class Schedule, credit given by hand, and the UKG history's classes named in the Course Catalog or
-          marked ILT. Hours are the record's, else the catalog's.</p>
+        <p>Every class completed ${per.toDate ? "so far this year" : `in ${per.year}`}${r.one ? ` at ${esc(r.here)}` : ""}:
+          classes graded on the Class Schedule and credit given by hand. Hours are the record's, else the Course Catalog's.</p>
       </div>
       <div class="ytd-tools">
         <select id="rpYtdYear" aria-label="Year">${years.map(y => `<option value="${y}"${y === per.year ? " selected" : ""}>${
@@ -687,18 +681,6 @@ function renderRpYtd() {
       ${r.noHours ? `<p class="sx-sub ytd-warn">${r.noHours} ${r.noHours === 1 ? "completion has" : "completions have"} no hours, on the record
         or in the Course Catalog, and ${r.noHours === 1 ? "counts" : "count"} as 0. Give the course its hours in the Course Catalog and they count.</p>` : ""}
     </section>
-    ${r.left.length ? `<section class="sx-panel" style="${lit("steel")}">
-      <details class="ytd-left">
-        <summary><h3>Not counted</h3><span>${r.left.reduce((s, x) => s + x.done, 0)} on records in these dates, not in person</span></summary>
-        <p class="sx-sub">Online classes (OLT), and classes from the UKG history that aren't in the Course Catalog and aren't marked ILT.
-          One that's taught in person counts once it's in the Course Catalog, under its name here.</p>
-        <div class="lc-scroll"><table class="lc-table ytd-table">
-          <thead><tr><th>Class</th><th>Why</th><th class="num">Completed</th><th class="num">People</th><th>Last</th></tr></thead>
-          <tbody>${r.left.map(x => `<tr><td class="lc-who"><b>${esc(x.name)}</b></td><td><small>${esc(x.why)}</small></td>
-            <td class="num">${x.done}</td><td class="num">${x.people.size}</td><td>${esc(newsDate(x.last))}</td></tr>`).join("")}</tbody>
-        </table></div>
-      </details>
-    </section>` : ""}
   </div>`;
 }
 
@@ -747,14 +729,7 @@ function rpYtdPdf() {
     r.courses.map(c => [c.label, rpYtdFromText(c), String(c.done), String(c.people.size), rpYtdEach(c), fmtHours(c.hours),
       newsDate(c.last).replace(/,? \d{4}$/, "")]),
     { bold: 0, empty: `No in-person class was completed ${per.range}.`, color: (row, i) => i === 4 && row[4] === "None" ? "warn" : null });
-  if (r.left.length) {
-    pdf.section("Not counted", "On records in these dates, but not in person: online classes (OLT), and UKG classes that aren't in the " +
-      "Course Catalog and aren't marked ILT. One taught in person counts once it's in the Course Catalog under this name.", "steel");
-    pdf.table([["Class", pdf.width - 280], ["Why", 130], ["Completed", 60, "r"], ["People", 42, "r"], ["Last", 48]],
-      r.left.map(x => [x.name, x.why, String(x.done), String(x.people.size), newsDate(x.last).replace(/,? \d{4}$/, "")]), { color: () => "muted" });
-  }
-  pdf.note("In person: a class graded on the Class Schedule, credit given by hand, or a class from the UKG history whose name is a Course " +
-    "Catalog course's or says ILT. Hours are the record's, else the Course Catalog's. A class given by hand that UKG also reported counts once.");
+  pdf.note("Counted: a class graded on the Class Schedule, or credit given by hand. Hours are the record's, else the Course Catalog's.");
   pdf.save(`In-Person Training ${per.year}${r.one ? ` ${r.here}` : ""}.pdf`);
 }
 
@@ -762,7 +737,7 @@ function rpYtdXlsx() {
   const r = rpYtdModel(), a = r.all, per = r.per;
   const num = (x) => x === null ? "" : Number(fmtHours(x));
   const head = [[`In-Person Training ${per.year}`], [`${companyLegal()} · ${per.kicker} · ${per.range} · ${r.here} · ${rpStamp()}`],
-    ["In-person classes completed in these dates. The averages count everyone, someone with no class as 0 hours."], []];
+    ["Classes completed here in these dates: graded on the Class Schedule or given by hand. The averages count everyone, someone with no class as 0 hours."], []];
   const store = (s) => [s.store, s.people, s.trained, s.pct, s.classes, num(s.hours), num(s.avg), ...RP_YTD_KINDS.map(k => num(s.kinds[k].avg))];
   rpXlsx(`In-Person Training ${per.year}${r.one ? ` ${r.here}` : ""}.xlsx`, [
     { name: "By location", widths: [22, 9, 9, 9, 9, 10, 11, 14, 16, 15], rows: head.concat([
@@ -778,10 +753,296 @@ function rpYtdXlsx() {
     { name: "Completions", widths: [24, 16, 40, 14, 8, 16, 16], rows: head.concat([
       ["Name", "Location", "Class", "Completed", "Hours", "Hours from", "From"],
       ...r.taken.slice().sort((x, y) => rpByPlace(x.p, y.p) || x.day.localeCompare(y.day))
-        .map(t => [t.p.name, t.p.store, t.label, dateOnly(t.day), num(t.hours), t.hoursFrom, RP_YTD_FROM[t.from]])]) },
-    { name: "Not counted", widths: [44, 40, 11, 9, 14], rows: head.concat([
-      ["Class", "Why", "Completed", "People", "Last completed"],
-      ...r.left.map(x => [x.name, x.why, x.done, x.people.size, dateOnly(x.last)])]) }
+        .map(t => [t.p.name, t.p.store, t.label, dateOnly(t.day), num(t.hours), t.hoursFrom, RP_YTD_FROM[t.from]])]) }
+  ]);
+}
+
+// ---- Year-End Outlook --------------------------------------------------------------------
+//
+// A year's training hours for the whole company or one location: what's been
+// completed here (counted as In-Person Training counts it), what people are
+// registered for in classes still to come, and where each kind of job's
+// average ends the year if everyone completes what they're registered for.
+// A registration counts while its class is on the schedule (not a draft or
+// cancelled), not completed yet and ending in the year, for a seat (not the
+// waitlist), and not marked a no-show or not passed. Its hours are the
+// class's, else its catalog course's, as completing the class gives. The
+// averages count everyone, someone with nothing as 0 hours. The registrations
+// are those loaded with the Class Schedule (class-registration.js).
+
+let rpOut = { year: null, store: "all" };
+const RP_OUT_KINDS = [...RP_YTD_KINDS, "everyone"];
+const rpOutKind = (k) => k === "everyone" ? { id: k, label: "Everyone", plural: "Everyone", colour: "slate" } : rpYtdKind(k);
+const RP_OUT_TILE = { ...RP_YTD_TILE, everyone: "Per person" };
+const rpOutShort = (ymd) => newsDate(ymd).replace(/,? \d{4}$/, "");
+// "Jan 14" or "Jan 14 – 16".
+const rpOutDays = (c) => c.ends_on && c.ends_on !== c.starts_on ? `${rpOutShort(c.starts_on)} – ${rpOutShort(c.ends_on)}` : rpOutShort(c.starts_on);
+
+// Next year (or the last year a class is on the schedule for), this one, and
+// every year back to the first a class was completed here.
+function rpOutYears(m) {
+  const now = new Date().getFullYear();
+  const later = scClasses.filter(c => c.status === "scheduled" && !c.completed_at)
+    .map(c => Number(String(c.ends_on || "").slice(0, 4))).filter(y => y > now && y <= now + 3);
+  const last = Math.max(now + 1, ...later), first = rpYtdYears(m).slice(-1)[0];
+  const out = [];
+  for (let y = last; y >= first; y--) out.push(y);
+  return out;
+}
+
+// Every seat still to come in the year, with its hours.
+function rpOutSeats(year) {
+  const catalog = new Map((allCourses || []).map(c => [c.id, c]));
+  const classes = new Map(scClasses.filter(c => c.status === "scheduled" && !c.completed_at
+    && String(c.ends_on || "").slice(0, 4) === String(year)).map(c => [c.id, c]));
+  return crRegs.filter(r => r.status === "registered" && classes.has(r.class_id) && r.attendance !== "no_show" && r.result !== "not_passed")
+    .map(r => {
+      const c = classes.get(r.class_id), course = c.course_id ? catalog.get(c.course_id) : null;
+      const own = Number(c.training_hours) || 0, listed = course ? Number(course.training_hours) || 0 : 0;
+      return { key: r.person_key, c, label: c.title, hours: own > 0 ? own : listed };
+    });
+}
+
+function rpOutModel() {
+  const m = tsModel(), now = new Date().getFullYear(), year = Number(rpOut.year) || now, by = rpYtdCatalog();
+  const stores = [...new Set(m.people.map(p => p.store))].sort(rpStoreOrder);
+  if (rpOut.store !== "all" && !stores.includes(rpOut.store)) rpOut.store = "all";
+  const one = rpOut.store !== "all", here = one ? rpOut.store : "Whole company";
+  const pool = m.people.filter(p => !one || p.store === rpOut.store).sort(rpByPlace);
+  const keys = new Set(pool.map(p => p.key)), known = new Set(m.people.map(p => p.key));
+  const { taken } = rpYtdTake(pool, `${year}-01-01`, `${year}-12-31`, by);
+  const all = rpOutSeats(year), seats = all.filter(x => keys.has(x.key));
+  const listOf = (rows, key) => rows.reduce((map, x) => map.set(key(x), (map.get(key(x)) || []).concat([x])), new Map());
+  const doneOf = listOf(taken, t => t.p.key), seatsOf = listOf(seats, x => x.key);
+  const add = (list) => (list || []).reduce((s, x) => s + x.hours, 0);
+  const people = pool.map(p => {
+    const done = add(doneOf.get(p.key)), coming = add(seatsOf.get(p.key));
+    return { p, kind: jobKindOf(p), done, coming, end: done + coming,
+      took: (doneOf.get(p.key) || []).slice().sort((a, b) => a.day.localeCompare(b.day)),
+      seats: (seatsOf.get(p.key) || []).slice().sort((a, b) => a.c.starts_on.localeCompare(b.c.starts_on) || a.label.localeCompare(b.label)) };
+  });
+  const group = (list) => {
+    const n = list.length, sum = (f) => list.reduce((s, x) => s + x[f], 0);
+    return { n, done: sum("done"), coming: sum("coming"), end: sum("end"),
+      avgDone: n ? sum("done") / n : null, avgComing: n ? sum("coming") / n : null, avgEnd: n ? sum("end") / n : null,
+      trained: list.filter(x => x.took.length).length, registered: list.filter(x => x.seats.length).length };
+  };
+  const line = (store, list) => ({ store, ...group(list),
+    kinds: Object.fromEntries(RP_OUT_KINDS.map(k => [k, group(k === "everyone" ? list : list.filter(x => x.kind === k))])) });
+  const months = Array.from({ length: 12 }, (_, i) => ({ i, label: rpYtdMonth(i), done: 0, coming: 0 }));
+  taken.forEach(t => { months[Number(t.day.slice(5, 7)) - 1].done += t.hours; });
+  // A class's credit is completed on its last day.
+  seats.forEach(x => { months[Number(x.c.ends_on.slice(5, 7)) - 1].coming += x.hours; });
+  const classes = [...seats.reduce((map, x) => {
+    const c = map.get(x.c.id) || { c: x.c, label: x.label, each: x.hours, seats: 0, hours: 0 };
+    c.seats += 1; c.hours += x.hours;
+    return map.set(x.c.id, c);
+  }, new Map()).values()].sort((a, b) => a.c.starts_on.localeCompare(b.c.starts_on) || a.label.localeCompare(b.label));
+  return { m, year, when: year < now ? "past" : year > now ? "next" : "now", one, here, stores, people, taken, seats, classes, months,
+    all: line(here, people), byStore: stores.filter(s => !one || s === rpOut.store).map(s => line(s, people.filter(x => x.p.store === s))),
+    // Seats for someone not on Training Status, who has no job to count under.
+    unknown: one ? 0 : all.filter(x => !known.has(x.key)).length,
+    noHours: classes.filter(c => !c.each).length };
+}
+
+const rpOutRange = (r) => `Jan 1 – Dec 31, ${r.year}`;
+const rpOutKicker = (r) => r.when === "now" ? `As of ${rpOutShort(todayISO())}` : r.when === "next" ? "Next year" : "Full year";
+// The hero's words, for the page and the PDF's note alike.
+function rpOutAbout(r) {
+  const at = r.one ? ` at ${r.here}` : "";
+  return r.when === "next"
+    ? `${r.year} hasn't begun: the hours people${at} are registered for in its classes so far, and where each job's average ends the year if they're all completed.`
+    : r.when === "past"
+      ? `How ${r.year} ended${at}: the hours completed here, and any class that's still to be completed. Averages count everyone, someone with no training as 0 hours.`
+      : `The hours completed here in ${r.year}${at}, and the hours people are registered for in classes still to come: if everyone completes what they're registered for, each job's average ends the year where it says. Averages count everyone, someone with no training as 0 hours.`;
+}
+
+// The six tiles: the hours done and to come, then each job's average at year end.
+function rpOutTiles(r) {
+  const a = r.all, n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+  return [
+    { label: "Completed", value: fmtHours(a.done), unit: "hrs", colour: "green",
+      sub: `${n(r.taken.length, "class", "classes")} · ${a.trained} of ${n(a.n, "person", "people")}` },
+    { label: "Registered", value: fmtHours(a.coming), unit: "hrs", colour: "amber",
+      sub: `${n(r.seats.length, "seat", "seats")} in ${n(r.classes.length, "class", "classes")}` },
+    ...RP_OUT_KINDS.map(k => {
+      const g = a.kinds[k];
+      return { label: `${RP_OUT_TILE[k]}, year end`, value: rpYtdAvg(g.avgEnd), unit: g.avgEnd === null ? "" : "hrs", colour: rpOutKind(k).colour,
+        sub: !g.n ? (k === "everyone" ? "Nobody here" : `Nobody's job counts as ${k === "technician" ? "a technician" : k}`)
+          : `${fmtHours(g.avgDone)} now + ${fmtHours(g.avgComing)} registered` };
+    })
+  ];
+}
+
+function renderRpOut() {
+  const host = $("rpOut");
+  if (!host) return;
+  if (trainingStatusError) { host.innerHTML = `<div class="card"><p class="error">${esc(trainingStatusError)}</p></div>`; return; }
+  const r = rpOutModel(), a = r.all, years = rpOutYears(r.m), now = new Date().getFullYear();
+  const top = Math.max(1, ...RP_OUT_KINDS.map(k => a.kinds[k].avgEnd || 0));
+  const width = (x) => `${Math.max(0, Math.min(100, x / top * 100)).toFixed(2)}%`;
+  const monthTop = Math.max(1, ...r.months.map(x => x.done + x.coming));
+  const pair = (g) => `<td class="num">${rpYtdAvg(g.avgDone)}</td><td class="num"><b>${rpYtdAvg(g.avgEnd)}</b></td>`;
+  const storeRow = (s, tag = "td") => `<tr><${tag} class="lc-who"><b>${esc(s.store)}</b></${tag}><td class="num">${s.n}</td>
+    ${RP_OUT_KINDS.map(k => pair(s.kinds[k])).join("")}</tr>`;
+  host.innerHTML = `<div class="sx cab-admin ytd out" style="${lit("amber")}">
+    <section class="sx-hero">
+      <div class="sx-hero-text">
+        <span class="sx-kicker">${esc(rpOutKicker(r))} · ${esc(rpOutRange(r))}</span>
+        <h2>Year-end outlook ${r.year}</h2>
+        <p>${esc(rpOutAbout(r))}</p>
+      </div>
+      <div class="ytd-tools">
+        <select id="rpOutYear" aria-label="Year">${years.map(y => `<option value="${y}"${y === r.year ? " selected" : ""}>${
+          y === now ? `${y}, this year` : y}</option>`).join("")}</select>
+        <select id="rpOutStore" aria-label="Location"><option value="all">Whole company</option>${r.stores.map(s =>
+          `<option${s === rpOut.store ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
+        <button type="button" class="pdf" data-rp="out-pdf">${icon("doc", 15)}PDF</button>
+        <button type="button" class="pdf" data-rp="out-xlsx">${icon("doc", 15)}Excel</button>
+      </div>
+    </section>
+    <div class="sx-tiles six">${rpOutTiles(r).map(t => cabTile(t.label,
+      `${esc(t.value)}${t.unit ? `<small>${esc(t.unit)}</small>` : ""}`, esc(t.sub), { colour: t.colour, data: 'data-sx-go=""' })).join("")}</div>
+    <section class="sx-panel" style="${lit("slate")}">
+      <header><h3>Average hours by job</h3><span>Completed now, then registered: where the year ends</span></header>
+      <div class="out-rows">${RP_OUT_KINDS.map(k => {
+        const g = a.kinds[k], kind = rpOutKind(k);
+        return `<div class="out-row" style="${lit(kind.colour)}">
+          <span class="out-who"><b>${esc(kind.plural)}</b><small>${g.n} ${g.n === 1 ? "person" : "people"} · ${g.registered} registered</small></span>
+          <span class="out-bar" role="img" aria-label="${esc(kind.plural)}: ${rpYtdAvg(g.avgDone)} hours now, ${rpYtdAvg(g.avgEnd)} at year end">
+            <i class="out-done" style="width:${width(g.avgDone || 0)}"></i><i class="out-coming" style="width:${width(g.avgComing || 0)}"></i></span>
+          <span class="out-nums"><b>${rpYtdAvg(g.avgEnd)}</b>${g.avgEnd === null ? "" : "<small>hrs</small>"}
+            <small class="out-split">${g.avgEnd === null ? "Nobody" : `${fmtHours(g.avgDone)} + ${fmtHours(g.avgComing)}`}</small></span>
+        </div>`;
+      }).join("")}</div>
+      <div class="sx-legend"><span><i class="out-done"></i>Completed</span><span><i class="out-coming"></i>Registered</span></div>
+    </section>
+    <section class="sx-panel" style="${lit("green")}">
+      <header><h3>Hours by month</h3><span>${esc(rpOutRange(r))} · a class counts in the month it ends</span></header>
+      <div class="sx-chart ytd-chart" role="img" aria-label="Hours by month, completed and registered">${r.months.map(x =>
+        `<div class="sx-col" title="${esc(rpYtdMonth(x.i))} ${r.year}: ${fmtHours(x.done)} hours completed${x.coming ? `, ${fmtHours(x.coming)} registered` : ""}">
+          <span class="sx-val">${x.done + x.coming ? fmtHours(x.done + x.coming) : ""}</span>
+          <span class="sx-stack" style="height:${x.done + x.coming ? Math.max(2, Math.round((x.done + x.coming) / monthTop * 78)) : 0}%">${
+            x.coming ? `<i class="out-coming" style="flex:${x.coming}"></i>` : ""}${x.done ? `<i class="out-done" style="flex:${x.done}"></i>` : ""}</span>
+          <small>${esc(x.label)}</small></div>`).join("")}</div>
+      <div class="sx-legend"><span><i class="out-done"></i>Completed</span><span><i class="out-coming"></i>Registered</span></div>
+    </section>
+    ${r.one ? rpOutPeopleHtml(r) : `<section class="sx-panel" style="${lit("slate")}">
+      <header><h3>By location</h3><span>${r.byStore.length} locations · average hours now and at year end</span></header>
+      <div class="lc-scroll"><table class="lc-table ytd-table out-table">
+        <thead><tr><th rowspan="2">Location</th><th rowspan="2" class="num">People</th>${RP_OUT_KINDS.map(k =>
+          `<th colspan="2" class="out-group">${esc(rpOutKind(k).plural)}</th>`).join("")}</tr>
+          <tr>${RP_OUT_KINDS.map(() => `<th class="num">Now</th><th class="num">Year end</th>`).join("")}</tr></thead>
+        <tbody>${r.byStore.map(s => storeRow(s)).join("")}</tbody>
+        <tfoot>${storeRow(a)}</tfoot>
+      </table></div>
+    </section>`}
+    <section class="sx-panel" style="${lit("amber")}">
+      <header><h3>Classes still to come</h3><span>${r.classes.length} ${r.classes.length === 1 ? "class" : "classes"} · ${r.seats.length} registered${r.one ? ` from ${esc(r.here)}` : ""}</span></header>
+      ${r.classes.length ? `<div class="lc-scroll"><table class="lc-table ytd-table">
+        <thead><tr><th>Class</th><th>When</th><th>Where</th><th class="num">Hours each</th><th class="num">Registered</th><th class="num">Hours</th></tr></thead>
+        <tbody>${r.classes.map(c => `<tr><td class="lc-who"><b>${esc(c.label)}</b></td><td>${esc(rpOutDays(c.c))}</td>
+          <td><small>${esc(scPlace(c.c) || "—")}</small></td>
+          <td class="num${c.each ? "" : " lc-warn"}"${c.each ? "" : ` title="No hours on the class or in the Course Catalog"`}>${c.each ? fmtHours(c.each) : "None"}</td>
+          <td class="num">${c.seats}</td><td class="num"><b>${fmtHours(c.hours)}</b></td></tr>`).join("")}</tbody>
+      </table></div>` : `<p class="sx-empty">Nobody${r.one ? ` at ${esc(r.here)}` : ""} is registered for a class still to come in ${r.year}.</p>`}
+      ${r.noHours ? `<p class="sx-sub ytd-warn">${r.noHours} ${r.noHours === 1 ? "class has" : "classes have"} no hours, on the class or in the
+        Course Catalog, and ${r.noHours === 1 ? "counts" : "count"} as 0. Give the class its hours on the Class Schedule and they count.</p>` : ""}
+      ${r.unknown ? `<p class="sx-sub">${r.unknown} ${r.unknown === 1 ? "seat is" : "seats are"} for someone not on Training Status, with no job to
+        count under, and ${r.unknown === 1 ? "isn't" : "aren't"} in the averages.</p>` : ""}
+    </section>
+  </div>`;
+}
+
+// A location's people, in place of the locations: what each completed, what
+// they're registered for, and where they end the year.
+function rpOutPeopleHtml(r) {
+  const a = r.all;
+  return `<section class="sx-panel" style="${lit("slate")}">
+    <header><h3>People at ${esc(r.here)}</h3><span>${a.trained} completed a class · ${a.registered} registered</span></header>
+    <div class="lc-scroll"><table class="lc-table ytd-table">
+      <thead><tr><th>Name</th><th>Counts as</th><th class="num">Completed</th><th>Registered for</th><th class="num">Registered</th>
+        <th class="num">Year end</th></tr></thead>
+      <tbody>${r.people.map(x => `<tr><td class="lc-who"><b>${esc(x.p.name)}</b><small>${esc(rpJob(x.p) || "No job")}</small></td>
+        <td><small>${esc(rpYtdKind(x.kind).label)}</small></td>
+        <td class="num">${fmtHours(x.done)}</td>
+        <td class="ytd-took">${x.seats.map(s => `<span>${esc(s.label)} <small>${esc(rpOutDays(s.c))}</small></span>`).join("")
+          || `<span class="lc-none">—</span>`}</td>
+        <td class="num">${fmtHours(x.coming)}</td><td class="num"><b>${fmtHours(x.end)}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td class="lc-who"><b>${esc(r.here)}</b></td><td></td><td class="num">${fmtHours(a.done)}</td>
+        <td>${r.seats.length} ${r.seats.length === 1 ? "seat" : "seats"}</td><td class="num">${fmtHours(a.coming)}</td>
+        <td class="num"><b>${fmtHours(a.end)}</b></td></tr></tfoot>
+    </table></div>
+  </section>`;
+}
+
+function rpOutPdf() {
+  const r = rpOutModel(), a = r.all;
+  const pdf = rpCabPdf({ title: "Year-End Outlook", period: String(r.year), range: `${rpOutKicker(r)} · ${rpOutRange(r)} · ${r.here}` });
+  pdf.tiles(rpOutTiles(r));
+  pdf.chart("Hours by month", r.months.map(x => ({ label: x.label, value: x.done, rest: x.coming,
+    text: x.done + x.coming ? fmtHours(x.done + x.coming) : "" })), "green");
+  const avg = (x) => x === null ? "-" : fmtHours(x);
+  pdf.section("Average hours by job", "Completed now, the registered hours still to come, and the average at year end if they're all completed. " +
+    "Averages count everyone, someone with no training as 0 hours.", "teal");
+  pdf.table([["Job", pdf.width - 352], ["People", 50, "r"], ["Completed a class", 66, "r"], ["Registered", 60, "r"], ["Now", 56, "r"],
+    ["Registered hours", 60, "r"], ["Year end", 60, "r"]],
+    RP_OUT_KINDS.map(k => { const g = a.kinds[k];
+      return [rpOutKind(k).plural, String(g.n), String(g.trained), String(g.registered), avg(g.avgDone), avg(g.avgComing), avg(g.avgEnd)]; }),
+    { bold: 0, total: true, color: (row, i) => i > 3 && row[i] === "-" ? "muted" : null });
+  if (r.one) {
+    pdf.keep(Math.min(240, 110 + r.people.length * 22));
+    pdf.section(`People at ${r.here}`, `${a.trained} of ${a.n} completed a class; ${a.registered} registered for one still to come.`, "slate");
+    pdf.table([["Name", 118], ["Counts as", 62], ["Completed", 56, "r"], ["Registered for", pdf.width - 348], ["Registered", 60, "r"], ["Year end", 52, "r"]],
+      r.people.map(x => [`${x.p.name}\n${rpJob(x.p)}`, rpYtdKind(x.kind).label, fmtHours(x.done),
+        x.seats.map(s => `${s.label} (${rpOutDays(s.c)})`).join("\n") || "-", fmtHours(x.coming), fmtHours(x.end)])
+        .concat([[r.here, "", fmtHours(a.done), `${r.seats.length} ${r.seats.length === 1 ? "seat" : "seats"}`, fmtHours(a.coming), fmtHours(a.end)]]),
+      { bold: 0, total: true, color: (row, i) => i === 3 && row[3] === "-" ? "muted" : null });
+  } else {
+    // The heading and the table together, when they'd fit on a page.
+    pdf.keep(Math.min(560, 96 + (r.byStore.length + 1) * 19));
+    pdf.section("By location", "Each kind of job's average hours now, and at year end if everyone completes what they're registered for.", "slate");
+    pdf.table([["Location", pdf.width - 412], ["People", 40, "r"], ...RP_OUT_KINDS.flatMap(k => {
+      const short = { technician: "Tech", parts: "Parts", sales: "Sales", everyone: "All" }[k];
+      return [[`${short} now`, 45, "r"], [`${short} year end`, 48, "r"]]; })],
+      r.byStore.concat([a]).map(s => [s.store, String(s.n), ...RP_OUT_KINDS.flatMap(k => [avg(s.kinds[k].avgDone), avg(s.kinds[k].avgEnd)])]),
+      { bold: 0, total: true, color: (row, i) => i > 1 && row[i] === "-" ? "muted" : null });
+  }
+  pdf.section("Classes still to come", `${r.classes.length} ${r.classes.length === 1 ? "class" : "classes"}, ${r.seats.length} registered, by date.` +
+    (r.noHours ? ` ${r.noHours} ${r.noHours === 1 ? "class has" : "classes have"} no hours on the class or in the Course Catalog and count as 0.` : ""), "ember");
+  pdf.table([["Class", pdf.width - 346], ["When", 76], ["Where", 104], ["Hours each", 50, "r"], ["Registered", 64, "r"], ["Hours", 52, "r"]],
+    r.classes.map(c => [c.label, rpOutDays(c.c), scPlace(c.c) || "-", c.each ? fmtHours(c.each) : "None", String(c.seats), fmtHours(c.hours)]),
+    { bold: 0, empty: `Nobody is registered for a class still to come in ${r.year}.`, color: (row, i) => i === 3 && row[3] === "None" ? "warn" : null });
+  pdf.note("Completed: a class graded on the Class Schedule, or credit given by hand. Registered: a seat (not the waitlist) on a class " +
+    "on the schedule that ends in the year and isn't completed yet, not marked a no-show or not passed. Hours are the class's or record's, " +
+    "else the Course Catalog's.");
+  pdf.save(`Year-End Outlook ${r.year}${r.one ? ` ${r.here}` : ""}.pdf`);
+}
+
+function rpOutXlsx() {
+  const r = rpOutModel(), a = r.all;
+  const num = (x) => x === null ? "" : Number(fmtHours(x));
+  const head = [[`Year-End Outlook ${r.year}`], [`${companyLegal()} · ${rpOutKicker(r)} · ${rpOutRange(r)} · ${r.here} · ${rpStamp()}`],
+    [rpOutAbout(r)], []];
+  const kinds = (s) => RP_OUT_KINDS.flatMap(k => [num(s.kinds[k].avgDone), num(s.kinds[k].avgComing), num(s.kinds[k].avgEnd)]);
+  const kindHead = RP_OUT_KINDS.flatMap(k => { const p = rpOutKind(k).plural; return [`${p} now`, `${p} registered`, `${p} year end`]; });
+  rpXlsx(`Year-End Outlook ${r.year}${r.one ? ` ${r.here}` : ""}.xlsx`, [
+    { name: "By job", widths: [18, 9, 18, 12, 11, 17, 11], rows: head.concat([
+      ["Job", "People", "Completed a class", "Registered", "Hours now", "Registered hours", "Year end"],
+      ...RP_OUT_KINDS.map(k => { const g = a.kinds[k];
+        return [rpOutKind(k).plural, g.n, g.trained, g.registered, num(g.avgDone), num(g.avgComing), num(g.avgEnd)]; })]) },
+    { name: "By location", widths: [22, 9, ...kindHead.map(() => 14)], rows: head.concat([
+      ["Location", "People", ...kindHead], ...r.byStore.map(s => [s.store, s.n, ...kinds(s)]), ...(r.one ? [] : [[a.store, a.n, ...kinds(a)]])]) },
+    { name: "People", widths: [24, 16, 28, 14, 11, 11, 10, 60], rows: head.concat([
+      ["Name", "Location", "Job", "Counts as", "Completed", "Registered", "Year end", "Registered for"],
+      ...r.people.map(x => [x.p.name, x.p.store, rpJob(x.p), rpYtdKind(x.kind).label, num(x.done), num(x.coming), num(x.end),
+        x.seats.map(s => `${s.label} (${rpOutDays(s.c)})`).join("; ")])]) },
+    { name: "Classes to come", widths: [44, 13, 13, 30, 11, 11, 10], rows: head.concat([
+      ["Class", "Starts", "Ends", "Where", "Hours each", "Registered", "Hours"],
+      ...r.classes.map(c => [c.label, dateOnly(c.c.starts_on), dateOnly(c.c.ends_on), scPlace(c.c) || "", num(c.each), c.seats, num(c.hours)])]) },
+    { name: "Registrations", widths: [24, 16, 14, 44, 13, 8], rows: head.concat([
+      ["Name", "Location", "Counts as", "Class", "Starts", "Hours"],
+      ...r.people.flatMap(x => x.seats.map(s => [x.p.name, x.p.store, rpYtdKind(x.kind).label, s.label, dateOnly(s.c.starts_on), num(s.hours)]))]) }
   ]);
 }
 
@@ -985,7 +1246,8 @@ function rpCabPdf({ title, period, range }) {
       }
       y += 2;
     },
-    // [{label, value, text, dim}]: one bar each, on one scale from 0.
+    // [{label, value, rest, text, dim}]: one bar each, on one scale from 0;
+    // rest, if any, stacked on top in a paler shade.
     chart(name, cols, colour = "ember") {
       const ph = 172;
       ensure(ph + 10);
@@ -993,23 +1255,41 @@ function rpCabPdf({ title, period, range }) {
       doc.roundedRect(M, y, CW, ph, 8, 8, "FD");
       stripe(C.lit[colour], M + 11, y + 15, 3, ph - 30);
       say(name.toUpperCase(), M + 24, y + 25, { size: 11, style: "bold", color: C.white, space: 0.6 });
-      const top = Math.max(1, ...cols.map(c => c.value));
+      const top = Math.max(1, ...cols.map(c => c.value + (c.rest || 0)));
+      const pale = C.lit[colour].map((v, i) => Math.round(v * 0.45 + C.tile[i] * 0.55));
+      // A key, when there's a paler part: what the two shades are.
+      if (cols.some(c => c.rest)) {
+        [[C.lit[colour], "Completed"], [pale, "Registered"]].reduceRight((right, [shade, words]) => {
+          doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
+          const x = right - doc.getTextWidth(words);
+          say(words, x, y + 24, { size: 7.5, style: "bold", color: C.sub });
+          doc.setFillColor(...shade); doc.roundedRect(x - 13, y + 17.5, 8, 8, 1.5, 1.5, "F");
+          return x - 26;
+        }, M + CW - 16);
+      }
       const x0 = M + 26, x1 = M + CW - 14, base = y + ph - 26, room = 96;
       const cw = (x1 - x0) / cols.length, bw = Math.min(24, cw * 0.56);
       doc.setDrawColor(...C.edge); doc.setLineWidth(0.6); doc.line(x0, base, x1, base);
       cols.forEach((c, i) => {
-        const cx = x0 + cw * i + cw / 2, h = c.value ? Math.max(2, c.value / top * room) : 0;
+        const cx = x0 + cw * i + cw / 2, total = c.value + (c.rest || 0);
+        const h = total ? Math.max(2, total / top * room) : 0, low = total ? h * c.value / total : 0;
         if (h) {
           const r = Math.min(3, h / 2);
-          doc.setFillColor(...C.lit[colour]);
+          doc.setFillColor(...(c.rest ? pale : C.lit[colour]));
           doc.roundedRect(cx - bw / 2, base - h, bw, h, r, r, "F");
           doc.rect(cx - bw / 2, base - r, bw, r, "F");
+          if (c.rest && low) {
+            doc.setFillColor(...C.lit[colour]);
+            doc.rect(cx - bw / 2, base - low, bw, low, "F");
+          }
           say(c.text, cx, base - h - 5, { size: 7.5, style: "bold", color: C.sub, align: "center" });
         }
         say(c.label.toUpperCase(), cx, base + 14, { size: 7, style: "bold", color: c.dim ? C.edge : C.detail, align: "center" });
       });
       y += ph + 8;
     },
+    // Room for h more points on this page, or a new page.
+    keep(h) { ensure(h); },
     section(name, sub, colour = "teal") {
       ensure(96); y += 18;
       stripe(C.lit[colour] || C.lit.slate, M, y - 10, 3, 13);
@@ -1098,6 +1378,8 @@ $("admin").addEventListener("change", (event) => {
   if (t.id === "rpAgcoStore") { rpAgcoStore = t.value; return renderRpAgco(); }
   if (t.id === "rpYtdYear") { rpYtd.year = Number(t.value); return renderRpYtd(); }
   if (t.id === "rpYtdStore") { rpYtd.store = t.value; return renderRpYtd(); }
+  if (t.id === "rpOutYear") { rpOut.year = Number(t.value); return renderRpOut(); }
+  if (t.id === "rpOutStore") { rpOut.store = t.value; return renderRpOut(); }
   if (t.id === "rpClassYear") { rpClass.year = Number(t.value); return rpDrawClassReport(); }
   if (t.id === "rpClassStore") { rpClass.store = t.value; return rpDrawClassReport(); }
   if (t.dataset && t.dataset.jobPick === "rpClass") { rpClass.jobs = jobPickToggle(rpClass.jobs, t.value, t.checked); return rpDrawClassReport(); }
@@ -1131,7 +1413,7 @@ $("admin").addEventListener("click", (event) => {
   if (!b) return;
   try {
     ({ "agco-pdf": rpAgcoPdf, "agco-xlsx": rpAgcoXlsx, "class-pdf": rpClassPdf, "class-xlsx": rpClassXlsx,
-       "ytd-pdf": rpYtdPdf, "ytd-xlsx": rpYtdXlsx })[b.dataset.rp]();
+       "ytd-pdf": rpYtdPdf, "ytd-xlsx": rpYtdXlsx, "out-pdf": rpOutPdf, "out-xlsx": rpOutXlsx })[b.dataset.rp]();
   } catch (e) {
     alert(`That report couldn't be made: ${e.message}`);
   }

@@ -11,7 +11,8 @@
 // Rosters come from the Open Seat Report itself, which the database keeps
 // with the registrations, so they read the same as UKG's. Admins and owners
 // also load the registrations they may manage (an admin's people, or
-// everyone), to cancel them.
+// everyone), to cancel them, and for the Year-End Outlook's seats still to
+// come (training-reports.js).
 
 let crRegs = [];
 // People picked to register, by class: class id -> All Employees keys.
@@ -26,9 +27,10 @@ const crName = (p) => `${p.first_name || ""} ${p.last_name || ""}`.trim() || p.e
 async function loadClassRegistrations() {
   if (!isAdmin()) return;
   // Those still on the Open Seat Report, and, for the Training Manager's
-  // gradebooks (0124), those already under way or over.
+  // gradebooks (0124) and the Year-End Outlook, every class on the schedule
+  // that isn't completed yet, under way, over or to come.
   const ids = [...new Set(crScheduled().map(c => c.classId)
-    .concat(scClasses.filter(c => c.status === "scheduled" && c.starts_on <= tcToday()).map(c => c.id)))];
+    .concat(scClasses.filter(c => c.status === "scheduled" && (!c.completed_at || c.starts_on <= tcToday())).map(c => c.id)))];
   if (!ids.length) { crRegs = []; return; }
   const { data, error } = await allRows(() => db.from("class_registrations").select("*")
     .in("class_id", ids).order("listed_at").order("id"));
