@@ -4588,6 +4588,32 @@ button.cab-goto:hover { background: none; color: #fff; }
 .ytd-took span { display: inline-block; margin: 0 12px 3px 0; }
 .ytd-took small, .cab-admin .lc-table .ytd-took small { display: inline; margin: 0; color: var(--cab-detail); white-space: nowrap; }
 .ytd-warn { margin: 12px 0 0; color: var(--lit-amber); }
+/* The people picker (people-picker.js): a search box, its list under it, and
+   whoever was picked. The list pushes what's below it down rather than
+   covering it, so no table or panel around it can cut it off. */
+.pk { min-width: 0; margin-bottom: 14px; }
+.ob-add .pk { margin: 0; }
+.cab-admin .pk .reqsearch input { max-width: none; margin: 0; padding: 0 14px 0 40px; border-radius: 10px; color-scheme: dark; }
+.cab-admin .pk .reqsearch svg { color: rgba(255,255,255,.6); }
+.pk-list { position: relative; color-scheme: dark; scrollbar-width: thin; max-height: 316px; margin-top: 6px; padding: 4px; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: #1B2125; }
+.pk-list[hidden], .pk-foot[hidden] { display: none; }
+.cab-admin button.pk-one { display: flex; align-items: center; justify-content: flex-start; gap: 11px; width: 100%; margin: 0; padding: 7px 10px;
+  border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: #fff; font-weight: 400; text-align: left; white-space: normal; }
+.cab-admin button.pk-one:hover { background: rgba(255,255,255,.07); }
+.cab-admin button.pk-one.on { background: color-mix(in srgb, var(--accent, var(--lit-slate)) 24%, transparent); }
+.cab-admin button.pk-one:disabled { opacity: .55; background: transparent; cursor: default; }
+.pk-one > span:not(.cm-avatar), .pk-chosen > span:not(.cm-avatar) { flex: 1; min-width: 0; }
+.pk-one b, .pk-chosen b { display: block; font-size: 15px; font-weight: 600; color: #fff; }
+.pk-one small, .pk-chosen small { display: block; color: #C3CCD2; font-size: 13px; overflow-wrap: anywhere; }
+.pk-one i { flex: none; max-width: 45%; color: var(--cab-sub); font: 500 12px var(--font-mono); overflow-wrap: anywhere; text-align: right; }
+.pk-one mark { background: none; color: var(--lit-amber); }
+.pk-head { margin: 8px 10px 4px; color: var(--cab-sub); font: 600 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.pk-none { margin: 10px; color: #fff; font-size: 14px; }
+.pk-foot { margin: 5px 2px 0; color: var(--cab-sub); font-size: 13px; }
+.pk-chosen { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 8px 6px 10px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.06); }
+.pk-chosen button { flex: none; margin: 0; padding: 6px 12px; }
 /* On-boarding (onboarding.js, 0190): a person's progress as a bar, and their
    checklist with a tick box per item, on the Location Dashboard, Admin and HR. */
 .ob-rows, .ob-cards { display: grid; gap: 8px; }
@@ -4643,10 +4669,13 @@ button.ob-tick:hover { border-color: var(--lit-green); background: color-mix(in 
 .ob-progress small { color: var(--cab-detail); }
 .cab-admin .ob-warn { color: var(--lit-amber); }
 .cab-admin input.ob-start { width: auto; margin: 0; padding: 6px 8px; }
-.ob-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cab-admin .ob-add select { flex: 1 1 280px; max-width: 440px; margin: 0; }
-.cab-admin .ob-add input[type=date] { flex: 0 0 auto; width: auto; margin: 0; }
-.ob-add label { margin: 0; }
+/* Top-aligned, so the start date and the button stay put while the list is open. */
+.ob-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 14px; }
+.ob-add label { display: block; margin: 0 0 5px; }
+.ob-add .ob-who-to-add { flex: 1 1 260px; max-width: 560px; min-width: 0; }
+.cab-admin .ob-add input[type=date] { width: auto; height: 46px; margin: 0; }
+.ob-add > button { margin: 25px 0 0; min-height: 46px; }
+.ob-add > .msg { flex-basis: 100%; }
 .ob-mine-bar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin: 6px 0 10px; }
 .ob-mine-bar b { color: #fff; font-size: 14px; }
 .ob-acts { margin-top: 10px; }

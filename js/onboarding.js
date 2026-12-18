@@ -446,9 +446,6 @@ function obTrackFormHtml(t) {
 function obTrackHtml(t) {
   const items = obItemsOf(t.id), on = obPeopleOn(t.id).map(a => ({ a, e: obPerson(a.employee_id), t, s: obList(a) }))
     .sort((x, y) => (x.s.finished - y.s.finished) || x.a.start_date.localeCompare(y.a.start_date));
-  const taken = new Set(on.map(x => x.a.employee_id));
-  const choices = plRows.filter(e => obWorking(e) && !taken.has(e.id))
-    .sort((x, y) => (x.last_name || "").localeCompare(y.last_name || "") || (x.first_name || "").localeCompare(y.first_name || ""));
   const columns = 5;
   return obTrackFormHtml(t) + `
   <section class="sx-panel" style="${lit("amber")}">
@@ -485,34 +482,63 @@ function obTrackHtml(t) {
         </tr>`).join("")}</tbody>
     </table></div>` : `<p class="sx-empty">Nobody on ${esc(t.name)} yet.</p>`}
     ${t.retired_at ? `<p class="sx-sub">Bring the track back to add people to it.</p>` : `<div class="row cab-add ob-add">
-      <select id="obaPerson" aria-label="Who to add"><option value="">Add someone from the People list…</option>${choices.map(e =>
-        `<option value="${esc(e.id)}">${esc(`${e.last_name || ""}, ${e.first_name || ""}`.replace(/^, |, $/, ""))}${
-          rpJob(e) ? ` · ${esc(rpJob(e))}` : ""}${plPlace(e) ? ` · ${esc(plPlace(e))}` : ""}</option>`).join("")}</select>
-      <label for="obaStart">Start date</label><input type="date" id="obaStart" value="${esc(todayISO())}">
+      <div class="ob-who-to-add"><label for="obaPersonFind">Add someone to ${esc(t.name)}</label>${obPersonPicker(t)}</div>
+      <div><label for="obaStart">Start date</label><input type="date" id="obaStart" value="${esc(obAdmin.start || todayISO())}"></div>
       <button type="button" data-oba-act="add-person">Add them</button>
       <span class="msg" id="obaPersonMsg" role="status"></span>
     </div>`}
   </section>`;
 }
 
+// Who to add: anyone working here, whoever came onto the People list lately
+// first, since they're usually who it is.
+function obPersonPicker(t) {
+  const taken = new Set(obPeopleOn(t.id).map(a => a.employee_id));
+  return peoplePickerHtml("obaPerson", {
+    people: () => plRows.filter(obWorking),
+    off: (e) => taken.has(e.id) ? "On it already" : "",
+    top: () => {
+      // The first list's day is everyone's, so it says nothing about who's new.
+      const first = plRows.map(e => e.first_seen || "").filter(Boolean).sort()[0] || "", since = new Date(Date.now() - 60 * 864e5).toISOString();
+      return { label: "New on the People list", note: (e) => `Added ${obDone(e.first_seen)}`,
+        rows: plRows.filter(e => e.first_seen && e.first_seen >= since && e.first_seen.slice(0, 10) !== first.slice(0, 10))
+          .sort((x, y) => y.first_seen.localeCompare(x.first_seen)).slice(0, 8) };
+    }
+  });
+}
+
+// An item's contact: the people who are contacts already first, the most used
+// at the top.
+function obContactPicker(i) {
+  const uses = (e) => obItems.filter(x => x.contact_id === e.id).length;
+  return peoplePickerHtml("obaContact", {
+    value: i && i.contact_id, optional: true,
+    people: () => plRows.filter(obWorking),
+    warn: (e) => obWorking(e) ? "" : "Has left: pick someone else",
+    top: () => ({ label: "Contacts on your items", rows: plRows.filter(uses).sort((x, y) => uses(y) - uses(x)),
+      note: (e) => lxPlural(uses(e), "item") }),
+    // Their phone, if another item has it. The last person's number never stays with someone else.
+    onPick: (e, before) => {
+      const box = $("obaPhone"), known = (id) => (obItems.find(x => x.contact_id === id && x.contact_phone) || {}).contact_phone || "";
+      const typed = box.value.replace(/\D/g, "");
+      if (!typed || before) box.value = e ? obPhone(known(e.id)) : "";
+    }
+  });
+}
+
 function obItemFormHtml(i) {
-  const people = plRows.filter(e => obWorking(e) || (i && e.id === i.contact_id))
-    .sort((x, y) => (x.last_name || "").localeCompare(y.last_name || "") || (x.first_name || "").localeCompare(y.first_name || ""));
   return `<div class="ob-item-form" data-oba-form="${esc(i ? i.id : "new")}">
     <div class="fields">
       <div class="wide"><label for="obaTitle">Title</label>
         <input type="text" id="obaTitle" maxlength="120" placeholder="Safety orientation" value="${esc(i ? i.title : "")}"></div>
       <div class="wide"><label for="obaItemDetails">Description (optional)</label>
         <textarea id="obaItemDetails" rows="3" maxlength="2000" placeholder="What to do, where, and what to bring">${esc(i ? i.details : "")}</textarea></div>
+      <div class="wide"><label for="obaContactFind">Contact (optional)</label>${obContactPicker(i)}</div>
+      <div><label for="obaPhone">Contact's phone (optional)</label>
+        <input type="tel" id="obaPhone" maxlength="20" placeholder="(208) 555-0100" value="${esc(i ? obPhone(i.contact_phone) : "")}"></div>
       <div><label for="obaDays">Due within (days of starting)</label>
         <input type="number" id="obaDays" min="0" max="365" step="1" value="${i ? i.due_days : 7}">
         <small class="note">0 is their first day.</small></div>
-      <div><label for="obaContact">Contact</label>
-        <select id="obaContact"><option value="">No contact</option>${people.map(e => `<option value="${esc(e.id)}"${
-          i && i.contact_id === e.id ? " selected" : ""}>${esc(plName(e))}${rpJob(e) ? ` · ${esc(rpJob(e))}` : ""}${
-          plPlace(e) ? ` · ${esc(plPlace(e))}` : ""}</option>`).join("")}</select></div>
-      <div><label for="obaPhone">Contact's phone (optional)</label>
-        <input type="tel" id="obaPhone" maxlength="20" placeholder="(208) 555-0100" value="${esc(i ? obPhone(i.contact_phone) : "")}"></div>
     </div>
     <div class="row">
       <button type="button" data-oba-act="save-item">${i ? "Save the item" : "Add the item"}</button>
@@ -588,6 +614,7 @@ async function obSaveItem() {
   if (!title) return obSay("obaItemMsg", "Give the item a title.");
   if (!Number.isInteger(days) || days < 0 || days > 365) return obSay("obaItemMsg", "Due within is a whole number of days, 0 to 365.");
   if (phone && phone.length !== 10) return obSay("obaItemMsg", "A phone number is ten digits, area code first.");
+  if (pkUnfinished("obaContact")) return obSay("obaItemMsg", "Pick the contact from the list, or clear the search.");
   const row = { title, details, due_days: days, contact_id: $("obaContact").value || null, contact_phone: phone };
   const items = obItemsOf(t.id);
   const { data, error } = editing === "new"
@@ -637,13 +664,20 @@ async function obMove(id, way) {
 
 async function obAddPerson() {
   const t = obTrack(obAdmin.track), who = $("obaPerson").value, start = $("obaStart").value;
-  if (!who) return obSay("obaPersonMsg", "Pick someone from the People list.");
+  if (!who || pkUnfinished("obaPerson")) {
+    obSay("obaPersonMsg", "Search for someone and pick them from the list.");
+    const find = $("obaPersonFind");
+    return find && find.focus();
+  }
   if (!start) return obSay("obaPersonMsg", "Give their start date.");
   const { data, error } = await db.from("onboarding_assignments").insert({ track_id: t.id, employee_id: who, start_date: start })
     .select("*").single();
   if (error) return obSay("obaPersonMsg", /duplicate|unique/i.test(error.message) ? "They're on it already." : error.message);
   obAssigned.push(data);
+  // Ready for the next one, who may have started the same day.
+  obAdmin.start = start;
   renderOnboardingAdmin();
+  $("obaPersonFind").focus({ preventScroll: true });
   obSay("obaPersonMsg", `Added ${obName(obPerson(who))}. They're told in the app, if they have it.`, false);
   notify("onboarding_added", data.id);
   safely(renderLocationOnboarding, renderLocationOverview);
@@ -800,7 +834,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   const track = event.target.closest("[data-oba-track]");
-  if (track) { obAdmin.track = track.dataset.obaTrack; obAdmin.item = null; return renderOnboardingAdmin(); }
+  if (track) { obAdmin.track = track.dataset.obaTrack; obAdmin.item = obAdmin.start = null; return renderOnboardingAdmin(); }
   const edit = event.target.closest("[data-oba-edit]");
   if (edit) { obAdmin.item = obAdmin.item === edit.dataset.obaEdit ? null : edit.dataset.obaEdit; return renderOnboardingAdmin(); }
   const move = event.target.closest("[data-oba-move]");
