@@ -4268,6 +4268,10 @@ p.dt-said { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line
 details.dt-all { margin: 6px 0; }
 details.dt-all summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
 details.dt-all h4 { margin: 10px 0 2px; color: var(--muted); font: 600 11px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+/* Who can give a driving test (0191): what the choices below come to */
+#dtSummary { margin: 0 0 16px; padding: 14px 18px; max-width: 860px; border: 1px solid var(--line); border-radius: 12px; }
+.dt-testers { padding: 0; border: 0; background: none; }
+.dt-testers .reqjob small + small { margin-top: 6px; }
 /* Which driving test questions are missed most (Safety dashboard) */
 .dta-missed-picks { gap: 8px; margin: 4px 0 12px; }
 .dta-missed-picks select { width: auto; min-width: 180px; }

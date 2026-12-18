@@ -264,16 +264,20 @@ document.addEventListener("click", async (event) => {
 // Email first, because it's an identity rather than a spelling. Falls back to
 // the name, as the app does: an account set up by hand may not use the address
 // the CSV carries.
-function myCertification(list = approvedCerts()) {
+const myCertification = (list = approvedCerts()) =>
+  certificationOf(me.email, (profile && profile.full_name) || "", list);
+
+// Anyone's, by the same rule: the Driving Testers tab asks it about each
+// account. holds_forklift_card() in the database (0191) is the same again.
+function certificationOf(workEmail, myName, list = approvedCerts()) {
   // The newest of them, not whichever loaded first.
-  const email = (me.email || "").toLowerCase();
-  const byEmail = newestCert(list.filter(c => (c.email || "").toLowerCase() === email));
+  const email = (workEmail || "").trim().toLowerCase();
+  const byEmail = email && newestCert(list.filter(c => (c.email || "").trim().toLowerCase() === email));
   if (byEmail) return byEmail;
 
   // A name only for a record with no email (an old spreadsheet row), and only
   // when it's one person's: an owner gets everyone's records, and a
   // namesake's card must never show as theirs.
-  const myName = (profile && profile.full_name) || "";
   if (!tokens(myName).size) return null;
   const byName = list.filter(c => !(c.email || "").trim() && sameName(c.operator_name || "", myName));
   // Every one has to be the same person written differently (a middle initial
@@ -373,7 +377,7 @@ function forkliftCourseCard() {
     return `<div class="cab-card fk-card" style="${lit(accent)}">
       <span class="fk-eyebrow">Driving test due</span>
       <b class="fk-count">${count}</b>
-      <p>Get it done by ${longDay(stage.last)}. Ask your location admin to give it.</p>
+      <p>Get it done by ${longDay(stage.last)}. Ask your location admin to set it up.</p>
       <p class="fk-small">${fkCourse.passed_class ? `You completed ${esc(fkCourse.passed_class)}` : "You passed the online course"} on ${passed}.
         If the test isn't done by then, you'll ${route.again}.</p>
     </div>`;
@@ -393,8 +397,8 @@ function forkliftCourseCard() {
     <p>You need a forklift card before you can drive a forklift. Three steps:</p>
     <ol class="fk-steps">
       <li><b>${route.step1[0]}</b><span>${route.step1[1]}</span></li>
-      <li><b>Get your driving test within 30 days</b><span>${route.afterPass}, ask your location admin for the driving test. They
-        watch you inspect and drive the truck, and record it in the app or here. Miss the 30 days and you'll ${route.again}.</span></li>
+      <li><b>Get your driving test within 30 days</b><span>${route.afterPass}, ask your location admin to set up the driving test. Whoever gives it
+        watches you inspect and drive the truck, and records it in the app or here. Miss the 30 days and you'll ${route.again}.</span></li>
       <li><b>Your card shows up here</b><span>The Training Manager approves the test, then your card appears in this spot.
         It's good for three years.</span></li>
     </ol>
@@ -469,7 +473,7 @@ document.addEventListener("click", (event) => {
   const what = route.kind === "online" ? "You take the online course again"
     : route.kind === "class" ? `You take ${fkOr((fkCourse && fkCourse.classes) || [])} again (find the next one on the Open Seat Report, or ask your location admin)`
     : `You take the online course, or ${fkOr((fkCourse && fkCourse.classes) || [])}, again`;
-  const text = `${what}, then your location admin gives you a driving test within 30 days of it. Your card stays valid until `
+  const text = `${what}, then your driving test within 30 days of it: ask your location admin to set it up. Your card stays valid until `
     + "the Training Manager approves the new test, and the new card runs three years from then.";
   if (!link) return alert(text);
   if (confirm(`Renew your forklift certification?\n\n${text}\n\nStart the online course now?`)) window.location.href = link;

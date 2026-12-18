@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-17.8e3ba08">
+<meta name="app-version" content="2026-12-18.55f1e95">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=89c4e7a4f1">
+<link rel="stylesheet" href="css/app.css?v=29a28625ba">
 </head>
 <body>
 
@@ -192,6 +192,7 @@
       <button data-tab="craneinspection" data-title="Daily Crane Inspection"><i data-icon="checkCircle"></i><span>Crane Inspection</span></button>
       <button data-tab="forkliftinspection" data-title="Daily Forklift Inspection"><i data-icon="checkCircle"></i><span>Forklift Inspection</span></button>
       <button data-feature="forklift_certification" data-tab="drivingtest" data-title="Forklift Driving Test"><i data-icon="forklift"></i><span>Driving Test</span></button>
+      <button data-feature="forklift_certification" data-tab="drivingtesters" data-title="Driving Testers"><i data-icon="people"></i><span>Driving Testers</span></button>
 
       <div class="nav-group">Reference</div>
       <button data-tab="sds"><i data-icon="safety"></i><span>Safety Data Sheets</span></button>
@@ -305,10 +306,10 @@
 
       <div class="card">
         <h2>Record a driving test</h2>
-        <p class="note">Driving tests are recorded in the Forklift Center, where anyone can carry
-          one out, the same as in the app. They land in the list below straight away, and an
+        <p class="note">Driving tests are recorded in the Forklift Center, the same as in the app, by anyone or by the
+          people chosen on Driving Testers. They land in the list below straight away, and an
           import won't remove them.</p>
-        <div class="row" style="margin-top:8px">
+        <div class="row" style="margin-top:8px" id="certsGiveTest">
           <button class="pdf" data-view="evaltest">Open the driving test</button>
         </div>
       </div>
@@ -346,6 +347,8 @@
     <section id="tab-forkliftinspection" class="hidden"><div id="forkliftInspectionAdmin"></div></section>
     <!-- The forklift driving test's questions (0172), drawn by driving-test.js -->
     <section id="tab-drivingtest" class="hidden"><div id="drivingTestAdmin"></div></section>
+    <!-- Who can give it (0191), drawn by driving-testers.js -->
+    <section id="tab-drivingtesters" class="hidden"><div class="card" id="drivingTesters"></div></section>
 
     <!-- Lift plans -->
     <section id="tab-plans" class="hidden">
@@ -1211,22 +1214,23 @@
      only names from an earlier file; boot.js starts the page and stays last.
      js/core.js has the rest. publish.sh adds ?v= to each, so a changed file is
      fetched fresh and an unchanged one comes from the browser's cache. -->
-<script src="js/core.js?v=d0eef270ca"></script>
-<script src="js/shell.js?v=c9a558f20a"></script>
+<script src="js/core.js?v=1ed7919f89"></script>
+<script src="js/shell.js?v=25e80f8597"></script>
 <script src="js/location-dashboard.js?v=84289f2c40"></script>
 <script src="js/location-certifications.js?v=b0afb56711"></script>
 <script src="js/my-certifications.js?v=f85a6b04cd"></script>
 <script src="js/operator-manuals.js?v=00476ca3e2"></script>
 <script src="js/crane-qualifications.js?v=4168f844bf"></script>
 <script src="js/training-status.js?v=dfd6d22c62"></script>
-<script src="js/forklift.js?v=492931058b"></script>
+<script src="js/forklift.js?v=4529f31244"></script>
 <script src="js/crane.js?v=294479ed28"></script>
 <script src="js/lift-plans.js?v=7339f7c93a"></script>
 <script src="js/lift-plan-standards.js?v=d07416c87f"></script>
 <script src="js/rigging-calculators.js?v=eb9bbbd84e"></script>
 <script src="js/crane-inspections.js?v=e5177a4340"></script>
 <script src="js/forklift-inspections.js?v=babd273e55"></script>
-<script src="js/driving-test.js?v=3097ab6bd4"></script>
+<script src="js/driving-test.js?v=ce8ebdb2e1"></script>
+<script src="js/driving-testers.js?v=a8b78c5c1e"></script>
 <script src="js/load-center.js?v=c1d5b743a8"></script>
 <script src="js/support.js?v=c7e18d84a5"></script>
 <script src="js/special-tools.js?v=fbaac4f097"></script>
@@ -1273,7 +1277,7 @@
 <script src="js/platform.js?v=d043b9aee8"></script>
 <script src="js/usage-agreement.js?v=b505fabe34"></script>
 <script src="js/programs.js?v=db22c98953"></script>
-<script src="js/features.js?v=c8b107a919"></script>
+<script src="js/features.js?v=344cae5969"></script>
 <script src="js/onboarding.js?v=7116d3c170"></script>
 <script src="js/boot.js?v=a6a254fead"></script>
 </body>

@@ -173,11 +173,18 @@ function fkLeft(lastDay) {
 
 // ---- the form ---------------------------------------------------------------------------------
 
-// Anyone signed in can carry one out, as in the app (0059). The form keeps its
+// Anyone signed in can carry one out, as in the app (0059), unless the Safety
+// Manager has chosen who does (0191, driving-testers.js). The form keeps its
 // ids, so renderEvalForm() and saveEvaluation() work it wherever it's drawn.
 function evalTestView() {
-  const intro = hero("Forklift Driving Test",
-              "Evaluate someone on a truck and record the result. Anyone can carry it out; it's usually the location admin.");
+  const about = "Evaluate someone on a truck and record the result.";
+  // Nothing in the Forklift Center leads here for them; an old link might.
+  if (dtAccess === "none") {
+    return hero("Forklift Driving Test", about) + `<div class="card"><b>Driving tests are given by the people your company has chosen</b>
+      <p class="note">Your Safety Manager decides who gives them. Ask your location admin who to see for one.</p></div>`;
+  }
+  const intro = hero("Forklift Driving Test", `${about} ${dtAccess === "tester" ? "You've been chosen to give it."
+    : "Anyone can carry it out; it's usually the location admin."}`);
   if (!evalAgreed) return intro + evalTermsCard();
   if (evalItems === null) loadEvalItems().then(() => { if (viewShown === "evaltest") renderEvalForm(); });
   setTimeout(renderEvalForm);
@@ -688,7 +695,7 @@ function renderDrivingTestAdmin() {
   box.innerHTML = dtaMissedHtml() + `<div class="card">
     <h2>Forklift driving test</h2>
     <p class="note">The questions the driving test asks, in the Forklift Center on the app and this page. Whoever gives the test marks
-      each one <b>Met</b> or <b>Not met</b>, with what to work on; a test is passed only with every one met. Each question sits under a
+      each one <b>Met</b> or <b>Not met</b>, with what to work on; a test is passed only with every one met. Who can give it is on <b>Driving Testers</b>. Each question sits under a
       part of the test, shown in the order the parts first come. Tick the classes a question is for, or none for every class: a test
       asks the questions for the classes it's for. Changes reach the app and this page straight away.</p>
     <p class="note">Right now each class is asked: ${Object.entries(FI_CLASSES).map(([k, [c, t]]) =>

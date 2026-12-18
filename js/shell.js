@@ -65,7 +65,7 @@ const FORKLIFT_LINKS = [
   { title: "Certification Report", sub: "Who is certified and when each card runs out.",
     view: "certreport", tint: "slate", icon: "people", adminOnly: true },
   { title: "Forklift Driving Test", sub: "Evaluate someone on a truck and record the result.",
-    view: "evaltest", tint: "teal", icon: "reminders" }
+    view: "evaltest", tint: "teal", icon: "reminders", testersOnly: true }
 ];
 
 const SAFETY_LINKS = [
@@ -322,7 +322,7 @@ function showSafety(tab) {
   evalAgreed = null; evalNotice = "";
   safely(renderCerts, renderEvalForm, renderPlans, renderSafetyAdmin, renderSdsAdmin, renderSdsPending,
     renderSafetyReportAdmin, renderSafetyReportsAdmin, renderSafetyOverview, renderFkWaiting,
-    renderRequired.bind(null, "forklift"), renderRequired.bind(null, "crane"), renderCraneInspectionAdmin, renderForkliftInspectionAdmin, renderDrivingTestAdmin, renderCraneQuals);
+    renderRequired.bind(null, "forklift"), renderRequired.bind(null, "crane"), renderCraneInspectionAdmin, renderForkliftInspectionAdmin, renderDrivingTestAdmin, renderDrivingTesters, renderCraneQuals);
   const open = [...document.querySelectorAll("#safetyNav [data-tab]")].filter(b => !b.dataset.feature || companyHas(b.dataset.feature));
   (open.find(b => b.dataset.tab === (tab || safetyTab)) || open[0]).click();
   window.scrollTo(0, 0);
@@ -368,7 +368,8 @@ const VIEWS = {
   forklift: () => (!companyHas("forklift_certification")
     ? hero("Forklift Center", "Today's forklift inspections, at your location and every other.", true) + fiSectionHtml()
     : hero("Forklift Center",
-         `Today's forklift inspections, your operator card, ${fkRoute().startsIt} that starts it, and the driving test.`,
+         dtAccess === "none" ? `Today's forklift inspections, your operator card, and ${fkRoute().startsIt} that starts it.`
+           : `Today's forklift inspections, your operator card, ${fkRoute().startsIt} that starts it, and the driving test.`,
          true)
     + forkliftCourseCard()
     + certificationCard()
@@ -376,8 +377,9 @@ const VIEWS = {
         sub: pendingTests().length ? "A test only counts once you approve it." : "Nothing waiting.", view: "approvals",
         tint: "amber", icon: "safety" }) : "")
       // The report is a location admin's or an owner's (0095); anyone else
-      // would only find themselves, and their card is above.
-      + FORKLIFT_LINKS.filter(l => !l.adminOnly || isAdmin()).map(linkCard).join(""))
+      // would only find themselves, and their card is above. The driving test
+      // is for whoever can give one (0191): everyone, unless some are chosen.
+      + FORKLIFT_LINKS.filter(l => (!l.adminOnly || isAdmin()) && (!l.testersOnly || canGiveTest())).map(linkCard).join(""))
     // The daily inspections, as the Crane Center's (0171).
     + fiSectionHtml())
     // Last, and for everyone on a forklift: what a load farther out on the
@@ -676,7 +678,7 @@ document.querySelectorAll(".tabs button[data-tab]").forEach(btn => {
     document.querySelectorAll(".tabs button[data-tab]").forEach(b =>
       b.classList.toggle("active", b === btn));
     ["certs", "plans", "people", "support", "payroll", "tools",
-      "directory", "logins", "reminders", "fleetcheck", "vehiclemap", "events", "fitness", "trivia", "org", "inspections", "programs", "courses", "articles", "skillsadmin", "sds", "news", "handbook", "agco", "mock", "safetydesk", "safetyreportform", "safetyreports", "safetyoverview", "fkwaiting", "trainingoverview", "agcocatalog", "rpagco", "rpclass", "rpytd", "rpout", "oltadmin", "locationoverview", "locationcerts", "locationprograms", "manuals", "cranequals", "fkrequired", "crrequired", "craneinspection", "forkliftinspection", "drivingtest", "givecredit", "coursecredits", "classschedule", "trainingsettings", "epa609", "grades", "company", "features", "peoplelist", "jobs", "locationslips", "onboarding", "locationonboarding"].forEach(name =>
+      "directory", "logins", "reminders", "fleetcheck", "vehiclemap", "events", "fitness", "trivia", "org", "inspections", "programs", "courses", "articles", "skillsadmin", "sds", "news", "handbook", "agco", "mock", "safetydesk", "safetyreportform", "safetyreports", "safetyoverview", "fkwaiting", "trainingoverview", "agcocatalog", "rpagco", "rpclass", "rpytd", "rpout", "oltadmin", "locationoverview", "locationcerts", "locationprograms", "manuals", "cranequals", "fkrequired", "crrequired", "craneinspection", "forkliftinspection", "drivingtest", "drivingtesters", "givecredit", "coursecredits", "classschedule", "trainingsettings", "epa609", "grades", "company", "features", "peoplelist", "jobs", "locationslips", "onboarding", "locationonboarding"].forEach(name =>
       $("tab-" + name).classList.toggle("hidden", name !== btn.dataset.tab));
     $("adminTitle").textContent = btn.dataset.title || btn.querySelector("span").textContent.trim();
     if (btn.closest("#safetyNav")) safetyTab = btn.dataset.tab;

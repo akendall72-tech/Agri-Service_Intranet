@@ -23,7 +23,7 @@
       <p>What the app does, how each screen works, on the phone and on the web page at
   agri-barn.com, who can do what, and how people get in. Written for everyone who uses it, from a
   technician's first sign-in to the owners who run it for their company.</p>
-      <p class="updated">Updated December 17, 2026</p>
+      <p class="updated">Updated December 18, 2026</p>
     </div>
     <nav class="card toc" aria-label="On this page">
       <h2>On this page</h2>
@@ -69,7 +69,7 @@
       <dd>Has the <strong>Safety dashboard</strong>: approves and publishes Safety Reports and is the only one
         who sees who sent them, writes the Safety Report form and each month's Safety Brief, keeps the
         required forklift and crane operator lists, the daily crane and forklift inspection checklists, the forklift
-        driving test's questions, the forklift certification import and the Safety Data Sheets. Gets every Safety Report the moment it's sent.</dd>
+        driving test's questions and who can give it, the forklift certification import and the Safety Data Sheets. Gets every Safety Report the moment it's sent.</dd>
     </dl>
   </div>
   <p>Only an owner can hold a designation; an owner made an admin or an employee loses theirs at once.
@@ -105,7 +105,7 @@
         <tr><td>Register for a class</td><td class="yes">Themselves, on an open class</td><td class="yes">Their locations' people</td><td class="yes">Anyone (Training Manager: any class)</td></tr>
         <tr><td>Grade a class, give credit</td><td class="no">No</td><td class="no">No</td><td class="yes">Training Manager</td></tr>
         <tr><td>Sign off Skills</td><td class="no">No</td><td class="yes">Their locations' technicians</td><td class="yes">Anyone</td></tr>
-        <tr><td>Record a forklift driving test</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+        <tr><td>Record a forklift driving test</td><td class="yes">Yes, or only the chosen testers</td><td class="yes">Yes, or only the chosen testers</td><td class="yes">Yes, or only the chosen testers</td></tr>
         <tr><td>Approve a driving test</td><td class="no">No</td><td class="no">No</td><td class="yes">Training Manager</td></tr>
         <tr><td>See forklift cards and crane qualifications</td><td class="yes">Their own</td><td class="yes">Their locations'</td><td class="yes">Everyone</td></tr>
         <tr><td>Remove a certification</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
@@ -860,9 +860,10 @@
       admins</strong> (on the Certification Report) and <strong>the owners</strong>. Whoever records a driving
       test sees that test, and the Training Manager sees each one to approve it. A removal's reason is seen by
       you and the owners.</p>
-    <p>One thing is wider on purpose: anyone can be the evaluator, so the driving test's list of who is due a
-      test, with their name, work email and the last day, is open to everyone signed in. Being on it says
-      only that you've done the course or class and haven't been tested yet.</p>
+    <p>One thing is wider on purpose: the driving test's list of who is due a test, with their name, work email
+      and the last day, is open to whoever can give one, and to admins and owners. That's everyone signed in,
+      until your Safety Manager chooses who gives them. Being on it says only that you've done the course or
+      class and haven't been tested yet.</p>
   </div>
 
   <h3 id="forklift-inspections">Daily forklift inspections</h3>
@@ -929,7 +930,11 @@
   </ul>
 
   <h3>Forklift driving test</h3>
-  <p>Anyone can carry out the evaluation, though it's usually the location admin.</p>
+  <p>Anyone can carry out the evaluation, though it's usually the location admin, unless your Safety Manager has
+    chosen who does (the Safety dashboard's <em>Driving Testers</em> tab): whoever is forklift certified today, people
+    picked by name, or both. Then only they have <strong>Forklift Driving Test</strong> in their Forklift Center, in the
+    app and on the web page, and the database refuses a test from anyone else, owners included. If you need a test,
+    ask your location admin to set it up.</p>
   <ol class="steps">
     <li>Read the <strong>Evaluator Responsibilities</strong> and tick to accept them. They
       set out what OSHA 29 CFR 1910.178(l) asks of whoever evaluates a forklift operator:
@@ -965,7 +970,7 @@
     It checks the day too: a test can't be dated in the future, before they passed the course, or more than 30 days
     back, and the card always runs three years from the day of the test, whatever the phone or page says. Once
     recorded, a test's day, truck classes and result don't change.
-    On the web page it's the same form, in the Forklift Center under <strong>Forklift Driving Test</strong>, for anyone.</p>
+    On the web page it's the same form, in the Forklift Center under <strong>Forklift Driving Test</strong>.</p>
   <p>The questions are the Safety Manager's, kept on the Safety dashboard's <em>Driving Test</em> tab: each
     under a part of the test, with what to look for, for some classes of truck or all of them. A pallet jack
     (Class III) isn't asked about the seat belt, and only a telehandler (Class VII) is asked about the boom.
@@ -2648,7 +2653,7 @@
         <tr><td>Groups &amp; Locations</td><td>Add, rename, reorder, switch off or delete groups and locations, and set each location's time zone. Switching one off takes it out of the pick lists but leaves everything already recorded against it. A location that people, lift plans or events belong to can't be deleted. <b>Other names</b> are the other names an upload or Microsoft 365 uses for a location: a person's location there finds its location here by the location's name, its id (made from the name it was first given) or any of these. Renaming a location adds its old name by itself. Each location says how many on All employees it covers, and a location name nothing answers to is named at the top, to be added</td></tr>
         <tr><td>People list</td><td>The first page under <b>People</b>, in the Cab look, with tiles for who's here, who has no account yet, who was added by hand and who's left. Under the list, the <b>All employees upload</b> (it used to be on the Training dashboard): your HR system's export of everyone, which brings the People list and Training Status's people up to date; it says what it's for and when to use it, shows what a file would change, and changes nothing until <b>Publish</b>. Everyone who works here, how it's kept up to date (the All employees upload, Microsoft 365, or by hand), join slips and password slips, and whether leavers' accounts are switched off by themselves. Everything about it is in <a href="#people">Bringing people in</a></td></tr>
         <tr><td>Company</td><td>The company's name, as everyone sees it across the app and the web page, and its legal name, printed at the foot of PDFs and in the forklift evaluation's wording. The app's two logos: one in colour for its sign-in screens, and one drawn in white on its red headers and certificates, each a PNG of up to 1 MB, best with a clear background; without one, the app shows the company's name in type. <b>Home photo</b>: a JPEG or PNG of up to 3 MB behind the home page, in the app and on the web page; without one, Agri-Barn's evening sky. No company's logos or photos are built into the app. The app picks up a change the next time its home page opens, and its sign-in screen shows the last company signed in on that phone (Agri-Barn on a phone that's never known one). <b>IT tickets</b>: the address the Support Center's <em>Submit an IT Ticket</em> emails; empty hides the card. <b>Fiscal year</b>: the month it starts, for programs tracked over the fiscal year (January is the calendar year). The Training Center's mission is on the Training dashboard's Training Articles. <b>Microsoft 365</b>: connecting it, and Microsoft sign-in on or off (see <a href="#people">Bringing people in</a>). <b>Motive</b>: connecting the company's Motive fleet account, or disconnecting it, which deletes every location from it (see <a href="#fleet">Fleet Center</a>). <b>What Agri-Barn's platform did here</b>: everything the platform owner did in the company, each visit with why they came</td></tr>
-        <tr><td>Features</td><td>What the company uses, a switch for each, under the Center it's in. Every company has these until an owner switches one off: <b>Crane qualification</b> (the qualification card, who's qualified, Required Crane Operators and Crane Qualifications; lift plans and crane inspections stay), <b>Rigging calculators</b> (the Crane Center's Rigging Calculators), <b>Forklift certification</b> (cards, the course and the driving test, Driving Tests to Approve, the Certification Report, and the Safety dashboard's Forklift Certifications, Driving Tests Due, Required Forklift Operators and Driving Test; the daily forklift inspections stay), <b>Safety Desk</b> (the monthly Safety Brief and its reminder), <b>Safety Reports</b> (sending and reading them, and their reminder), <b>Support requests</b> and <b>Special tools</b> in the Support Center, and Social's <b>Communities</b>, <b>Fitness Challenge</b> and <b>Trivia</b>. Switched off, it comes off the app and the web page for everyone at the company: its cards, pages, dashboard tabs, counts, reminders and messages, and it isn't offered to a new Custom Program. Every Center stays, and nothing is deleted: switch it back on and it's all there. <b>Extras</b> are off until switched on: <b>AGCO dealer</b> and the <b>Apparel tab</b>. Phones pick up a change the next time the app's home page opens</td></tr>
+        <tr><td>Features</td><td>What the company uses, a switch for each, under the Center it's in. Every company has these until an owner switches one off: <b>Crane qualification</b> (the qualification card, who's qualified, Required Crane Operators and Crane Qualifications; lift plans and crane inspections stay), <b>Rigging calculators</b> (the Crane Center's Rigging Calculators), <b>Forklift certification</b> (cards, the course and the driving test, Driving Tests to Approve, the Certification Report, and the Safety dashboard's Forklift Certifications, Driving Tests Due, Required Forklift Operators, Driving Test and Driving Testers; the daily forklift inspections stay), <b>Safety Desk</b> (the monthly Safety Brief and its reminder), <b>Safety Reports</b> (sending and reading them, and their reminder), <b>Support requests</b> and <b>Special tools</b> in the Support Center, and Social's <b>Communities</b>, <b>Fitness Challenge</b> and <b>Trivia</b>. Switched off, it comes off the app and the web page for everyone at the company: its cards, pages, dashboard tabs, counts, reminders and messages, and it isn't offered to a new Custom Program. Every Center stays, and nothing is deleted: switch it back on and it's all there. <b>Extras</b> are off until switched on: <b>AGCO dealer</b> and the <b>Apparel tab</b>. Phones pick up a change the next time the app's home page opens</td></tr>
       </tbody>
     </table>
   </div>
@@ -2802,6 +2807,7 @@
         <tr><td>Crane Qualifications</td><td>Everyone on All employees and where they stand on the Crane &amp; Rigging Qualification: qualified, expiring in the next 60 days, expired, removed, or not taken, with the date they completed it, when it runs out, and whether they're on the required list. Counts across the top. Click any column to sort by it, again to reverse it; search by name, location or job; narrow it to one location, or tick <b>Technicians</b>, <b>Parts</b> or <b>Sales</b> (the count across the top of who hasn't taken it follows what's ticked, technicians when nothing is); and pick a status (<b>Has taken it</b> to start, or <b>Required, not qualified</b>, <b>Not taken</b>, <b>Everyone</b> and so on). Each person's location is the one their location on the People list answers to, with that name beside it when it differs. <b>Remove</b> and <b>Restore</b> are the Crane Center's. <b>Download spreadsheet</b> saves what's showing as a CSV</td></tr>
         <tr><td>Forklift Inspection</td><td>The daily forklift inspection: add, reword, reorder, hide or delete items, each with how to check it shown under it, and tick the classes of forklift it's for (I to VII; none ticked for all), with how many items each class is asked. Each is answered OK or Problem, and a Problem tags the forklift out of service. Rewording or deleting one never changes an inspection already signed off</td></tr>
         <tr><td>Driving Test</td><td><b>Missed most</b> comes first: from every driving test recorded against the questions and not turned down, how many tests and how many passed, then each question with how often it was asked and not met, the most-missed at the top (the ten missed most; <b>Show every question</b> for the rest). Pick a location (where the person tested works) and the last 12 months or every test. Below it, the forklift driving test's questions: add, reword, reorder, hide or delete them, each under a part of the test (Before driving, Controls, Traveling…; type a new one to start a part), with what to look for shown under it, and tick the classes of truck it's for (I to VII; none ticked for all), with how many questions each class is asked. Whoever gives the test marks each Met or Not met, and a test is passed only with every one met. Rewording or deleting one never changes a test already recorded</td></tr>
+        <tr><td>Driving Testers</td><td>Who can give a forklift driving test. With nothing chosen, anyone who signs in can. <b>Only the Safety Manager</b> changes it. Tick <b>Anyone who's forklift certified</b> and it's whoever holds a card that's good today, kept up by itself: someone new counts once their card is approved, and someone whose card runs out or is removed stops until they have a good one. <b>Add someone by name</b> picks anyone with an account, certified or not. Use either or both: either is enough. The line at the top says how many people can give a test right now, and warns in red when nobody can (the box ticked while nobody is certified yet, say). The list below shows each one with their location and whether they're certified; <b>Remove</b> takes off someone added by name, and <em>By card</em> marks someone there because of their card. Everyone else loses Forklift Driving Test from their Forklift Center, owners included, and a test from them isn't saved. Taking off the last one opens it to anyone again, and it says so first. Someone whose account is switched off or deleted stays on the list, so it never opens by accident</td></tr>
         <tr><td>Crane Inspection</td><td>The daily crane inspection: add, reword, reorder, hide or delete items, each with how to check it shown under it, and tick the kinds of crane it's for (bridge, service truck; none ticked for both). Each is answered OK or Problem, and a Problem tags the crane out of service. Keep it short: it's done every day. Rewording or deleting one never changes an inspection already signed off</td></tr>
         <tr><td>Safety Data Sheets</td><td>Drop in any number of SDS PDFs at once, check the product names, and upload. A name already in the library replaces that sheet, so new revisions go in the same way. Rename, open, replace or delete sheets in the library</td></tr>
       </tbody>
