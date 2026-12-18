@@ -4584,6 +4584,71 @@ button.cab-goto:hover { background: none; color: #fff; }
 .ytd-took span { display: inline-block; margin: 0 12px 3px 0; }
 .ytd-took small, .cab-admin .lc-table .ytd-took small { display: inline; margin: 0; color: var(--cab-detail); white-space: nowrap; }
 .ytd-warn { margin: 12px 0 0; color: var(--lit-amber); }
+/* On-boarding (onboarding.js, 0190): a person's progress as a bar, and their
+   checklist with a tick box per item, on the Location Dashboard, Admin and HR. */
+.ob-rows, .ob-cards { display: grid; gap: 8px; }
+.ob-row { display: grid; grid-template-columns: minmax(140px, 240px) minmax(80px, 1fr) 180px; align-items: center; gap: 16px; width: 100%;
+  margin: 0; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04);
+  color: #fff; font: inherit; text-align: left; box-shadow: none; cursor: pointer; }
+.ob-row:hover { background: rgba(255,255,255,.08); }
+.ob-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ob-who b { display: block; color: #fff; font-size: 15px; }
+.ob-who small { color: var(--cab-detail); font: 500 11.5px var(--font-mono); letter-spacing: .03em; }
+.ob-bar { display: block; height: 10px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,.08); }
+.ob-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+.ob-count { min-width: 0; text-align: right; }
+.ob-count b { color: #fff; font: 700 21px var(--font-cab); }
+.ob-count b small { color: var(--cab-sub); font-size: 13px; }
+.ob-count > small { display: block; overflow: hidden; color: var(--cab-detail); font: 500 11px var(--font-mono);
+  white-space: nowrap; text-overflow: ellipsis; }
+.ob-card { border-radius: 12px; border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.14); }
+.ob-card .ob-row { border: 0; background: transparent; }
+.ob-card .ob-row:hover { background: rgba(255,255,255,.05); }
+.ob-card.open .ob-row { border-bottom: 1px solid rgba(255,255,255,.08); border-radius: 12px 12px 0 0; }
+.ob-body { padding: 4px 14px 12px; }
+.ob-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.ob-item { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 11px 2px; border-top: 1px solid rgba(255,255,255,.07); }
+.ob-item:first-child { border-top: 0; }
+.ob-tick { display: grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border-radius: 8px;
+  border: 2px solid rgba(255,255,255,.35); background: transparent; color: #0F2A12; box-shadow: none; }
+button.ob-tick { cursor: pointer; }
+button.ob-tick:hover { border-color: var(--lit-green); background: color-mix(in srgb, var(--lit-green) 12%, transparent); }
+.ob-tick.on, button.ob-tick.on:hover { border-color: var(--lit-green); background: var(--lit-green); }
+.ob-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; }
+.ob-line b { color: #fff; font-size: 15px; }
+.ob-due { color: var(--cab-detail); font: 500 11.5px var(--font-mono); letter-spacing: .03em; }
+.ob-late .ob-due { color: var(--lit-red); }
+.ob-today .ob-due { color: var(--lit-amber); }
+.ob-done .ob-due { color: var(--lit-green); }
+.ob-done .ob-line b { color: var(--cab-sub); }
+.ob-what p { margin: 4px 0 0; color: var(--cab-sub); font-size: 14px; white-space: pre-line; }
+.ob-contact { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; color: var(--cab-sub); font-size: 13px; }
+.ob-contact svg { flex: none; margin-top: 2px; }
+.ob-contact b { color: #fff; }
+.ob-tracks small { margin-left: 4px; opacity: .7; }
+.cab-admin .ob-items td:first-child { width: 20px; min-width: 0; }
+.cab-admin .ob-items td:nth-child(2) { min-width: 180px; }
+.cab-admin .ob-people td:first-child { min-width: 150px; }
+.cab-admin .ob-items td.when { min-width: 0; }
+.cab-admin .ob-items .pl-do .cab-actions { display: inline-flex; min-width: 0; }
+.cab-admin .ob-items .pl-do .cab-actions button { width: auto; }
+.ob-items .ob-tel { white-space: nowrap; }
+.ob-show-retired { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 8px; }
+.ob-progress { display: grid; gap: 4px; min-width: 140px; }
+.ob-progress small { color: var(--cab-detail); }
+.cab-admin .ob-warn { color: var(--lit-amber); }
+.cab-admin input.ob-start { width: auto; margin: 0; padding: 6px 8px; }
+.ob-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cab-admin .ob-add select { flex: 1 1 280px; max-width: 440px; margin: 0; }
+.cab-admin .ob-add input[type=date] { flex: 0 0 auto; width: auto; margin: 0; }
+.ob-add label { margin: 0; }
+.ob-mine-bar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin: 6px 0 10px; }
+.ob-mine-bar b { color: #fff; font-size: 14px; }
+@container (max-width: 640px) {
+  .ob-row { grid-template-columns: 1fr auto; gap: 8px 12px; }
+  .ob-row .ob-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+
 /* Year-End Outlook: each job's average as a bar, completed then registered. */
 .out-rows { display: grid; gap: 14px; }
 .out-row { display: grid; grid-template-columns: minmax(130px, 200px) 1fr auto; align-items: center; gap: 16px; }

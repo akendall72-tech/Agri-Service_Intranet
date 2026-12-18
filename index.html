@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Which version this is. publish.sh stamps the date and commit here, and
      into version.json beside the page; "dev" is a copy that wasn't published. -->
-<meta name="app-version" content="2026-12-16.c5a4aff">
+<meta name="app-version" content="2026-12-17.8e3ba08">
 <!-- Where this page may load things from and send things to. GitHub Pages
      can't send security headers, so it's here. Scripts come only from this
      site and the two script CDNs (each pinned with an integrity hash), and
@@ -34,7 +34,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=9b779a3eaa">
+<link rel="stylesheet" href="css/app.css?v=89c4e7a4f1">
 </head>
 <body>
 
@@ -97,6 +97,7 @@
       <button data-tab="peoplelist" data-title="People list" class="active"><i data-icon="people"></i><span>People list</span></button>
       <button data-tab="people" data-title="Accounts"><i data-icon="key"></i><span>Accounts</span></button>
       <button data-tab="jobs" data-title="Jobs"><i data-icon="briefcase"></i><span>Jobs</span></button>
+      <button data-tab="onboarding" data-title="On-boarding"><i data-icon="userPlus"></i><span>On-boarding</span></button>
 
       <div class="nav-group">Records</div>
       <button data-tab="inspections"><i data-icon="inspection"></i><span>Inspections</span></button>
@@ -205,6 +206,7 @@
       <button data-tab="locationoverview" data-title="Location Dashboard"><i data-icon="building"></i><span>Overview</span></button>
       <button data-tab="locationcerts" data-title="Location Dashboard"><i data-icon="safety"></i><span>Certifications</span></button>
       <button data-tab="locationprograms" data-title="Location Dashboard"><i data-icon="trophy"></i><span>Programs</span></button>
+      <button data-tab="locationonboarding" data-title="Location Dashboard"><i data-icon="userPlus"></i><span>On-boarding</span></button>
       <button data-tab="locationslips" data-title="Location Dashboard"><i data-icon="key"></i><span>Join slips</span></button>
       <div id="locationPicks"></div>
     </nav>
@@ -895,6 +897,8 @@
     <section id="tab-programs" class="hidden"><div id="programsAdmin"></div></section>
     <!-- The Location Dashboard's Programs: each program at one location, drawn by programs.js -->
     <section id="tab-locationprograms" class="hidden"><div id="locationProgramsBox"></div></section>
+    <!-- The Location Dashboard's On-boarding (0190): drawn by renderLocationOnboarding (onboarding.js) -->
+    <section id="tab-locationonboarding" class="hidden"><div id="lxOnboarding"></div></section>
 
     <!-- Employee handbook -->
     <!-- The Location Dashboard's Join slips (0141): drawn by renderLocationSlips -->
@@ -940,6 +944,9 @@
     <section id="tab-jobs" class="hidden">
       <div id="jobsAdmin"></div>
     </section>
+
+    <!-- On-boarding (0190): drawn by renderOnboardingAdmin (onboarding.js) -->
+    <section id="tab-onboarding" class="hidden"><div id="onboardingAdmin"></div></section>
 
     <!-- Company (0133): drawn by renderCompanyAdmin -->
     <section id="tab-company" class="hidden">
@@ -1204,9 +1211,9 @@
      only names from an earlier file; boot.js starts the page and stays last.
      js/core.js has the rest. publish.sh adds ?v= to each, so a changed file is
      fetched fresh and an unchanged one comes from the browser's cache. -->
-<script src="js/core.js?v=a5abb24006"></script>
-<script src="js/shell.js?v=b61cc297f6"></script>
-<script src="js/location-dashboard.js?v=2b06c1828e"></script>
+<script src="js/core.js?v=d0eef270ca"></script>
+<script src="js/shell.js?v=c9a558f20a"></script>
+<script src="js/location-dashboard.js?v=84289f2c40"></script>
 <script src="js/location-certifications.js?v=b0afb56711"></script>
 <script src="js/my-certifications.js?v=f85a6b04cd"></script>
 <script src="js/operator-manuals.js?v=00476ca3e2"></script>
@@ -1239,7 +1246,7 @@
 <script src="js/groups-and-locations.js?v=c4e07136d1"></script>
 <script src="js/open-seat-report.js?v=41c156fae8"></script>
 <script src="js/inspections.js?v=74d2fab564"></script>
-<script src="js/hr.js?v=6d0fff6efb"></script>
+<script src="js/hr.js?v=dc4930062d"></script>
 <script src="js/personal-inventory.js?v=e24b5aa871"></script>
   <script src="js/account.js?v=c96f64eb2a"></script>
 <script src="js/course-catalog.js?v=3bae83a4ca"></script>
@@ -1267,6 +1274,7 @@
 <script src="js/usage-agreement.js?v=b505fabe34"></script>
 <script src="js/programs.js?v=db22c98953"></script>
 <script src="js/features.js?v=c8b107a919"></script>
+<script src="js/onboarding.js?v=7116d3c170"></script>
 <script src="js/boot.js?v=a6a254fead"></script>
 </body>
 </html>

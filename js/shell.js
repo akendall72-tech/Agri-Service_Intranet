@@ -208,7 +208,7 @@ function showView(name) {
   const host = $("view");
   host.classList.remove("hidden");
   setMode("app", ["openseat", "myclasses", "catalog", "olt", "article", "skills", "trainingstatus", "coursereport", "agcomap"].includes(name) ? "training"
-    : name === "newspost" ? "news" : ["payroll", "inventory", "mycerts"].includes(name) ? "hr" : FORKLIFT_PAGES.includes(name) ? "forklift" : name === "inspform" ? "inspection"
+    : name === "newspost" ? "news" : ["payroll", "inventory", "mycerts", "myonboarding"].includes(name) ? "hr" : FORKLIFT_PAGES.includes(name) ? "forklift" : name === "inspform" ? "inspection"
     : CRANE_PAGES.includes(name) ? "rigging" : FLEET_PAGES.includes(name) ? "fleet" : SUPPORT_PAGES.includes(name) ? "support" : SOCIAL_PAGES.includes(name) ? "social" : SAFETY_PAGES.includes(name) ? "safety" : name);
   if (name !== "safetybrief" && briefTimer) { clearInterval(briefTimer); briefTimer = null; }
   document.body.dataset.page = "view";
@@ -224,7 +224,7 @@ function showView(name) {
   }
   host.innerHTML = `<nav class="crumbs"><button data-home>Home</button><span>/</span>
     ${name === "newspost" ? `<button data-view="news">News</button><span>/</span>` : ""}
-    ${["payroll", "inventory", "mycerts"].includes(name) ? `<button data-view="hr">HR</button><span>/</span>` : ""}
+    ${["payroll", "inventory", "mycerts", "myonboarding"].includes(name) ? `<button data-view="hr">HR</button><span>/</span>` : ""}
     ${FORKLIFT_PAGES.includes(name) ? `<button data-view="forklift">Forklift Center</button><span>/</span>` : ""}
     ${name === "inspform" ? `<button data-view="inspection">Inspection Center</button><span>/</span>` : ""}
     ${CRANE_PAGES.includes(name) ? `<button data-view="rigging">Crane Center</button><span>/</span>` : ""}
@@ -278,7 +278,7 @@ function showAdmin() {
     renderNewsAdmin, renderTsImport, renderTsLive, renderHandbook, renderAgcoImport, renderAgcoLive,
     renderAgcoTechs, renderAgcoRules, renderAgcoAdded, renderAgcoBales, renderMockSchedule, renderSafetyAdmin,
     renderSafetyReportAdmin, renderSafetyReportsAdmin, renderFitnessAdmin, renderTriviaAdmin, renderFleetCheckAdmin,
-    renderVehicleMapAdmin, renderManualsAdmin, renderCompanyAdmin, renderFeaturesAdmin, renderPeopleList, renderJobs, renderProgramsAdmin);
+    renderVehicleMapAdmin, renderManualsAdmin, renderCompanyAdmin, renderFeaturesAdmin, renderPeopleList, renderJobs, renderProgramsAdmin, renderOnboardingAdmin);
   const open = [...document.querySelectorAll("#adminNav [data-tab]")].filter(b => !b.dataset.feature || companyHas(b.dataset.feature));
   (open.find(b => b.dataset.tab === adminTab) || open[0]).click();
   window.scrollTo(0, 0);
@@ -435,6 +435,7 @@ const VIEWS = {
   payroll: () => payrollView(),
   inventory: () => inventoryView(),
   mycerts: () => myCertsView(),
+  myonboarding: () => myOnboardingView(),
   directory: () => directoryView(),
   news: () => newsView(),
   newspost: () => newsPostView(),
@@ -483,6 +484,7 @@ const pageTitle = (id) => (FEATURES.find(f => f.id === id) || COMPANY_PAGES.find
        agcomap: { title: "AGCO Development Map" },
        newspost: { title: (newsPosts.find(p => p.id === openNewsId) || {}).title || "News" },
        hr: { title: "HR" }, payroll: { title: "Payroll Calendar" }, mycerts: { title: "My Certifications" },
+       myonboarding: { title: "My On-boarding" },
        inventory: { title: invPerson && invPerson !== (me && me.id) ? invName(invPerson) : "Personal Inventory" },
        certreport: { title: "Certification Report" },
        evaltest: { title: "Forklift Driving Test" },
@@ -674,7 +676,7 @@ document.querySelectorAll(".tabs button[data-tab]").forEach(btn => {
     document.querySelectorAll(".tabs button[data-tab]").forEach(b =>
       b.classList.toggle("active", b === btn));
     ["certs", "plans", "people", "support", "payroll", "tools",
-      "directory", "logins", "reminders", "fleetcheck", "vehiclemap", "events", "fitness", "trivia", "org", "inspections", "programs", "courses", "articles", "skillsadmin", "sds", "news", "handbook", "agco", "mock", "safetydesk", "safetyreportform", "safetyreports", "safetyoverview", "fkwaiting", "trainingoverview", "agcocatalog", "rpagco", "rpclass", "rpytd", "rpout", "oltadmin", "locationoverview", "locationcerts", "locationprograms", "manuals", "cranequals", "fkrequired", "crrequired", "craneinspection", "forkliftinspection", "drivingtest", "givecredit", "coursecredits", "classschedule", "trainingsettings", "epa609", "grades", "company", "features", "peoplelist", "jobs", "locationslips"].forEach(name =>
+      "directory", "logins", "reminders", "fleetcheck", "vehiclemap", "events", "fitness", "trivia", "org", "inspections", "programs", "courses", "articles", "skillsadmin", "sds", "news", "handbook", "agco", "mock", "safetydesk", "safetyreportform", "safetyreports", "safetyoverview", "fkwaiting", "trainingoverview", "agcocatalog", "rpagco", "rpclass", "rpytd", "rpout", "oltadmin", "locationoverview", "locationcerts", "locationprograms", "manuals", "cranequals", "fkrequired", "crrequired", "craneinspection", "forkliftinspection", "drivingtest", "givecredit", "coursecredits", "classschedule", "trainingsettings", "epa609", "grades", "company", "features", "peoplelist", "jobs", "locationslips", "onboarding", "locationonboarding"].forEach(name =>
       $("tab-" + name).classList.toggle("hidden", name !== btn.dataset.tab));
     $("adminTitle").textContent = btn.dataset.title || btn.querySelector("span").textContent.trim();
     if (btn.closest("#safetyNav")) safetyTab = btn.dataset.tab;

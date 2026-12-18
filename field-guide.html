@@ -23,7 +23,7 @@
       <p>What the app does, how each screen works, on the phone and on the web page at
   agri-barn.com, who can do what, and how people get in. Written for everyone who uses it, from a
   technician's first sign-in to the owners who run it for their company.</p>
-      <p class="updated">Updated December 16, 2026</p>
+      <p class="updated">Updated December 17, 2026</p>
     </div>
     <nav class="card toc" aria-label="On this page">
       <h2>On this page</h2>
@@ -46,7 +46,7 @@
       <dt>Location admin</dt>
       <dd>Everything an employee can do, and looks after the people at their location: approves their
         lift plans, sees and corrects their inspections, signs off their Skills, sees their training
-        and certifications, checks special tools in and out, registers them for classes, gives them
+        and certifications, ticks off their on-boarding, checks special tools in and out, registers them for classes, gives them
         join slips and password slips, and has the <strong>Location Dashboard</strong>. An admin can
         also cover another location (see <a href="#people">Bringing people in</a>).</dd>
       <dt>Owner</dt>
@@ -2027,7 +2027,31 @@
 
 <section class="card" id="hr">
   <h2>HR</h2>
-  <p>The second tab: your pay, time off, who to ask, the handbook, and your own tools.</p>
+  <p>The second tab: your on-boarding, your pay, time off, who to ask, the handbook, and your own tools.</p>
+
+  <h3 id="onboarding">On-boarding</h3>
+  <p>A checklist for someone new: what to get done in their first days and weeks, when each item is due and
+    who to ask. Owners make the checklists, called <strong>tracks</strong> (Technicians, say, or Parts), on the
+    web page, <a href="#admin">Admin → People → On-boarding</a>, and add people from the People list with their
+    start date. Each item has a title, a description, <em>within so many days of starting</em> (0 is their first
+    day) and a contact from the People list, shown with their job, email and a phone number if one was typed.</p>
+  <ul class="plain">
+    <li><strong>Your own</strong> — while you're on a track, <strong>My On-boarding</strong> is the first card under
+      HR, in the app and on the web page: how far through you are, what's next, and every item with when it's
+      due and who to ask (tap their email or phone). It's read only: your location's admin ticks items off as
+      they're done. You're told in the app when you're added.</li>
+    <li><strong>Ticking items off</strong> — your location's admins (an admin covering another location too) and
+      the owners tick them, in the app under HR, <strong>On-boarding</strong>, which lists everyone at the
+      locations you look after, or from the Location Dashboard. Every tick asks <em>Mark it done?</em> first, so a
+      stray tap never ticks one, and shows the day and who ticked it; a tick can be taken back, which asks too.
+      Nobody ticks their own.</li>
+    <li><strong>Due and overdue</strong> — an item's day is their start date plus its days. Past it and still
+      open, it's overdue: red on the checklist, on the person's bar and on the Location Dashboard's To do.</li>
+    <li><strong>Notifications</strong> — the person, when they're added. Their location's admins (an owner based
+      there too, and any admin covering it), each morning on the day an item is due, and again the next morning if
+      it's still open, one notification a person a day. Each phone can switch them off in Settings,
+      <em>On-boarding</em>.</li>
+  </ul>
 
   <h3>Payroll Calendar</h3>
   <p>The top card answers the only question most people open this for: how
@@ -2101,8 +2125,8 @@
     box (or <b>Choose a PDF</b>), up to 40 MB; it goes up straight away and replaces the one people read.
     Below it, the title and the line under it that the card in HR shows, with a preview of the card
     beside them; <b>Save the wording</b> changes those without touching the PDF.</p>
-  <p>On the web page, HR has the payroll calendar, the handbook, My Certifications and Personal
-    Inventory, and Who Does What has its own place in the sidebar.</p>
+  <p>On the web page, HR has My On-boarding (while you're on one), the payroll calendar, the handbook,
+    My Certifications and Personal Inventory, and Who Does What has its own place in the sidebar.</p>
 
   <h3>Personal Inventory</h3>
   <p>A list of the tools and equipment that are yours, on your truck or in the shop, and what
@@ -2606,6 +2630,7 @@
         <tr><td>Programs</td><td>Under <b>Records</b>, after Inspections: anything the company is working toward, against a goal, each with its own dashboard. <b>New program</b> makes one from six choices; <b>Open</b> its dashboard, <b>Edit</b> it, <b>Archive</b> it when it's done. See <a href="#programs">Programs</a></td></tr>
         <tr><td>Accounts</td><td>Under <b>People</b>, with the People list. Every account with its sign-in email, role, location, groups and designations, in the Cab look: tiles across the top count everyone, owners, location admins, employees, anyone with no location and anyone switched off, and each one filters the list under it. Change someone's role, type their name, or pick their location — for anyone who never got the app's first-sign-in screen. Deactivate someone who has left, and reactivate them. Never on your own role, and the last owner can't be demoted. Give owners a designation: Safety Manager or Training Manager. <b>Employee #</b> is what finds someone's training records: it fills itself in from the People list by work email; type it only for someone who signs in with a different email from the list's. No two accounts can share one, and nobody can change their own. <b>Also covers</b>, under an admin's location, makes them the admin of another location too — for when one loses its admin; × takes it away. See <a href="#people">Bringing people in</a></td></tr>
         <tr><td>Jobs</td><td>Under <b>People</b>, after Accounts: what each job title counts as, <b>Technician</b>, <b>Parts</b>, <b>Sales</b> or <b>Everyone else</b>. Every title on the People list and Training Status is listed with how many people have it. Technicians are who the dealer metric, Training Status, the Location Dashboard and the reports count, so every technician's title has to count as one, whatever its words: a dealer whose titles say "Service Tech" or "Mechanic" sets them here. A title nobody has set is guessed from its words (Technician, Parts, Sales) and shows under <b>Not set yet</b>; pick what it counts as and it's saved at once, everyone with that title is counted again with no new upload, and <b>Use the guess</b> puts it back. Each person on Training Status carries what their job counts as, so the reports' <b>Technicians</b>, <b>Parts</b> and <b>Sales</b> ticks, the Safety Manager's <b>Required by job</b> boxes and the In-Person Training and Year-End Outlook averages all read it, in the app as on the web page. Skills keeps its own list of who's in its program</td></tr>
+        <tr><td>On-boarding</td><td>Under <b>People</b>, after Jobs: the <a href="#onboarding">on-boarding</a> checklists. Tiles count the tracks, the people on-boarding, the items overdue and the people finished. Pick a track along the top, or <b>+ New track</b> to make one with a name and a line on what it's for (shown to the people on it). Its <b>Items</b> are listed in the order they're shown, with arrows to move one: <b>Add an item</b> or <b>Edit</b> one for its title, description, <em>Due within</em> so many days of starting (0 is the first day), a contact picked from the People list, and a phone number for them (the People list doesn't keep phones). The contact's name, job and email are copied from the People list and follow it when it changes; someone who has left is flagged so you can pick another. Deleting an item takes it off everyone's checklist with its ticks, and says how many first. <b>People on it</b> lists everyone on the track with their start date (change it there) and their progress; <b>Add someone from the People list</b> with their start date puts them on it and tells them in the app; <b>Take off</b> removes them and their ticks. Someone can be on more than one track. <b>Retire it</b> stops a track being offered and keeps everyone's checklist; <b>Bring it back</b> undoes that, and a track nobody is on can be deleted</td></tr>
         <tr><td>News</td><td>Share an article by pasting its link (the story fills itself in), or write a post with a picture; the story opens on its own beside a preview of its card. Stories are listed by month with Edit, Hide or Show, and Delete on each, and tiles to see what's showing, hidden or recent. The list, like the News page, starts with the last 12 months and every hidden story; <b>Show older stories</b> brings back the rest, and a story someone pinned stays on their page however old</td></tr>
         <tr><td>Fitness Challenge</td><td>This month at a glance, then the months as cards, each saying whether it's set up; pick one for its rules, from a catalog of 22, with their points and numbers, a title, a prize and an optional most points a day, beside how it reads on Social. A month left alone carries on with the last one's rules</td></tr>
         <tr><td>Trivia</td><td>One page: along the top, the games on now, the active questions, the categories and how many answers have been given (and how many right). The games, on now first, each with its dates, what it asks about, its round and prize, <b>Leaderboard</b> and <b>Edit</b>; the questions as a table you can narrow by category, active or hidden, and search, with how often each is answered right; and the categories, each in its colour. <b>New game</b>, <b>Add a question</b> and <b>Edit</b> open the form on its own (a game: its dates, categories, round length, clock, points and rules from a catalog of 10, draft until published; a question: its category, difficulty, a picture, the answers or true or false, and the why); <b>All of Trivia</b> goes back to where you were</td></tr>
@@ -2638,7 +2663,7 @@
       service (with what failed) and, on a weekday, any that haven't had today's inspection; required forklift
       operators who aren't certified and required crane operators who aren't qualified (first, in red, from the
       Safety Manager's lists), lift plans to
-      approve, inspections with the after-class part to finish, technicians without EPA 609, forklift cards
+      approve, inspections with the after-class part to finish, on-boarding items overdue, technicians without EPA 609, forklift cards
       and crane qualifications expired or running out in the next 60 days, DOT medical, welding, CPR and first aid
       cards expired or running out in the next 30 days, driving tests due, technicians
       within 8 hours of the 24 and not yet registered for classes that get them there (AGCO dealers), and vehicles overdue for service, needing new tires, or with equipment overdue.</li>
@@ -2668,6 +2693,11 @@
       something</b> to list just the gaps, and <b>Email all</b> to write to them in BCC. This month's gaps are on
       To do too. A Safety Report is shown only as a count: who sent one is otherwise kept from everyone but the
       Safety Manager, and what it says stays with them.</li>
+    <li><strong>On-boarding</strong> — while anyone at the location is on an <a href="#onboarding">on-boarding</a>
+      track: a bar for each person on the Overview, the overdue first, with what's next or how many are overdue
+      (anyone overdue is on To do too), and those finished for two weeks after. Click one, or <b>Checklists</b>, for
+      the <strong>On-boarding</strong> page in the sidebar: everyone in progress and finished, each opening their
+      checklist to tick items off (each tick asks first). The app has the same card, above Fleet.</li>
     <li><strong>Programs</strong> — its own page, in the sidebar after Certifications: every program at this
       location, each with the location's figure against the goal, and its dashboard with every figure the
       location's own. A location's admins type its numbers for a program kept by hand. See <a href="#programs">Programs</a>.</li>

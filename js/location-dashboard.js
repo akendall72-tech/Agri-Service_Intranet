@@ -43,7 +43,7 @@ function showLocation() {
   $("admin").classList.remove("hidden");
   setMode("location");
   document.body.dataset.page = "location";
-  safely(renderLocationOverview, renderLocationCerts, renderLocationSlips, renderLocationPrograms);
+  safely(renderLocationOverview, renderLocationCerts, renderLocationSlips, renderLocationPrograms, renderLocationOnboarding);
   document.querySelector('#locationNav [data-tab="locationoverview"]').click();
   window.scrollTo(0, 0);
 }
@@ -76,7 +76,7 @@ document.addEventListener("click", (event) => {
   if (!pick) return;
   lxLocation = pick.dataset.lxLocation;
   setMode("location");
-  safely(renderLocationOverview, renderLocationCerts, renderLocationSlips, renderLocationPrograms);
+  safely(renderLocationOverview, renderLocationCerts, renderLocationSlips, renderLocationPrograms, renderLocationOnboarding);
   $("adminTitle").textContent = `${lxName()} Dashboard`;
   window.scrollTo(0, 0);
 });
@@ -261,7 +261,9 @@ function lxFigures(loc) {
     thisMonth && needsBrief.length && { n: needsBrief.length, tone: "ember", text: `${needsBrief.length === 1 ? "person hasn't" : "people haven't"} passed this month's Safety Brief`,
       items: needsBrief.map(x => `${x.name} · ${x.brief === "failed" ? "not passed yet" : x.brief === "started" ? "started" : "not taken"}`) },
     thisMonth && needsReport.length && { n: needsReport.length, tone: "ember", text: `${needsReport.length === 1 ? "person hasn't" : "people haven't"} sent a Safety Report this month`,
-      items: needsReport.map(x => x.name) }
+      items: needsReport.map(x => x.name) },
+    // On-boarding items past their day (0190).
+    obTodo(loc)
   ].filter(Boolean);
 
   // Where this location lands with the plan: everyone met, plus everyone
@@ -369,6 +371,8 @@ function renderLocationOverview() {
           : `<p class="sx-empty">${internal ? `Nobody from ${esc(name)} is enrolled in an upcoming class on the latest Open Seat Report.`
             : "The Open Seat Report hasn't been published yet."}</p>`}
       </section>
+
+      ${obOverviewHtml(loc)}
 
       ${!has.desk && !has.reports ? "" : `<section class="sx-panel sx-full" style="${lit("ember")}">
         <header><h3>${has.desk && has.reports ? "Safety Brief &amp; Reports" : has.desk ? "Safety Brief" : "Safety Reports"}</h3><span>${esc(sxMonthName(sKey))}</span>
