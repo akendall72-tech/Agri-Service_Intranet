@@ -4591,13 +4591,14 @@ button.cab-goto:hover { background: none; color: #fff; }
 /* On-boarding (onboarding.js, 0190): a person's progress as a bar, and their
    checklist with a tick box per item, on the Location Dashboard, Admin and HR. */
 .ob-rows, .ob-cards { display: grid; gap: 8px; }
-.ob-row { display: grid; grid-template-columns: minmax(140px, 240px) minmax(80px, 1fr) 180px; align-items: center; gap: 16px; width: 100%;
+.ob-row { display: grid; grid-template-columns: minmax(140px, 300px) minmax(80px, 1fr) 180px; align-items: center; gap: 16px; width: 100%;
   margin: 0; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04);
   color: #fff; font: inherit; text-align: left; box-shadow: none; cursor: pointer; }
 .ob-row:hover { background: rgba(255,255,255,.08); }
 .ob-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ob-who b { display: block; color: #fff; font-size: 15px; }
-.ob-who small { color: var(--cab-detail); font: 500 11.5px var(--font-mono); letter-spacing: .03em; }
+.ob-who { min-width: 0; }
+.ob-who small { display: block; color: var(--cab-detail); font: 500 11.5px/1.5 var(--font-mono); letter-spacing: .02em; white-space: normal; }
 .ob-bar { display: block; height: 10px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,.08); }
 .ob-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
 .ob-count { min-width: 0; text-align: right; }
@@ -4648,6 +4649,7 @@ button.ob-tick:hover { border-color: var(--lit-green); background: color-mix(in 
 .ob-add label { margin: 0; }
 .ob-mine-bar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin: 6px 0 10px; }
 .ob-mine-bar b { color: #fff; font-size: 14px; }
+.ob-acts { margin-top: 10px; }
 @container (max-width: 640px) {
   .ob-row { grid-template-columns: 1fr auto; gap: 8px 12px; }
   .ob-row .ob-bar { grid-column: 1 / -1; grid-row: 2; }

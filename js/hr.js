@@ -41,7 +41,7 @@ function hrView() {
         sees it. Upload your payroll calendar on Admin → Payroll and it shows here for everyone.</p></div>` : "";
   return hero("HR", payroll.length ? "Your pay calendar, your certifications and the employee handbook."
     : "Your certifications, your inventory and the employee handbook.") + linkGrid(
-      // Your on-boarding (0190), first while you have one.
+      // On-boarding (0190), first, for everyone once the company has a track.
       obHrCard()
     + payrollCard
     + (handbook && handbookURL

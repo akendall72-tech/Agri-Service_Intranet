@@ -486,7 +486,7 @@ const pageTitle = (id) => (FEATURES.find(f => f.id === id) || COMPANY_PAGES.find
        agcomap: { title: "AGCO Development Map" },
        newspost: { title: (newsPosts.find(p => p.id === openNewsId) || {}).title || "News" },
        hr: { title: "HR" }, payroll: { title: "Payroll Calendar" }, mycerts: { title: "My Certifications" },
-       myonboarding: { title: "My On-boarding" },
+       myonboarding: { title: isOwner() || isLocationAdmin() ? "On-boarding" : "My On-boarding" },
        inventory: { title: invPerson && invPerson !== (me && me.id) ? invName(invPerson) : "Personal Inventory" },
        certreport: { title: "Certification Report" },
        evaltest: { title: "Forklift Driving Test" },
