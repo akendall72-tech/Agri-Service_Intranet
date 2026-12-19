@@ -9,7 +9,7 @@
 // from the database and only the Safety Manager changes them, on the admin page,
 // the way the inspection forms are edited. Where it happened starts at the location
 // of whoever's filling it in; their name, email and location are added by the
-// database. People pickers list everyone on the All Employees upload. A report
+// database. People pickers list everyone on the People list. A report
 // goes to the Safety Manager by push notification; they get the list, sorted
 // and filtered by any question, and each report as a PDF.
 
@@ -18,7 +18,7 @@ let srPicked = {}, srPhotos = {}, srSent = false, srNotice = "";
 let srSort = "sent", srAscending = false, srFilters = {}, srQuery = "", srStatus = null, openSafetyReportId = null;
 
 const SR_TYPES = [["text", "Short answer"], ["long_text", "Long answer"], ["date", "Date"], ["choice", "Pick one"],
-  ["yes_no", "Yes or no"], ["people", "People (from All Employees)"], ["location", "Location (starts at theirs)"], ["photos", "Photos"]];
+  ["yes_no", "Yes or no"], ["people", "People (from the People list)"], ["location", "Location (starts at theirs)"], ["photos", "Photos"]];
 
 const isSafetyManager = () => isOwner() && (!!visit || personDesignations.some(pd =>
   pd.person_id === me.id && pd.designation_id === "safety_manager"));
@@ -177,7 +177,7 @@ $("view").addEventListener("input", (event) => {
     && words.every(w => `${p.name} ${p.store || ""}`.toLowerCase().includes(w))).slice(0, 8) : [];
   box.innerHTML = matches.map(p => `<button type="button" class="srf-match" data-sr-pick="${esc(p.name)}" data-srf="${esc(id)}">
     <b>${esc(p.name)}</b><span>${esc(p.store || "")}</span></button>`).join("")
-    || (words.length ? `<p class="srf-help">${(srEmployees || []).length ? "Nobody by that name on All Employees." : "Loading the names…"}</p>` : "");
+    || (words.length ? `<p class="srf-help">${(srEmployees || []).length ? "Nobody by that name on the People list." : "Loading the names…"}</p>` : "");
 });
 
 $("view").addEventListener("change", async (event) => {
@@ -520,7 +520,7 @@ function renderSafetyReportAdmin() {
         app and on the web page. Changes are live as soon as they're saved. Past reports keep the questions they were answered with,
         so renaming, changing or deleting a question never alters an old report. <b>Showing: No</b> stops asking it and can be undone.
         Their name, email and location are added for them; a <b>Location</b> question starts at their own location, and a <b>People</b> question
-        picks from the All Employees upload.${srForm && srForm.updated_by_name ? ` Last saved by ${esc(srForm.updated_by_name)},
+        picks from the People list.${srForm && srForm.updated_by_name ? ` Last saved by ${esc(srForm.updated_by_name)},
         ${esc(new Date(srForm.updated_at).toLocaleDateString())}.` : ""}</p>
       ${fields.map((q, i) => `<div class="role" style="padding:14px 16px${q.active === false ? ";opacity:.6" : ""}" data-srquestion="${i}">
         <div class="fields">

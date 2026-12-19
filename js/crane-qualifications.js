@@ -1,6 +1,6 @@
 // Crane Qualifications, on the Safety dashboard
 //
-// Everyone on All employees and where they stand on the Crane & Rigging
+// Everyone on the People list and where they stand on the Crane & Rigging
 // Qualification: qualified (and until when), running out in the next 60 days,
 // expired, removed, or not taken. One table, every column sortable, with a
 // search, a location to narrow to, and a spreadsheet of what's showing. The
@@ -106,7 +106,7 @@ function renderCraneQuals() {
 
   box.innerHTML = `<div class="card cq">
     <h2>Crane qualifications</h2>
-    <p class="note" style="margin:0 0 12px">Everyone on All employees and where they stand on the Crane &amp; Rigging
+    <p class="note" style="margin:0 0 12px">Everyone on the People list and where they stand on the Crane &amp; Rigging
       Qualification: qualified means they've passed ${esc(craneCourse())}, graded in a class or given as credit${craneMonthsWords() || ", with no expiry"}.
       Which courses count, and for how long, is ticked in the Course Catalog. Click a column to sort by it, again to reverse.</p>
     <div class="cq-tally">
@@ -150,7 +150,7 @@ function renderCraneQuals() {
           : x.state === "removed" ? `<button type="button" class="ghost" data-crane="restore" data-key="${esc(x.r.person_key)}">Restore</button>`
           : `<button type="button" class="ghost" data-crane="remove" data-key="${esc(x.r.person_key)}">Remove</button>`}</td>` : ""}
       </tr>`).join("")}</tbody></table></div>`
-      : `<p class="note">${tsPeople.length ? "Nobody matches." : "All employees hasn't been uploaded yet."}</p>`}
+      : `<p class="note">${tsPeople.length ? "Nobody matches." : "Nobody's on the People list yet."}</p>`}
   </div>`;
 }
 

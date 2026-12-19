@@ -36,7 +36,7 @@ const rpPct = (n, d) => d ? Math.round(n / d * 1000) / 10 : 0;
 const rpPctText = (n, d) => `${rpPct(n, d)}%`;
 const rpByPlace = (a, b) => a.store.localeCompare(b.store) || a.last.localeCompare(b.last) || a.first.localeCompare(b.first);
 // "Field Support" last, as the rest of the page orders locations.
-const rpStoreOrder = (a, b) => (a === "Field Support") - (b === "Field Support") || a.localeCompare(b);
+const rpStoreOrder = (a, b) => tsStoreLast(a) - tsStoreLast(b) || a.localeCompare(b);
 const rpStamp = () => `Prepared ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}${
   profile && profile.full_name ? ` by ${profile.full_name}` : ""}`;
 
@@ -78,7 +78,7 @@ function renderRpAgco() {
   if (trainingStatusError) { host.innerHTML = `<div class="card"><p class="error">${esc(trainingStatusError)}</p></div>`; return; }
   const r = rpAgcoModel();
   if (!r.m.techs.length) {
-    host.innerHTML = `<div class="card"><p class="note" style="margin:0">No technicians yet. Upload All employees on
+    host.innerHTML = `<div class="card"><p class="note" style="margin:0">No technicians yet. Bring everyone in on
       Admin → People → People list, and this fills in.</p></div>`;
     return;
   }

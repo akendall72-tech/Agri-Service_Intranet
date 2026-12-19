@@ -83,9 +83,9 @@ function renderPeople() {
           held.includes(d) ? " checked" : ""}> ${esc(d.label)}</label>`).join("");
   };
 
-  // The UKG employee number, which finds their training records. Filled in from
-  // All employees by work email at each Training Status upload; an owner types
-  // it for someone who signs in with a different email.
+  // The employee number, which finds their training records. Filled in from the
+  // People list by work email whenever the list changes; an owner types it for
+  // someone who signs in with a different email.
   const numberCell = (r) => editable(r)
     ? `<label class="note" style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-top:6px">Employee #
          <input data-number-for="${esc(r.id)}" value="${esc(r.employee_number || "")}" placeholder="Number"

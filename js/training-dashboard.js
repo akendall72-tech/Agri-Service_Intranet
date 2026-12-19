@@ -32,7 +32,10 @@ function txUploads() {
   const catalog = ((agcoCatalog && agcoCatalog.source) || {}).catalog || {};
   const catalogDate = sessions ? new Date(sessions.updated_at) : agcoCatalog && agcoCatalog.updated_at ? new Date(agcoCatalog.updated_at) : null;
   const rows = [
-    block("All employees", src.employees, "peoplelist"),
+    // Microsoft keeps it (0193), or the last All employees upload.
+    plFromMicrosoft() ? { ...block("People list", src.employees, "peoplelist"), file: "Microsoft 365",
+      text: src.employees && src.employees.exported ? `Microsoft 365, ${src.employees.exported}` : "Microsoft 365" }
+      : block("All employees", src.employees && src.employees.file === "Microsoft 365" ? { ...src.employees, file: null, exported: null } : src.employees, "peoplelist"),
     block(src.credits && src.credits.format === "rules" ? "Credit Rules" : "Credits All Time", src.credits, "peoplelist"),
     block("OLT and ILT", src.history, "peoplelist"),
     { label: "AGCO Training Catalog", tab: "agcocatalog", date: catalogDate,
@@ -119,7 +122,7 @@ function txDrillPanel(m, { goal, need, plan, close }) {
   let color, title, sub, body, link = "";
   if (txDrill === "techs") {
     color = "steel"; title = `Technicians · ${m.techs.length}`;
-    sub = "Jobs with Technician in the title, on All Employees";
+    sub = "Jobs that count as a technician, on the People list";
     link = `<button type="button" class="sx-link" data-tx-go="peoplelist">Training Status &rsaquo;</button>`;
     body = byLocation([...m.techs].sort(most), t => txWhoRow(t, false));
   } else if (txDrill === "met") {
@@ -188,8 +191,8 @@ function renderTrainingOverview() {
   const m = tsModel();
   if (!m.techs.length) {
     box.innerHTML = `<div class="sx"><section class="sx-hero"><div class="sx-hero-text"><span class="sx-kicker">Training dashboard</span>
-      <h2>No technicians yet</h2><p>Upload All employees on Admin → People → People list, and this fills in.</p></div>
-      <button type="button" class="sx-link" data-tx-go="peoplelist">Upload it &rsaquo;</button></section></div>`;
+      <h2>No technicians yet</h2><p>Bring everyone in on Admin → People → People list, and this fills in.</p></div>
+      <button type="button" class="sx-link" data-tx-go="peoplelist">People list &rsaquo;</button></section></div>`;
     return;
   }
   const goal = tsGoalPercent(), need = tsRequiredHours(), plan = tsPlanNumbers(m);
@@ -225,7 +228,7 @@ function renderTrainingOverview() {
     </section>
 
     <div class="sx-tiles">
-      ${sxTile("Technicians", sxNum(m.techs.length), "on All Employees", { lit: "steel", drill: "techs" })}
+      ${sxTile("Technicians", sxNum(m.techs.length), "on the People list", { lit: "steel", drill: "techs" })}
       ${sxTile(`Have ${need}+ hours`, sxNum(m.metCount), `${tsPct(m.pct)} of technicians`, { lit: "green", good: metGoal, drill: "met" })}
       ${sxTile(`Still need hours`, sxNum(m.techs.length - m.metCount), close ? `${close} within 8 hours` : "Below the line", { lit: "amber", drill: "short" })}
       ${sxTile(`More for ${goal}%`, metGoal ? "0" : sxNum(m.neededForGoal), metGoal ? "The goal is met" : `${m.goalCount} technicians is ${goal}%`, { lit: metGoal ? "green" : "red", hot: !metGoal, drill: "goal" })}
@@ -300,7 +303,7 @@ function txPlainOverview(box, uploads) {
     <section class="sx-hero"><div class="sx-hero-text"><span class="sx-kicker">Training dashboard</span>
       <h2>${m.people.length ? `${sxNum(m.people.length)} on Training Status` : "Nobody on Training Status yet"}</h2>
       <p>${m.people.length ? `${m.techs.length} technician${m.techs.length === 1 ? "" : "s"}, ${m.epaCount} with EPA 609.`
-        : "Upload All employees on Admin → People → People list, and this fills in."}</p></div></section>
+        : "Bring everyone in on Admin → People → People list, and this fills in."}</p></div></section>
     <div class="sx-grid">
       <section class="sx-panel" style="${lit(stale.length ? "amber" : "green")}">
         <header><h3>Uploads</h3><span>${stale.length ? `${stale.length} need${stale.length === 1 ? "s" : ""} a fresh one` : "All current"}</span></header>
@@ -331,7 +334,7 @@ $("admin").addEventListener("click", (event) => {
   if (store) { txStore = store.dataset.txStore === txStore ? "all" : store.dataset.txStore; return renderTrainingOverview(); }
   const go = event.target.closest("[data-tx-go]");
   if (go) {
-    // The All employees upload is on Admin → People list, the other side of the page.
+    // The People list is on Admin, the other side of the page.
     const here = document.querySelector(`#trainingNav [data-tab="${go.dataset.txGo}"]`);
     if (here) here.click();
     else { showAdmin(); const there = document.querySelector(`#adminNav [data-tab="${go.dataset.txGo}"]`); if (there) there.click(); }

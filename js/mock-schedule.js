@@ -782,8 +782,8 @@ function renderMockTechs() {
   const box = $("msTechs");
   const s = mockStats();
   if (!s.total) {
-    box.innerHTML = `<h2>Technicians</h2><p class="note">No technicians yet. They come from Training Status: upload the
-      All employees report on the Training Status tab.</p>`;
+    box.innerHTML = `<h2>Technicians</h2><p class="note">No technicians yet. They're the people on the People list whose job
+      counts as a technician.</p>`;
     return;
   }
   if (!$("msTechRows")) {

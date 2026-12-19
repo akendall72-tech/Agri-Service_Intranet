@@ -15,7 +15,7 @@
 // come (training-reports.js).
 
 let crRegs = [];
-// People picked to register, by class: class id -> All Employees keys.
+// People picked to register, by class: class id -> People list keys.
 let crPicked = {};
 
 const crEmail = () => ((me && me.email) || "").trim().toLowerCase();

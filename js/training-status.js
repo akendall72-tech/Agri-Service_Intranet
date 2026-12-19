@@ -417,6 +417,10 @@ function tsPeopleFromRaw(raw) {
   }).filter(p => (p.first_name || p.last_name) && !seen.has(p.person_key) && seen.add(p.person_key));
 }
 
+// Field Support, the office, goes after the locations that sell and service,
+// under whichever name it has now.
+const tsStoreLast = (store) => store === "Field Support" || (!!storeLocation("Field Support") && storeLocation(store) === storeLocation("Field Support"));
+
 // Whatever rows this person may see, worked into the metric.
 function tsModel(rows = tsPeople) {
   const people = rows.map(r => ({
@@ -451,7 +455,7 @@ function tsModel(rows = tsPeople) {
     neededForGoal: Math.max(0, goalCount - metCount),
     epaCount: techs.filter(t => t.epa609).length,
     stores: [...new Set(people.map(p => p.store))].sort((a, b) =>
-      (a === "Field Support") - (b === "Field Support") || a.localeCompare(b)),
+      tsStoreLast(a) - tsStoreLast(b) || a.localeCompare(b)),
     missingCredits: techs.filter(t => !t.inCredits),
     years: [...years].sort().reverse()
   };
@@ -493,7 +497,7 @@ function trainingStatusView() {
   if (!model.people.length) {
     const uploaded = tsSources && tsSources.employees && tsSources.employees.file;
     return intro + `<div class="card"><p class="note">${!uploaded ? "No reports yet. " + (isOwner()
-      ? "Upload All employees on Admin → People → <b>People list</b>." : "An owner uploads them.")
+      ? "Bring everyone in on Admin → People → <b>People list</b>, from your HR system or Microsoft 365." : "An owner brings everyone in.")
       : "Nobody at your location is on the latest reports."}</p></div>`;
   }
   const scope = isOwner() ? "All locations" : myLocations().length > 1
@@ -832,8 +836,17 @@ async function tsReadFiles(files) {
     }
     tsPending[parsed.kind] = parsed.data;
   }
+  // What the file would do to the People list (0140), as the database works it out (0193).
+  tsListCheck = null;
+  if (tsPending.employees && isOwner() && !plMissing) {
+    $("tsResult").innerHTML = `<p class="note">Checking it against the People list…</p>`;
+    try { tsListCheck = await plCheck(tsPeopleFromRaw({ ...(tsRaw || {}), employees: tsPending.employees }), "upload"); }
+    catch (err) { problems.push(`The People list couldn't be checked: ${err.message}`); }
+  }
   renderTsImport(problems);
 }
+// The last file read's effect on the People list, null with none.
+let tsListCheck = null;
 
 function renderTsImport(problems = []) {
   const box = $("tsResult");
@@ -865,8 +878,8 @@ function renderTsImport(problems = []) {
   const sharedNames = staff.filter((e, i, all) => nameCount[tsNameKey(e.first, e.last)] > 1
     && all.findIndex(x => tsNameKey(x.first, x.last) === tsNameKey(e.first, e.last)) === i)
     .map(e => `${e.first} ${e.last}`.trim());
-  // What a new All employees file would do to the People list (0140).
-  const pv = tsPending.employees && isOwner() && !plMissing ? plPreview(rows) : null;
+  const pv = tsPending.employees ? tsListCheck : null;
+  const leaving = pv ? pv.leaving.map(plRow).filter(Boolean) : [];
   const appStores = new Set(allLocations.map(l => l.name.toLowerCase()));
   const strayStores = m.stores.filter(s => s !== "No store" && !appStores.has(s.toLowerCase())
     && m.people.some(p => p.store === s));
@@ -896,12 +909,12 @@ function renderTsImport(problems = []) {
       ${strayStores.length ? `<p class="note" style="margin:0 0 6px">Stores with no location of the same name in the app,
         so no location admin sees them (owners still do): ${strayStores.map(esc).join(", ")}. Rename the location under
         Groups &amp; Locations to match.</p>` : ""}
-      ${pv ? `<p class="note" style="margin:0 0 6px"><b>People list:</b> ${pv.joined} join, ${pv.moved} move location,
-        ${pv.leaving.length} leave${pv.back ? `, ${pv.back} come back` : ""}${pv.leaving.length && pv.leaving.length <= 8
-          ? ` (${pv.leaving.map(e => esc(plName(e))).join(", ")})` : ""}${pv.skipped ? `; ${pv.skipped} left off the list, skipped` : ""}.</p>
-      ${pv.tooMany ? `<label class="pl-confirm"><input type="checkbox" id="tsEveryone">
-        <span>That takes ${pv.leaving.length} of ${pv.hereNow} people off the People list${pv.emptied.length
-          ? `, and everyone at ${esc(pv.emptied.join(", "))}` : ""}. If this file is one location's rather than everyone's, don't
+      ${pv ? `<p class="note" style="margin:0 0 6px"><b>People list:</b> ${pv.joined.length} join, ${pv.moved.length} move location,
+        ${leaving.length} leave${pv.back.length ? `, ${pv.back.length} come back` : ""}${leaving.length && leaving.length <= 8
+          ? ` (${leaving.map(e => esc(plName(e))).join(", ")})` : ""}${pv.skipped ? `; ${pv.skipped} left off the list, skipped` : ""}.</p>
+      ${pv.too_many ? `<label class="pl-confirm"><input type="checkbox" id="tsEveryone">
+        <span>That takes ${leaving.length} of ${pv.here_now} people off the People list${pv.emptied
+          ? `, and everyone at ${esc(pv.emptied)}` : ""}. If this file is one location's rather than everyone's, don't
           publish it. <b>This file is everyone</b>: take them off.</span></label>` : ""}` : ""}
       <div class="row"><button data-act="ts-publish" ${has("employees") ? "" : "disabled"}>Publish</button>
         <button class="ghost" data-act="ts-discard">Discard</button><span class="msg"></span></div>
@@ -929,6 +942,7 @@ function renderTsLive() {
   const m = tsModel();
   box.innerHTML = `<ul class="note" style="margin:0 0 8px">${Object.entries(TS_KINDS).filter(([k]) => k === "employees").map(([k, label]) => {
       const block = tsSources[k];
+      if (block && block.file === "Microsoft 365") return `<li><b>From Microsoft 365</b>: brought up to date ${esc(block.exported || "")}</li>`;
       return `<li><b>${label}</b>: ${block && block.file ? `${esc(block.file)}${block.exported
         ? `, exported ${esc(block.exported)}` : ""}` : "not uploaded yet"}</li>`;
     }).join("")}</ul>
@@ -992,7 +1006,10 @@ $("admin").addEventListener("click", async (event) => {
   // The People list's guard (0140), before anything is published.
   const listing = raw.employees && isOwner() && !plMissing;
   const everyone = !!($("tsEveryone") && $("tsEveryone").checked);
-  if (listing && plPreview(people).tooMany && !everyone) {
+  if (listing && !tsListCheck) {
+    return speak(card, "The People list couldn't be checked against this file, so nothing is published. Choose the file again.", true);
+  }
+  if (listing && tsListCheck.too_many && !everyone) {
     return speak(card, "This takes a lot of people off the People list. Tick that the file is everyone, or check the file.", true);
   }
   button.disabled = true;
@@ -1008,6 +1025,7 @@ $("admin").addEventListener("click", async (event) => {
       : `People list: ${d.joined} joined, ${d.changed} changed, ${d.left} left${d.back ? `, ${d.back} back` : ""}${
         d.accounts ? `; ${d.accounts} accounts switched off or on` : ""}.`;
     await loadEmployees();
+    plMsForget();
   }
   tsPending = { employees: null, credits: null, history: null };
   await loadTrainingStatus();

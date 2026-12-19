@@ -58,13 +58,13 @@ function renderOrg() {
       </div>`;
   }).join("") || `<p class="note">No groups yet.</p>`;
 
-  // UKG's stores that no location answers to (0132): their people are on no
+  // Locations people are listed at that none here answers to (0132): their people are on no
   // location's lists until one does.
   const unmatched = [...new Set(tsPeople.filter(t => !storeLocation(t.store)).map(t => t.store || "(blank)"))].sort();
-  shopBox.innerHTML = (unmatched.length ? `<p class="cq-unmatched">${icon("warning", 15)}<span>UKG's All employees lists ${unmatched.map(st =>
+  shopBox.innerHTML = (unmatched.length ? `<p class="cq-unmatched">${icon("warning", 15)}<span>The People list has ${unmatched.map(st =>
       `<b>${esc(st)}</b> (${tsPeople.filter(t => !storeLocation(t.store) && (t.store || "(blank)") === st).length})`).join(", ")}, and no
       location here answers to ${unmatched.length === 1 ? "it" : "them"}, so those people are on no location's lists. Add the name under
-      <b>UKG names</b> on the location it means.</span></p>` : "") + allLocations.map(l => {
+      <b>Other names</b> on the location it means, or give them a location on the People list.</span></p>` : "") + allLocations.map(l => {
     const on = l.is_active !== false;
     const count = people.filter(p => p.location_id === l.id).length;
     const onRoster = tsPeople.filter(t => storeLocation(t.store) === l.id).length;
@@ -90,7 +90,7 @@ function renderOrg() {
         <div class="row">
           <button data-act="save-shop">Save</button>
           <button class="ghost" data-act="delete-shop">Delete</button>
-          <span class="note">${count} ${count === 1 ? "person" : "people"} · ${onRoster} on All employees · id ${esc(l.id)}</span>
+          <span class="note">${count} ${count === 1 ? "person" : "people"} · ${onRoster} on the People list · id ${esc(l.id)}</span>
           <span class="msg"></span>
         </div>
       </div>`;

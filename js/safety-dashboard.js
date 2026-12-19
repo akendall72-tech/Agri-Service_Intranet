@@ -806,7 +806,7 @@ function renderRequired(kind) {
   const emails = [...new Set(notMet.map(x => ((reqRoster(x.r) || {}).email || x.r.email || "").toLowerCase()).filter(e => /@/.test(e)))];
   const { html: mailButtons } = bccButtons(emails);
 
-  // Adding: anyone on All employees who isn't on the list yet.
+  // Adding: anyone on the People list who isn't on this one yet.
   const on = new Set(k.rows.map(r => r.person_key));
   const words = k.query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = words.length ? tsPeople.filter(t => !on.has(t.person_key)
@@ -821,11 +821,11 @@ function renderRequired(kind) {
     ${canChange ? `<div class="fkreq-add">
       <label for="reqSearch-${kind}">Require someone by name</label>
       <div class="reqsearch">${icon("search", 17)}
-        <input id="reqSearch-${kind}" type="search" data-req-search placeholder="Search All employees by name, location or job" autocomplete="off" value="${esc(k.query)}"></div>
+        <input id="reqSearch-${kind}" type="search" data-req-search placeholder="Search the People list by name, location or job" autocomplete="off" value="${esc(k.query)}"></div>
       ${words.length ? (matches.length ? `<div class="fkreq-matches">${matches.map(t => `<button type="button" data-req-add="${esc(t.person_key)}">
           <b>${esc(`${t.first_name} ${t.last_name}`.trim())}</b><span>${esc([t.store, (t.job || "").replace(/^\d+\s*-\s*/, "")].filter(Boolean).join(" · "))}</span>
           <em>Require</em></button>`).join("")}</div>`
-        : `<p class="note">${tsPeople.length ? "Nobody on All employees by that name who isn't on the list already." : "Training Status hasn't loaded All employees yet."}</p>`) : ""}
+        : `<p class="note">${tsPeople.length ? "Nobody on the People list by that name who isn't required already." : "Nobody's on the People list yet."}</p>`) : ""}
     </div>` : `<p class="note">Only the Safety Manager adds people to this list.</p>`}
     <div class="row" style="margin:14px 0 10px">
       <select id="reqStore-${kind}" data-req-store style="max-width:260px;margin:0" aria-label="Location">

@@ -239,8 +239,8 @@ async function agcoPublishAll(catalogSource) {
 }
 
 // Whether any technician's saved map disagrees with their ticks: no map, a map
-// under a key nobody on the roster has any more, or a different number of
-// courses on it. The maps are worked out on this page, so anything that
+// under a key nobody on the roster has any more, one at another location or in
+// another name, or a different number of courses on it. The maps are worked out on this page, so anything that
 // changes the ticks or the keys without redrawing them leaves them behind.
 function agcoMapsOutOfStep() {
   const levels = agcoLevelsNow();
@@ -251,7 +251,8 @@ function agcoMapsOutOfStep() {
   return techs.some(t => {
     const row = agcoPeople.find(p => p.person_key === t.person_key);
     const ticked = agcoMarks.filter(m => m.person_key === t.person_key && known.has(m.course_key)).length;
-    return !row || (row.courses || []).length !== ticked;
+    return !row || (row.courses || []).length !== ticked || (row.store || "") !== (t.store || "")
+      || (row.name_key || "") !== (t.name_key || "");
   });
 }
 
@@ -306,7 +307,7 @@ function renderAgcoTechs() {
   const techs = agcoTechs();
   if (!levels.length || !techs.length) {
     box.innerHTML = `<p class="note" style="margin:0">${!levels.length ? "Upload the Technical Training Catalog first."
-      : "Publish All employees on the Training Status tab first — its technicians are who get a map."}</p>`;
+      : "Nobody on the People list counts as a technician yet. Technicians are who get a map."}</p>`;
     return;
   }
   const open = techs.find(t => t.person_key === agcoEdit.person);

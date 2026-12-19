@@ -146,7 +146,7 @@ function tcDrawMatches() {
     .sort((a, b) => tcName(a).localeCompare(tcName(b))).slice(0, 8);
   box.innerHTML = found.map(p => `<button type="button" class="tc-match" data-tc-pick="${esc(p.person_key)}">
       <b>${esc(tcName(p))}</b><span>${esc([p.store, (p.job || "").replace(/^\d+\s*-\s*/, ""), p.employee_number && `#${p.employee_number}`].filter(Boolean).join(" · "))}</span>
-    </button>`).join("") || `<p class="note">Nobody by that name on the training roster. They need to be on the All Employees upload.</p>`;
+    </button>`).join("") || `<p class="note">Nobody by that name on the training roster. They need to be on the People list.</p>`;
 }
 
 function tcListHtml() {

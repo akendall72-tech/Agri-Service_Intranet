@@ -4492,6 +4492,17 @@ button.pf-small { padding: 6px 12px; font-size: 13px; }
 .pl-ms-last { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
 .pl-ms-preview { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--canvas); border: 1px solid var(--line); }
 .pl-ms-preview p { margin: 0 0 8px; }
+.pl-ms-preview h4 { margin: 18px 0 6px; }
+.pl-ms-preview .lc-scroll { max-height: 440px; margin-bottom: 4px; }
+.pl-ms-table select { width: 100%; min-width: 200px; max-width: 320px; }
+.pl-ms-table .check { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.pl-ms-table .check input { width: auto; margin: 0; }
+/* What else would change: a line each, opening to who. */
+.pl-ms-more { margin: 0 0 6px; font-size: 14px; }
+.pl-ms-more summary { cursor: pointer; padding: 4px 0; }
+.pl-ms-more ul { margin: 2px 0 8px; padding-left: 20px; max-height: 260px; overflow: auto; }
+.pl-ms-more li { margin: 3px 0; }
+.pl-ms-preview .pl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 
 /* A feature this company hasn't switched on (0147, 0149): core.js puts the
    ones it has on <body data-features>. */
@@ -4543,6 +4554,21 @@ body:not([data-features~="trivia"]) [data-feature="trivia"] { display: none !imp
 .cab-admin .pl-run b { color: #fff; }
 .cab-admin .pl-ms-preview { background: rgba(0,0,0,.22); border-color: rgba(255,255,255,.1); }
 .cab-admin .pl-ms-last { color: var(--cab-sub); }
+.cab-admin .pl-ms-preview > p, .cab-admin .pl-ms-more { color: var(--cab-sub); }
+/* On a phone, one person under another, so the choice about each isn't off the side. */
+@media (max-width: 760px) {
+  .pl-ms-table, .pl-ms-table tbody { display: block; }
+  .pl-ms-table thead { display: none; }
+  .cab-admin .pl-ms-table tr { display: flex; flex-wrap: wrap; gap: 3px 12px; padding: 11px 12px; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .cab-admin .pl-ms-table tr:last-child { border-bottom: 0; }
+  .cab-admin .pl-ms-table td { display: block; padding: 0; border: 0; }
+  .cab-admin .pl-ms-table td:empty { display: none; }
+  .cab-admin .pl-ms-table td:first-child, .cab-admin .pl-ms-table td:last-child { flex: 1 0 100%; }
+  .cab-admin .pl-ms-table td:last-child { margin-top: 6px; opacity: 1; }
+  .pl-ms-table select { max-width: none; }
+}
+.cab-admin .pl-ms-preview > p > b, .cab-admin .pl-ms-more summary, .cab-admin .pl-ms-more b { color: #fff; }
+.cab-admin .pl-ms-preview > p.error { color: var(--lit-red); }
 .cab-admin .sx-panel > p:last-child { margin-bottom: 0; }
 /* A search box or a filter in a panel's header sits at its right. */
 .cab-admin .sx-panel header { flex-wrap: wrap; }
